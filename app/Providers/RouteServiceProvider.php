@@ -29,6 +29,10 @@ class RouteServiceProvider extends ServiceProvider
         $this->configureRateLimiting();
 
         $this->routes(function () {
+            // Outside both groups: an uptime checker hits it every minute, so no
+            // session, CSRF, throttle or visitor-log row per ping.
+            Route::get('/health', \App\Http\Controllers\HealthController::class)->name('health');
+
             Route::middleware('api')
                 ->prefix('api')
                 ->group(base_path('routes/api.php'));

@@ -90,6 +90,12 @@ return [
         'redis:cms' => 900,
     ],
 
+    // Who is emailed when a wait above is exceeded (at most once per queue per
+    // 5 min). Empty = no alert. Sent from inside the Horizon master loop, which
+    // catches a failed send, so a bad address cannot stop the workers. (Slack
+    // would need laravel/slack-notification-channel, not installed.)
+    'notify_mail' => env('HORIZON_NOTIFY_MAIL'),
+
     /*
     |--------------------------------------------------------------------------
     | Job Trimming Times
