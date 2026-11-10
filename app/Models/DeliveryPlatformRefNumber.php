@@ -67,6 +67,17 @@ class DeliveryPlatformRefNumber extends Model
             ->orderByDesc('id');
     }
 
+    // What Grab shows for the store (GrabStoreProfileService).
+    public function grabProfile()
+    {
+        return $this->hasOne(GrabStoreProfile::class);
+    }
+
+    public function grabChangeRequests()
+    {
+        return $this->hasMany(GrabStoreChangeRequest::class)->orderByDesc('id');
+    }
+
     public function storeEvents()
     {
         return $this->hasMany(DeliveryPlatformStoreEvent::class)->orderByDesc('created_at')->orderByDesc('id');

@@ -2591,6 +2591,22 @@ open). Every credential on prod is `mart.partner_api`. Config: `config/grab.php`
     cannot sell it. It is built with no signed-in user, so the viewer's product / machine limits never drop a line.
   - Grab Platform ID and Machines left the menu 2026-10-30; their pages and controllers were deleted 2026-11-01 and
     their old addresses redirect to `/grab-stores`.
+- **What Grab shows for a store is ours to record: Grab's API cannot list it** (Brian, 2026-11-10). Neither GrabMart
+  nor GrabFood v1.1.3 has a store listing or returns a store's name or address, so `grab_store_profiles` (one per
+  ref number) holds what the GrabMerchant portal shows: name, address + postal code, pick-up note, delivery hours
+  (lines as Grab writes them; `open_minutes_per_week` derived, < 60 = "Closed by Grab hours", the one-minute-a-week
+  trick), phone, email, services, Grab's External Store ID. `App\Services\Grab\GrabStoreProfileService` is its only
+  writer, and of `grab_store_change_requests`; every change is a store event (`grab_info` / `change_request`).
+  - **In:** `GrabStoreProfileSeeder` (the 2026-11-10 portal read, `database/data/grab_store_profiles_2026-11-10.json`,
+    62 stores on HIPL's login incl. LEA's Bulla; idempotent, never over a later read, a store the server lacks is
+    skipped), **Import Grab info** (CSV in `CSV_COLUMNS`, a blank cell keeps the field, by merchant ID with or
+    without "4-") and Edit in the store's **Grab info** window. **Grab info CSV** exports the same format.
+  - **Flags on the Grab Stores row:** Grab's postal code ≠ the machine's Site delivery address (`addresses` type 2)
+    postal code; closed by hours; not read yet; change open.
+  - **A change starts on Grab's Help Centre form** (Grab takes no new request by email; grabcollection Template 1).
+    The window writes the text (Grab ID + store name always, then only the lines that change), a person sends it
+    there and records Grab's CRM number, and "Grab has made the change" copies the new values onto the profile. One
+    open request per store. Coverage: `tests/Feature/GrabStoreProfilesTest.php`.
 - **Every failed exchange with Grab is kept 30 days** (Brian, 2026-10-30; Delivery Platform → **Grab Errors**
   `/grab-errors`, a count on each Grab Stores row, the details in the store's History). The ONE writer is
   `App\Support\Grab\GrabApiErrorRecorder` (`delivery_platform_api_errors`, never throws):

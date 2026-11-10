@@ -10,9 +10,11 @@ use App\Models\DeliveryPlatformStoreEvent;
 use App\Models\DeliveryProductMapping;
 use App\Models\DeliveryProductMappingVend;
 use App\Models\DeliveryProductMappingVendChannel;
+use App\Models\GrabStoreChangeRequest;
 use App\Models\Vend;
 use App\Services\DeliveryPlatformService;
 use App\Services\DeliveryProductMappingService;
+use App\Services\Grab\GrabStoreProfileService;
 use App\Services\Grab\Menu\GrabMachineMenu;
 use App\Services\Grab\Menu\MachineMenuLine;
 use App\Services\GrabStoreService;
@@ -65,10 +67,16 @@ class GrabStoreController extends Controller
                 'openDeliveryProductMappingVends' => fn ($query) => $query->withoutGlobalScopes()->with([
                     'vend:id,code,code_prefix,name,customer_id',
                     'customer:id,code,name,virtual_customer_prefix,virtual_customer_code',
+                    // Where the machine is, to tell when Grab lists the store somewhere else.
+                    'customer.deliveryAddress:id,modelable_id,modelable_type,block_num,street_name,unit_num,building,postcode',
                     'deliveryProductMapping:id,name,product_mapping_id',
                 ]),
+                'grabProfile',
             ])
-            ->withCount(['deliveryProductMappingVends as bindings_count' => fn ($query) => $query->withoutGlobalScopes()])
+            ->withCount([
+                'deliveryProductMappingVends as bindings_count' => fn ($query) => $query->withoutGlobalScopes(),
+                'grabChangeRequests as open_change_requests' => fn ($query) => $query->whereIn('status', GrabStoreChangeRequest::OPEN_STATUSES),
+            ])
             ->addSelect([
                 'last_order_at' => $this->orderSubquery('MAX(o.order_created_at)'),
                 'orders_30d' => $this->orderSubquery('COUNT(*)', Carbon::now()->subDays(30)),
@@ -551,6 +559,7 @@ class GrabStoreController extends Controller
         };
 
         $partnerCode = $binding ? ($partnerCodes[$binding->id] ?? null) : null;
+        $siteAddress = GrabStoreProfileService::siteAddressOf($binding);
 
         return [
             'id' => $ref->id,
@@ -591,6 +600,11 @@ class GrabStoreController extends Controller
             // The machine code Grab holds for the store (its last order's partnerMerchantID).
             'grab_machine_code' => $partnerCode,
             'grab_machine_code_mismatch' => $partnerCode !== null && $binding && (string) $partnerCode !== (string) $binding->vend_code,
+            // What Grab shows (read from the GrabMerchant portal or typed in), against the machine's Site.
+            'grab' => GrabStoreProfileController::profileData($ref->grabProfile),
+            'site_address' => $siteAddress,
+            'grab_address_mismatch' => GrabStoreProfileService::addressMismatch($ref->grabProfile, $siteAddress),
+            'open_change_requests' => (int) $ref->open_change_requests,
         ];
     }
 

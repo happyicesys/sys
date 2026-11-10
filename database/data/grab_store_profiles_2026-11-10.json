@@ -1,0 +1,1013 @@
+{
+ "read_at": "2026-11-10T12:00:00+08:00",
+ "source": "GrabMerchant portal, Store profile, HIPL login (covers HIPL + LEA)",
+ "stores": [
+  {
+   "grab_store_id": "4-CZLXALNVKETVNT",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - SAFRA Punggol",
+   "address": "9, Sentul Crescent, Punggol",
+   "postal_code": "828654",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "kent@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C2B3JJAWN2LHMA",
+   "name": "[CLOSED] GoWell Fruit Ice Bar Vending Machine (Unmanned Store) - Westgate 🏍",
+   "address": "3 Gateway Dr, #03-13, Jurong East",
+   "postal_code": "608532",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-1:00 AM, 7:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C4MJKA6FRUL1RX",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Woodlands Close",
+   "address": "11, Woodlands Close, 01-17, Woodlands",
+   "postal_code": "737853",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C4MJKA6FTJVFR2",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Palm Isles Condo",
+   "address": "32, Flora Drive, Pasir Ris",
+   "postal_code": "506892",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C4MJKA6FRUXAT2",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Arc Of Tampines Condo",
+   "address": "23 Tampines Ave 8, Tampines",
+   "postal_code": "529605",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C4MJKA6FRUXAGA",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - SUTD Building",
+   "address": "8 Somapah Road, Tampines",
+   "postal_code": "487372",
+   "delivery_hours": [
+    "Mon-Sat, 12:00 AM-11:59 PM",
+    "Sun, 10:00 AM-10:00 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C4MJKA6FRY6HEN",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Jurong East Street 31",
+   "address": "321, Jurong East Street 31, #01-K1, Jurong East",
+   "postal_code": "600321",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C4MTBABBRKDVL2",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - SAFRA Jurong",
+   "address": "333 Boon Lay Way, Jurong West",
+   "postal_code": "649848",
+   "delivery_hours": [
+    "Mon, Closed",
+    "Tue, 3:00 AM-3:01 AM",
+    "Wed-Sun, Closed"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C4MTR3D2LTTXNT",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Ang Mo Kio Ave 6",
+   "address": "645 Ang Mo Kio Avenue 6, Ang Mo Kio",
+   "postal_code": "560645",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C4MTR3C3EYMDGE",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Clementi Avenue",
+   "address": "320, Clementi Avenue 4, #01-53, Clementi",
+   "postal_code": "120320",
+   "delivery_hours": [
+    "Mon-Tue, Closed",
+    "Wed, 12:00 AM-12:01 AM",
+    "Thu-Sun, Closed"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C4MTR3DECK5YVA",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Queensway Shopping Centre",
+   "address": "1 Queensway, Queenstown",
+   "postal_code": "149053",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C4MTR3DECFTCKA",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Jurong West Avenue",
+   "address": "541, Jurong West Avenue 1, #01-1042, Jurong West",
+   "postal_code": "640541",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6BGCUWWHEDBTJ",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Woodlands Avenue 1",
+   "address": "351, Woodlands Ave 1, #01-721, Woodlands",
+   "postal_code": "730351",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6BGCUWWHELJA6",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Thomson Medical Hospital",
+   "address": "339, Thompson Rd, Novena",
+   "postal_code": "307677",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6BGCUWWJNUTVJ",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - 332 Joo Chiat Place",
+   "address": "332 Joo Chiat Place, Bedok",
+   "postal_code": "427997",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6BGGKWKEVLHLE",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Marine Crescent",
+   "address": "47 Marine Crescent, #01-66, Marine Parade",
+   "postal_code": "440047",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6BTJVLAVT31G2",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Yishun Street 23",
+   "address": "235 Yishun Street 23, #01-450, Yishun",
+   "postal_code": "760235",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6BTJVLAVA2YGN",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Twin Waterfalls Condo",
+   "address": "100 Punggol Walk, Punggol",
+   "postal_code": "828790",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6BTJVLAVX2YTA",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Tampines Street 12",
+   "address": "144 Tampines Street 12, #01-390, Tampines",
+   "postal_code": "521144",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6BTJVLAVE6JT2",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Parc Life Condo",
+   "address": "35 Sembawang Crescent, Sembawang",
+   "postal_code": "756985",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6BUGNN3NEUAKE",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Rivervale Crescent",
+   "address": "Blk 180C Rivervale Crescent, Residents' Network, Sengkang",
+   "postal_code": "543180",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6BVC7WYHFCALN",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Rivervale Street",
+   "address": "135, Rivervale Street, #01-730, Sengkang",
+   "postal_code": "540135",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6DGTUX1VLB1LT",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Pasir Ris Drive 3",
+   "address": "628 Pasir Ris Drive 3, Pasir Ris",
+   "postal_code": "510628",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6DGT3CJVJW3AX",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Nee Soon East CC",
+   "address": "1 Yishun Ave 9, Yishun",
+   "postal_code": "768893",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6DGT3CJJXNZR6",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Alexandra Rd",
+   "address": "2, Alexandra Road, #01-03A, Bukit Merah",
+   "postal_code": "159919",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6DGT3CUVYVDCN",
+   "name": "Joyday Ice Cream Machine (Unmanned Store) - Prince George's Park",
+   "address": "27 Prince George's Park, Queenstown",
+   "postal_code": "118425",
+   "delivery_hours": [
+    "Mon-Tue, Closed",
+    "Wed, 2:00 AM-2:01 AM",
+    "Thu-Sun, Closed"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6DGT3CUWEXGG2",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Joyday Rivervale Drive",
+   "address": "146 Rivervale Drive, Sengkang",
+   "postal_code": "540146",
+   "delivery_hours": [
+    "Mon, 2:00 AM-2:01 AM",
+    "Tue-Sun, Closed"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6DGTUX1TK43FA",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Jurong West St 92",
+   "address": "931 Jurong West Street 92, Jurong West",
+   "postal_code": "640931",
+   "delivery_hours": [
+    "Mon, 3:00 AM-3:01 AM",
+    "Tue-Sun, Closed"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6DGTUX1TZEYBA",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Jurong West Central 1",
+   "address": "692, Jurong West Central 1, #01-81, Jurong West",
+   "postal_code": "640692",
+   "delivery_hours": [
+    "Mon, 3:00 AM-3:01 AM",
+    "Tue-Sun, Closed"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6DGTUX1TE43ME",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Marina Country Club",
+   "address": "11, Northshore Dr, Punggol",
+   "postal_code": "828670",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6DGTUX1UELWJ2",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Tampines Street 84",
+   "address": "873, Tampines Street 84, #01-105, Tampines",
+   "postal_code": "520873",
+   "delivery_hours": [
+    "Mon, 3:00 AM-3:01 AM",
+    "Tue-Sun, Closed"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6DGTUX1TKM1J2",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Chu Chu Kang Ave 2",
+   "address": "295, Choa Chu Kang Avenue 2, #B1-157, Choa Chu Kang",
+   "postal_code": "680295",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6VGNELVVUUETE",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Bedok Reservoir Road",
+   "address": "707 Bedok Reservoir Road, Bedok",
+   "postal_code": "470707",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6VGNELVVPWKAX",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Strand Hotel",
+   "address": "25 Bencoolen Street, Museum",
+   "postal_code": "189619",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6VGNELVV32TUE",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Bukit Batok West Avenue 6",
+   "address": "188, Bukit Batok West Avenue 6, Bukit Batok",
+   "postal_code": "650188",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6VGNELVVXEURJ",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Tembeling Road",
+   "address": "124, Tembeling Road, Geylang",
+   "postal_code": "423623",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6VGNELVV6LHR6",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Yishun Street 11",
+   "address": "162, Yishun Street 11, Yishun",
+   "postal_code": "760162",
+   "delivery_hours": [
+    "Mon, Closed",
+    "Tue, 12:00 AM-12:01 AM",
+    "Wed-Sun, Closed"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6VGNELVVNAZN6",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - SAFRA Tampines",
+   "address": "1/A Tampines Street 92, Tampines",
+   "postal_code": "528882",
+   "delivery_hours": [
+    "Mon, Closed",
+    "Tue, 3:00 AM-3:01 AM",
+    "Wed-Sun, Closed"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6VGNELVVEJEJE",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Serangoon North Avenue 1",
+   "address": "123, Serangoon North Avenue 1, Serangoon",
+   "postal_code": "550123",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6VGNELVV4DCRA",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Ubi Techpark",
+   "address": "10 Ubi Crescent, Lobby A Level 1, Geylang",
+   "postal_code": "408564",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6VGPA2JTBKEL2",
+   "name": "Bulla Ice Cream Machine (Unmanned Store) - Boon Lay Drive",
+   "address": "260 Boon Lay Drive Zone C, Jurong West",
+   "postal_code": "640260",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6597926750",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C6VGPA2JTY3HJE",
+   "name": "Bulla Ice Cream Machine (Unmanned Store) - Compassvale Walk",
+   "address": "226A Compassvale Walk, Sengkang",
+   "postal_code": "541226",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CCRTEJJLJGNX",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Compassvale Walk",
+   "address": "226A, Compassvale Walk, Sengkang",
+   "postal_code": "541226",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CCRTEJJVDDCE",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - The Skywoods Condo",
+   "address": "1 Dairy Farm Heights, Bukit Panjang",
+   "postal_code": "677666",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CCRTEJJYUJR6",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Jurong Play Grounds",
+   "address": "2 Jurong Gateway Road, #01-01, Jurong East",
+   "postal_code": "608512",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CCRTEJJBKVC6",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Ibis Singapore Novena",
+   "address": "6, Irrawaddy Road, Novena",
+   "postal_code": "329543",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CCRTEJJFLTTX",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Masjid Al-Istighfar",
+   "address": "2 Pasir Ris Walk, Pasir Ris",
+   "postal_code": "518239",
+   "delivery_hours": [
+    "Mon-Sun, 6:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CCRTEJJJL3HE",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Pending Road",
+   "address": "112, Pending Road, Bukit Panjang",
+   "postal_code": "670112",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CCRTEJG7BBVJ",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - 196B Boon Lay Drive",
+   "address": "196B, Boon Lay Drive, Jurong West",
+   "postal_code": "642196",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CCRTEJHEK1RA",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - d'Arena",
+   "address": "511, Upper Jurong Road, Jurong West",
+   "postal_code": "638366",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CCRTEJJFTTHE",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Rivervale Drive",
+   "address": "121A, Rivervale Drive, Sengkang",
+   "postal_code": "541121",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CCRTEJJTCJLX",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - 260 Boon Lay Drive",
+   "address": "260, Boon Lay Drive, Jurong West",
+   "postal_code": "640260",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CCTGAEVUN1CJ",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Laguna Park Condo",
+   "address": "5000A, Marine Parade Road, Bedok",
+   "postal_code": "449284",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CCTGAGRCJBCX",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - The Brownstone Condo",
+   "address": "150 Canberra Drive, Sembawang",
+   "postal_code": "768079",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CCTGABR2AWPA",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Choa Chu Kang Avenue 2",
+   "address": "297C, Choa Chu Kang Avenue 2, Choa Chu Kang",
+   "postal_code": "683297",
+   "delivery_hours": [
+    "Mon, Closed",
+    "Tue, 5:00 AM-5:01 AM",
+    "Wed-Sun, Closed"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CCTGAJPE3JFA",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Winstedt",
+   "address": "10, Winstedt Road, Level 1, Newton",
+   "postal_code": "227977",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CCTGAJN2XTHE",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Jurong Lakeholmz Condo",
+   "address": "90, Corporation Road, Jurong West",
+   "postal_code": "649824",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CDNZDXKEBJPE",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Joyday Masjid Darul Ghufran",
+   "address": "503 Tampines Avenue 5, Tampines",
+   "postal_code": "529651",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-1:30 AM, 7:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CDNZDXJ73YLE",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Clementi Avenue 4",
+   "address": "311A, Clementi Avenue 4, #01-163, Clementi",
+   "postal_code": "121311",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CDNZDXKGA3NE",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Savannah Condopark Condo",
+   "address": "67 Simei Rise, #B1-73, Tampines",
+   "postal_code": "528797",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CDNZDXLBCALN",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - SAFRA Yishun",
+   "address": "60 Yishun Ave 4, Yishun",
+   "postal_code": "769027",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-1:30 AM, 7:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  },
+  {
+   "grab_store_id": "4-C7CDNZDXLF6YGX",
+   "name": "Ice Cream Vending Machine (Unmanned Store) - Boathouse Residences Condo",
+   "address": "29 Upper Serangoon View, Hougang",
+   "postal_code": "534046",
+   "delivery_hours": [
+    "Mon-Sun, 12:00 AM-11:59 PM"
+   ],
+   "phone": "6587188597",
+   "email": "grabcollection.sg@happyice.com.sg",
+   "services": [
+    "Food delivery",
+    "Self pick-up",
+    "GrabPay"
+   ]
+  }
+ ]
+}

@@ -28,6 +28,8 @@
             <span class="font-semibold">{{ totals[chip.key] ?? 0 }}</span>
           </button>
           <div class="flex-1"></div>
+          <a href="/grab-stores/grab-info/export" :class="actionClass + ' inline-flex items-center py-2'">{{ $t('Grab info CSV') }}</a>
+          <button v-if="canUpdate" type="button" :class="actionClass + ' py-2'" @click="openImport()">{{ $t('Import Grab info') }}</button>
           <Button
             v-if="canUpdate"
             class="inline-flex space-x-1 items-center rounded-md border border-green bg-green-500 px-4 py-2 text-sm font-medium text-white hover:bg-green-600"
@@ -97,6 +99,16 @@
                 <div class="font-mono whitespace-nowrap">{{ store.ref_number }}</div>
                 <div class="text-xs text-gray-500">{{ store.operator?.code }}</div>
                 <div v-if="store.remarks" class="text-xs text-gray-500 whitespace-pre-wrap">{{ store.remarks }}</div>
+                <div v-if="store.grab" class="mt-1 max-w-xs text-xs">
+                  <div class="text-gray-800">{{ store.grab.name }}</div>
+                  <div class="text-gray-500">{{ [store.grab.address, store.grab.postal_code].filter(Boolean).join(', ') }}</div>
+                </div>
+                <div class="mt-1 flex flex-wrap gap-1">
+                  <span v-if="!store.grab" class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500">{{ $t('Not read from Grab yet') }}</span>
+                  <span v-if="store.grab_address_mismatch" class="rounded bg-red-50 px-1.5 py-0.5 text-xs font-semibold text-red-700" :title="$t('Machine\'s Site: :address', { address: siteText(store.site_address) })">{{ $t('Grab address is not the machine\'s Site') }}</span>
+                  <span v-if="store.grab?.hours_closed" class="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-800" :title="store.grab.delivery_hours.join('\n')">{{ $t('Closed by Grab hours') }}</span>
+                  <span v-if="store.open_change_requests" class="rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-semibold text-indigo-700">{{ $t('Change asked of Grab') }}</span>
+                </div>
               </TableData>
               <TableData :currentIndex="index" :totalLength="rows.length" inputClass="text-left">
                 <template v-if="store.binding">
@@ -178,6 +190,7 @@
               <TableData :currentIndex="index" :totalLength="rows.length" inputClass="text-left">
                 <div class="flex flex-wrap gap-1">
                   <button type="button" :class="actionClass" @click="openHistory(store)">{{ $t('History') }}</button>
+                  <button type="button" :class="actionClass" @click="openGrabInfo(store)">{{ $t('Grab info') }}</button>
                   <button v-if="store.binding" type="button" :class="actionClass" @click="openMenu(store)">{{ $t('On Grab now') }}</button>
                   <template v-if="canUpdate">
                     <button type="button" :class="actionClass" @click="openEdit(store)">{{ $t('Edit') }}</button>
@@ -432,6 +445,142 @@
       </div>
     </Modal>
 
+    <!-- Grab info: what Grab shows, and changes asked of Grab -->
+    <Modal :open="modal === 'grabInfo'" @modalClose="closeModal">
+      <template #header>{{ $t('Grab info: :ref', { ref: current?.ref_number }) }}</template>
+      <div class="space-y-4 text-sm">
+        <div v-if="grabInfo.loading" class="text-gray-500">{{ $t('Loading…') }}</div>
+        <p v-else-if="grabInfo.failed" class="text-red-600">{{ $t('Could not load the Grab info.') }}</p>
+        <template v-else-if="grabInfo.data">
+          <div>
+            <div class="flex items-center justify-between">
+              <h4 class="font-semibold text-gray-800">{{ $t('What Grab shows') }}</h4>
+              <button v-if="canUpdate && !profileForm.editing" type="button" :class="actionClass" @click="startProfileEdit">{{ $t('Edit') }}</button>
+            </div>
+            <p class="text-xs text-gray-500">
+              <template v-if="grabInfo.data.profile?.read_at">{{ $t('Read from Grab on :time', { time: formatDateTime(grabInfo.data.profile.read_at) }) }}</template>
+              <template v-else-if="grabInfo.data.profile">{{ $t('Typed in, not read from Grab') }}</template>
+              <template v-else>{{ $t('Not read from Grab yet: import the GrabMerchant portal\'s store list, or type it in.') }}</template>
+              <template v-if="grabInfo.data.profile?.updated_by"> · {{ $t('last changed by :name', { name: grabInfo.data.profile.updated_by }) }}</template>
+            </p>
+
+            <dl v-if="!profileForm.editing && grabInfo.data.profile" class="mt-2 grid grid-cols-3 gap-x-3 gap-y-1">
+              <template v-for="field in profileFields" :key="field.key">
+                <dt class="text-gray-500">{{ field.name }}</dt>
+                <dd class="col-span-2 whitespace-pre-wrap" :class="field.key === 'delivery_hours' && grabInfo.data.profile.hours_closed ? 'text-amber-800 font-semibold' : 'text-gray-800'">{{ profileValue(grabInfo.data.profile, field.key) }}</dd>
+              </template>
+            </dl>
+
+            <div v-if="profileForm.editing" class="mt-2 space-y-2">
+              <div v-for="field in profileFields" :key="field.key">
+                <label class="block font-medium text-gray-700">{{ field.name }}</label>
+                <textarea v-if="field.multiline" v-model="profileForm[field.key]" rows="3" :class="inputClass"></textarea>
+                <input v-else v-model="profileForm[field.key]" type="text" :class="inputClass" />
+                <p v-if="field.hint" class="text-xs text-gray-500 mt-1">{{ field.hint }}</p>
+                <InputError :message="profileForm.errors[field.key]" />
+              </div>
+              <label class="flex items-center gap-2 text-gray-700">
+                <input v-model="profileForm.read_from_grab" type="checkbox" class="rounded border-gray-300" />
+                {{ $t('I read these on Grab just now') }}
+              </label>
+              <div class="flex justify-end gap-2">
+                <button type="button" :class="actionClass" @click="profileForm.editing = false">{{ $t('Cancel') }}</button>
+                <button type="button" :class="primaryClass" :disabled="profileForm.processing" @click="saveProfile">{{ $t('Save') }}</button>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="grabInfo.data.site" class="rounded border px-3 py-2" :class="siteDiffers ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-gray-50'">
+            <div class="font-medium text-gray-800">{{ $t('Machine :code is at :site', { code: grabInfo.data.site.vend_code, site: grabInfo.data.site.name }) }}</div>
+            <div class="text-gray-600">{{ siteText(grabInfo.data.site) || $t('The Site has no delivery address.') }}</div>
+            <div v-if="siteDiffers" class="text-red-700 font-semibold">{{ $t('Grab lists the store at another postal code: riders go there.') }}</div>
+          </div>
+          <p v-else class="text-gray-500">{{ $t('The store is on no machine.') }}</p>
+
+          <div>
+            <h4 class="font-semibold text-gray-800">{{ $t('Changes asked of Grab') }}</h4>
+            <p class="text-xs text-gray-500">{{ $t('Grab takes a new request only on its Help Centre form. ConnectVend writes the text; send it there, then record Grab\'s CRM number.') }}</p>
+
+            <div v-if="canUpdate && !hasOpenRequest" class="mt-2">
+              <button v-if="!requestForm.open" type="button" :class="actionClass" @click="startRequest">{{ $t('Ask Grab for a change') }}</button>
+              <div v-else class="space-y-2 rounded border border-indigo-200 bg-indigo-50/40 p-3">
+                <div v-for="field in requestFields" :key="field.key">
+                  <label class="block font-medium text-gray-700">{{ field.name }}</label>
+                  <textarea v-if="field.multiline" v-model="requestForm[field.key]" rows="3" :class="inputClass"></textarea>
+                  <input v-else v-model="requestForm[field.key]" type="text" :class="inputClass" />
+                </div>
+                <button v-if="grabInfo.data.site?.address" type="button" :class="actionClass" @click="useSiteAddress">{{ $t('Use the Site\'s address') }}</button>
+                <div>
+                  <label class="block font-medium text-gray-700">{{ $t('Notes (ours, not sent to Grab)') }}</label>
+                  <input v-model="requestForm.notes" type="text" :class="inputClass" />
+                </div>
+                <InputError :message="requestForm.error" />
+                <div class="flex justify-end gap-2">
+                  <button type="button" :class="actionClass" @click="requestForm.open = false">{{ $t('Cancel') }}</button>
+                  <button type="button" :class="primaryClass" :disabled="requestForm.processing" @click="createRequest">{{ $t('Write the request') }}</button>
+                </div>
+              </div>
+            </div>
+
+            <ul v-if="grabInfo.data.requests.length" class="mt-2 space-y-2">
+              <li v-for="request in grabInfo.data.requests" :key="request.id" class="rounded border px-3 py-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="requestStatusClass[request.status]">{{ requestStatusNames[request.status] }}</span>
+                  <span class="text-xs text-gray-500">{{ $t('Written :time by :name', { time: formatDateTime(request.created_at), name: request.created_by ?? $t('system') }) }}</span>
+                  <span v-if="request.crm_number" class="text-xs font-mono text-gray-700">CRM {{ request.crm_number }}</span>
+                </div>
+                <ul class="mt-1 text-xs">
+                  <li v-for="(change, field) in request.changes" :key="field">
+                    <span class="text-gray-500">{{ fieldName(field) }}:</span>
+                    <span class="line-through text-gray-400">{{ change.from || '—' }}</span>
+                    → <span class="text-gray-800">{{ change.to }}</span>
+                  </li>
+                </ul>
+                <p v-if="request.notes" class="mt-1 text-xs text-gray-600">{{ request.notes }}</p>
+                <template v-if="request.status === 'draft' || request.status === 'sent'">
+                  <pre class="mt-2 whitespace-pre-wrap rounded bg-gray-50 p-2 text-xs">{{ request.request_text }}</pre>
+                  <div class="mt-2 flex flex-wrap items-center gap-2">
+                    <button type="button" :class="actionClass" @click="copyText(request.request_text)">{{ copied === request.id ? $t('Copied') : $t('Copy the text') }}</button>
+                    <a :href="grabInfo.data.help_centre_url" target="_blank" rel="noopener" :class="actionClass">{{ $t('Open Grab\'s form') }}</a>
+                  </div>
+                  <div v-if="canUpdate" class="mt-2 flex flex-wrap items-center gap-2">
+                    <input v-model="crmNumbers[request.id]" type="text" class="w-40 text-xs border-gray-300 rounded" :placeholder="$t('Grab CRM number')" />
+                    <button type="button" :class="actionClass" @click="markSent(request)">{{ request.status === 'draft' ? $t('Sent to Grab') : $t('Save CRM number') }}</button>
+                    <button type="button" :class="actionClass" @click="markDone(request)">{{ $t('Grab has made the change') }}</button>
+                    <button type="button" :class="dangerClass" @click="cancelRequest(request)">{{ $t('Cancel request') }}</button>
+                  </div>
+                </template>
+                <p v-else class="mt-1 text-xs text-gray-500">
+                  {{ request.status === 'done' ? $t('Done :time by :name', { time: formatDateTime(request.closed_at), name: request.closed_by ?? '—' }) : $t('Cancelled :time by :name', { time: formatDateTime(request.closed_at), name: request.closed_by ?? '—' }) }}
+                </p>
+              </li>
+            </ul>
+            <p v-else-if="!requestForm.open" class="mt-2 text-gray-500">{{ $t('No change asked of Grab yet.') }}</p>
+          </div>
+        </template>
+      </div>
+    </Modal>
+
+    <!-- Import what Grab shows -->
+    <Modal :open="modal === 'import'" @modalClose="closeModal">
+      <template #header>{{ $t('Import Grab info') }}</template>
+      <div class="space-y-3 text-sm">
+        <p class="text-gray-600">{{ $t('A CSV in the format of "Grab info CSV": one row per Grab store ID. A blank cell leaves that field as it is. Every change is kept in the store\'s History.') }}</p>
+        <input type="file" accept=".csv,text/csv" @change="importFile = $event.target.files[0]" />
+        <InputError :message="importState.error" />
+        <div v-if="importState.result" class="rounded border border-green-200 bg-green-50 px-3 py-2">
+          <div>{{ $t(':updated stores changed, :unchanged unchanged, :skipped skipped', { updated: importState.result.updated, unchanged: importState.result.unchanged, skipped: importState.result.skipped.length }) }}</div>
+          <ul v-if="importState.result.skipped.length" class="mt-1 text-xs text-gray-700">
+            <li v-for="row in importState.result.skipped" :key="row.line">{{ $t('Line :line (:id): :reason', { line: row.line, id: row.grab_store_id || '—', reason: skipReasons[row.reason] ?? row.reason }) }}</li>
+          </ul>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" :class="actionClass" @click="closeModal">{{ $t('Close') }}</button>
+          <button type="button" :class="primaryClass" :disabled="!importFile || importState.loading" @click="submitImport">{{ $t('Import') }}</button>
+        </div>
+      </div>
+    </Modal>
+
     <!-- History -->
     <Modal :open="modal === 'history'" @modalClose="closeModal">
       <template #header>{{ $t('Grab store :ref', { ref: current?.ref_number }) }}</template>
@@ -592,6 +741,8 @@ const eventNames = {
   renamed: t('Merchant ID changed'),
   edited: t('Store details changed'),
   menu_source: t('Menu changed'),
+  grab_info: t('Grab info changed'),
+  change_request: t('Change asked of Grab'),
 }
 const menuReasons = {
   no_rp: t('No RP price (Grab Menu & Prices)'),
@@ -843,6 +994,13 @@ function eventText(event) {
   if (event.event === 'menu_source') {
     return `${name}: ${event.data?.machine_menu ? t('lists its machine') : t('back on the old Grab menu')}`
   }
+  if (event.event === 'grab_info') {
+    const fields = Object.keys(event.data?.changes ?? {}).map(fieldName).join(', ')
+    return fields ? `${name}: ${fields}` : name
+  }
+  if (event.event === 'change_request') {
+    return `${name}: ${requestStatusNames[event.data?.status] ?? event.data?.status ?? ''}`
+  }
   if (event.event === 'renamed') {
     return `${name}: ${event.data?.from ?? ''} → ${event.data?.to ?? ''}`
   }
@@ -850,6 +1008,208 @@ function eventText(event) {
     return `${name} ${t('until :time', { time: formatDateTime(event.data.until) })}`
   }
   return name.replace(':code', code)
+}
+
+// Grab info
+const profileFields = [
+  { key: 'name', name: t('Store name') },
+  { key: 'address', name: t('Address') },
+  { key: 'postal_code', name: t('Postal code') },
+  { key: 'pickup_instructions', name: t('Pick-up instructions'), multiline: true },
+  { key: 'delivery_hours', name: t('Delivery hours'), multiline: true, hint: t('One line per day group, as Grab shows it, e.g. Mon-Sun, 12:00 AM-11:59 PM') },
+  { key: 'phone', name: t('Phone') },
+  { key: 'email', name: t('Email') },
+  { key: 'services', name: t('Services'), hint: t('Comma separated, e.g. Food delivery, Self pick-up, GrabPay') },
+  { key: 'partner_merchant_id', name: t('Partner merchant ID (Grab\'s External Store ID)') },
+]
+const requestFields = profileFields.filter(field => ['name', 'address', 'postal_code', 'pickup_instructions'].includes(field.key))
+const requestStatusNames = {
+  draft: t('Written, not sent'),
+  sent: t('Sent to Grab'),
+  done: t('Done'),
+  cancelled: t('Cancelled'),
+}
+const requestStatusClass = {
+  draft: 'bg-gray-100 text-gray-700',
+  sent: 'bg-indigo-100 text-indigo-800',
+  done: 'bg-green-100 text-green-800',
+  cancelled: 'bg-gray-100 text-gray-400',
+}
+const skipReasons = {
+  no_id: t('no Grab store ID'),
+  not_found: t('no such store in ConnectVend'),
+  ambiguous: t('more than one store has this ID'),
+  not_yours: t('not one of your stores'),
+}
+
+function fieldName(key) {
+  return profileFields.find(field => field.key === key)?.name ?? key
+}
+
+function siteText(site) {
+  return site ? [site.address, site.postal_code].filter(Boolean).join(', ') : ''
+}
+
+function profileValue(profile, key) {
+  const value = profile?.[key]
+  if (Array.isArray(value)) {
+    return value.length ? value.join(key === 'delivery_hours' ? '\n' : ', ') : '—'
+  }
+  return value || '—'
+}
+
+const grabInfo = ref({ loading: false, failed: false, data: null })
+const profileForm = useForm({
+  editing: false, name: '', address: '', postal_code: '', pickup_instructions: '', delivery_hours: '', phone: '', email: '', services: '', partner_merchant_id: '', read_from_grab: false,
+})
+const requestForm = ref({ open: false, processing: false, error: null, name: '', address: '', postal_code: '', pickup_instructions: '', notes: '' })
+const crmNumbers = ref({})
+const copied = ref(null)
+const hasOpenRequest = computed(() => (grabInfo.value.data?.requests ?? []).some(request => ['draft', 'sent'].includes(request.status)))
+const siteDiffers = computed(() => {
+  const grab = (grabInfo.value.data?.profile?.postal_code ?? '').replace(/\D/g, '')
+  const site = (grabInfo.value.data?.site?.postal_code ?? '').replace(/\D/g, '')
+  return grab !== '' && site !== '' && grab !== site
+})
+
+async function loadGrabInfo() {
+  try {
+    const { data } = await axios.get(`/grab-stores/${current.value.id}/grab-info`)
+    grabInfo.value = { loading: false, failed: false, data }
+    crmNumbers.value = Object.fromEntries(data.requests.map(request => [request.id, request.crm_number ?? '']))
+  } catch (e) {
+    grabInfo.value = { loading: false, failed: true, data: null }
+  }
+}
+
+async function openGrabInfo(store) {
+  current.value = store
+  grabInfo.value = { loading: true, failed: false, data: null }
+  profileForm.editing = false
+  requestForm.value.open = false
+  modal.value = 'grabInfo'
+  await loadGrabInfo()
+}
+
+// The list's flags follow the change once the window closes.
+function refreshList() {
+  router.reload({ preserveScroll: true })
+}
+
+function startProfileEdit() {
+  const profile = grabInfo.value.data?.profile ?? {}
+  profileForm.clearErrors()
+  for (const field of profileFields) {
+    const value = profile[field.key]
+    profileForm[field.key] = Array.isArray(value) ? value.join(field.key === 'delivery_hours' ? '\n' : ', ') : (value ?? '')
+  }
+  profileForm.read_from_grab = false
+  profileForm.editing = true
+}
+
+async function saveProfile() {
+  profileForm.processing = true
+  profileForm.clearErrors()
+  try {
+    const payload = Object.fromEntries(profileFields.map(field => [field.key, profileForm[field.key]]))
+    payload.read_from_grab = profileForm.read_from_grab
+    await axios.post(`/grab-stores/${current.value.id}/grab-info`, payload)
+    profileForm.editing = false
+    await loadGrabInfo()
+    refreshList()
+  } catch (e) {
+    profileForm.setError(Object.fromEntries(Object.entries(e.response?.data?.errors ?? {}).map(([key, messages]) => [key, messages[0]])))
+  } finally {
+    profileForm.processing = false
+  }
+}
+
+function startRequest() {
+  const profile = grabInfo.value.data?.profile ?? {}
+  requestForm.value = {
+    open: true, processing: false, error: null, notes: '',
+    name: profile.name ?? '', address: profile.address ?? '', postal_code: profile.postal_code ?? '', pickup_instructions: profile.pickup_instructions ?? '',
+  }
+}
+
+function useSiteAddress() {
+  requestForm.value.address = grabInfo.value.data.site.address ?? ''
+  requestForm.value.postal_code = grabInfo.value.data.site.postal_code ?? ''
+}
+
+async function createRequest() {
+  requestForm.value.processing = true
+  requestForm.value.error = null
+  try {
+    const { open, processing, error, ...payload } = requestForm.value
+    await axios.post(`/grab-stores/${current.value.id}/change-requests`, payload)
+    requestForm.value.open = false
+    await loadGrabInfo()
+    refreshList()
+  } catch (e) {
+    requestForm.value.error = Object.values(e.response?.data?.errors ?? {})[0]?.[0] ?? t('Could not save the request.')
+  } finally {
+    requestForm.value.processing = false
+  }
+}
+
+async function requestAction(request, action, payload = {}) {
+  try {
+    await axios.post(`/grab-stores/change-requests/${request.id}/${action}`, payload)
+  } catch (e) {
+    window.alert(Object.values(e.response?.data?.errors ?? {})[0]?.[0] ?? t('Could not save the request.'))
+  }
+  await loadGrabInfo()
+  refreshList()
+}
+
+function markSent(request) {
+  requestAction(request, 'sent', { crm_number: crmNumbers.value[request.id] ?? '' })
+}
+
+function markDone(request) {
+  if (window.confirm(t('Has Grab made this change? Its new values become what Grab shows.'))) {
+    requestAction(request, 'done')
+  }
+}
+
+function cancelRequest(request) {
+  if (window.confirm(t('Cancel this change request?'))) {
+    requestAction(request, 'cancel')
+  }
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text)
+    copied.value = grabInfo.value.data.requests.find(request => request.request_text === text)?.id ?? null
+    setTimeout(() => { copied.value = null }, 2000)
+  } catch (e) {
+    window.prompt(t('Copy the text:'), text)
+  }
+}
+
+// Import
+const importFile = ref(null)
+const importState = ref({ loading: false, error: null, result: null })
+
+function openImport() {
+  importFile.value = null
+  importState.value = { loading: false, error: null, result: null }
+  modal.value = 'import'
+}
+
+async function submitImport() {
+  importState.value = { loading: true, error: null, result: null }
+  const body = new FormData()
+  body.append('file', importFile.value)
+  try {
+    const { data } = await axios.post('/grab-stores/grab-info/import', body)
+    importState.value = { loading: false, error: null, result: data }
+    refreshList()
+  } catch (e) {
+    importState.value = { loading: false, error: Object.values(e.response?.data?.errors ?? {})[0]?.[0] ?? t('Could not import the file.'), result: null }
+  }
 }
 
 function grabNote(event) {

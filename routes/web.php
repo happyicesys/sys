@@ -23,6 +23,7 @@ use App\Http\Controllers\GrabErrorController;
 use App\Http\Controllers\GrabMenuController;
 use App\Http\Controllers\GrabPromotionController;
 use App\Http\Controllers\GrabStoreController;
+use App\Http\Controllers\GrabStoreProfileController;
 use App\Http\Controllers\HappyHourCampaignController;
 use App\Http\Controllers\HidCardController;
 use App\Http\Controllers\HolidayController;
@@ -483,6 +484,9 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::get('/{id}/history', [GrabStoreController::class, 'history'])->name('grab-stores.history')->middleware('can:read delivery-platform-vends');
         Route::post('/{id}/check-grab', [GrabStoreController::class, 'checkGrab'])->name('grab-stores.check-grab')->middleware('can:read delivery-platform-vends');
         Route::get('/{id}/menu', [GrabStoreController::class, 'menu'])->name('grab-stores.menu')->middleware('can:read delivery-platform-vends');
+        // What Grab shows for a store, and changes asked of Grab (Brian, 2026-11-10).
+        Route::get('/grab-info/export', [GrabStoreProfileController::class, 'export'])->name('grab-stores.grab-info.export')->middleware('can:read delivery-platform-vends');
+        Route::get('/{id}/grab-info', [GrabStoreProfileController::class, 'show'])->name('grab-stores.grab-info')->middleware('can:read delivery-platform-vends');
         Route::middleware('can:update delivery-platform-vends')->group(function () {
             Route::post('/', [GrabStoreController::class, 'store'])->name('grab-stores.store');
             Route::post('/{id}/update', [GrabStoreController::class, 'update'])->name('grab-stores.update');
@@ -492,6 +496,12 @@ Route::middleware(['auth', 'cors'])->group(function () {
             Route::post('/bindings/{bindingId}/unbind', [GrabStoreController::class, 'unbind'])->name('grab-stores.unbind');
             Route::post('/bindings/{bindingId}/pause', [GrabStoreController::class, 'pause'])->name('grab-stores.pause');
             Route::post('/bindings/{bindingId}/resume', [GrabStoreController::class, 'resume'])->name('grab-stores.resume');
+            Route::post('/grab-info/import', [GrabStoreProfileController::class, 'import'])->name('grab-stores.grab-info.import');
+            Route::post('/{id}/grab-info', [GrabStoreProfileController::class, 'update'])->name('grab-stores.grab-info.update');
+            Route::post('/{id}/change-requests', [GrabStoreProfileController::class, 'storeRequest'])->name('grab-stores.change-requests.store');
+            Route::post('/change-requests/{requestId}/sent', [GrabStoreProfileController::class, 'sent'])->name('grab-stores.change-requests.sent');
+            Route::post('/change-requests/{requestId}/done', [GrabStoreProfileController::class, 'done'])->name('grab-stores.change-requests.done');
+            Route::post('/change-requests/{requestId}/cancel', [GrabStoreProfileController::class, 'cancel'])->name('grab-stores.change-requests.cancel');
         });
     });
 

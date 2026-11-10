@@ -33,6 +33,12 @@ class DeliveryPlatformStoreEvent extends Model
     // Grab Menu & Prices: data.machine_menu true = the store lists its machine's slots.
     const EVENT_MENU_SOURCE = 'menu_source';
 
+    // What Grab shows changed (read from the GrabMerchant portal, imported or typed): data.changes.
+    const EVENT_GRAB_INFO = 'grab_info';
+
+    // A change asked of Grab: data.request_id, data.status, data.changes.
+    const EVENT_CHANGE_REQUEST = 'change_request';
+
     protected $fillable = [
         'data',
         'delivery_platform_ref_number_id',
