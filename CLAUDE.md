@@ -1150,6 +1150,9 @@ permission `prepaid-vouchers`. Rules that are not obvious from the code:
   fixed at issue.
 - **Machine API** is signed (`vending.signed`): the board signs with mqtt-config's client id + "A", while
   `vends.private_key` stores the id without the "A", so the freezer middleware (`device.signed`) refuses big boards.
+  About half the fleet has no `private_key` (221 of 447 active SG vending machines, 2026-11-21), so only the fleet key
+  passes there: the 329 app retries a 401 "bad signature" once with the fleet key. Do not fill `private_key` to "fix"
+  that: mark1 signs its outbound MQTT frames with it.
 - Numbers are shown masked, searched by the full number only, and erased 90 days after a voucher is finished
   (`prepaid-vouchers:prune-phones`).
 Regression coverage: `tests/Feature/PrepaidVoucherTest.php`.
