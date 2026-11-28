@@ -52,6 +52,59 @@ class ZijiaVideoCopier
         return $copied;
     }
 
+    /**
+     * The order videos the host uploads beside the pushed ones but Zijia never names to us
+     * (`video_copy.extra_cameras`, camera 5 = the customer view; Brian 2026-11-28): the same link with
+     * the camera swapped, query dropped. Every 50001/50002 sale records camera 5 on their storage, yet
+     * the push carries cameras 3 and 4 only. These are for people to watch: no AI path reads them,
+     * since every AI reads `video_urls`.
+     *
+     * @return list<string>
+     */
+    public static function extraUrls(SmartFreezerVideo $video): array
+    {
+        $cameras = array_filter((array) config('smart_freezer.zijia.video_copy.extra_cameras'), fn ($c) => (int) $c > 0);
+        $pushed = array_values(array_filter((array) $video->video_urls, fn ($u) => is_string($u) && $u !== ''));
+        $extra = [];
+        foreach ($pushed as $url) {
+            $parts = parse_url($url);
+            $path = (string) ($parts['path'] ?? '');
+            $cut = strrpos($path, '/');
+            if (($parts['scheme'] ?? '') !== 'https' || ! isset($parts['host']) || $cut === false
+                || preg_match('/-d(\d+)c[34]-/', substr($path, $cut + 1)) !== 1) {
+                continue;
+            }
+            foreach ($cameras as $camera) {
+                $name = preg_replace('/-d(\d+)c[34]-/', '-d${1}c'.(int) $camera.'-', substr($path, $cut + 1), 1);
+                $sibling = 'https://'.$parts['host'].substr($path, 0, $cut + 1).$name;
+                if (! in_array($sibling, $pushed, true)) {
+                    $extra[$sibling] = true;
+                }
+            }
+        }
+
+        return array_keys($extra);
+    }
+
+    /**
+     * Copies $video's {@see extraUrls} not copied yet. Never throws: a camera that did not record, or
+     * a file not uploaded yet, only leaves a failed row, tried again by the next push for the same
+     * order (the early fetch, then Zijia's own ~6 min later) and by the backfill.
+     */
+    public function copyExtras(SmartFreezerVideo $video): int
+    {
+        $copied = 0;
+        foreach (self::extraUrls($video) as $url) {
+            try {
+                $copied += $this->copyOne($video, $url) ? 1 : 0;
+            } catch (Throwable) {
+                // Recorded on its row by copyOne.
+            }
+        }
+
+        return $copied;
+    }
+
     /** True when $url is copied (now or before). */
     public function copyOne(SmartFreezerVideo $video, string $url): bool
     {

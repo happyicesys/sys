@@ -38,6 +38,8 @@ class ZijiaVideoCopyTest extends TestCase
             'smart_freezer.zijia.algorithm.auto_submit' => false,
             'smart_freezer.zijia.video_copy.enabled' => true,
             'smart_freezer.zijia.video_copy.hosts' => ['.aliyuncs.com'],
+            // Camera 5 has its own tests below; the rest count one file per push.
+            'smart_freezer.zijia.video_copy.extra_cameras' => [],
         ]);
         $this->vend = Vend::create(['code' => 50001, 'machine_type' => Vend::MACHINE_TYPE_SMART_FREEZER, 'is_active' => 1, 'operator_id' => 1]);
     }
@@ -242,5 +244,88 @@ class ZijiaVideoCopyTest extends TestCase
         $this->assertSame([self::URL], $row['videos']);
         $this->assertSame(route('freezer-zijia-videos.show', ['video' => $video->id, 'index' => 0]), $row['video_links'][self::URL]['href']);
         $this->assertNull($row['video_links'][self::URL]['seconds']);
+    }
+
+    private const CAM5_URL = 'https://jishi1.oss-cn-hangzhou.aliyuncs.com/boxapp/861232069528880/order/SF-50001-1794196595-2/SF-50001-1794196595-2-d1c5-25f-1280x720.mp4';
+
+    /** Their storage, per camera: camera 5's file there or not. */
+    private function fakeCameras(bool $cam5There = true): void
+    {
+        Http::fake(['jishi1.oss-cn-hangzhou.aliyuncs.com/*' => fn (Request $r) => str_contains($r->url(), '-d1c5-') && ! $this->cam5There
+            ? Http::response('', 404)
+            : Http::response(self::VIDEO_BYTES, 200, ['Content-Type' => 'video/mp4'])]);
+        $this->cam5There = $cam5There;
+    }
+
+    private bool $cam5There = true;
+
+    public function test_the_extra_camera_link_is_the_pushed_one_with_the_camera_swapped(): void
+    {
+        config(['smart_freezer.zijia.video_copy.extra_cameras' => [5]]);
+        $base = 'https://jishi1.oss-cn-hangzhou.aliyuncs.com/boxapp/1/order/SF-1-2-3/SF-1-2-3-d1c';
+        $video = new SmartFreezerVideo(['video_urls' => [$base.'3-25f-1280x720.mp4?door=unopened', $base.'4-25f-1280x720.mp4', 'https://x.test/other.mp4', null]]);
+
+        $this->assertSame([$base.'5-25f-1280x720.mp4'], \App\Services\SmartFreezer\ZijiaVideoCopier::extraUrls($video));
+
+        config(['smart_freezer.zijia.video_copy.extra_cameras' => []]);
+        $this->assertSame([], \App\Services\SmartFreezer\ZijiaVideoCopier::extraUrls($video));
+    }
+
+    public function test_camera_5_is_copied_and_listed_but_never_sent_to_an_ai(): void
+    {
+        config(['smart_freezer.zijia.video_copy.extra_cameras' => [5]]);
+        $this->fakeCameras();
+        $this->push();
+        $video = SmartFreezerVideo::sole();
+
+        $this->assertSame([self::URL], $video->fresh()->video_urls);
+        $cam5 = SmartFreezerVideoCopy::where('url_hash', SmartFreezerVideoCopy::hashOf(self::CAM5_URL))->sole();
+        $this->assertSame(SmartFreezerVideoCopy::STATUS_COPIED, $cam5->status);
+        Storage::assertExists($cam5->path);
+        $this->assertSame('private', Storage::getVisibility($cam5->path));
+
+        $row = $this->actingAs($viewer = $this->viewer())->get('/ai-recognition?date_from=&date_to=')->assertOk()
+            ->viewData('page')['props']['recognitions']['data'][0];
+        $this->assertSame([self::URL], $row['videos']);
+        $this->assertSame([[
+            'url' => self::CAM5_URL,
+            'href' => route('freezer-zijia-videos.show', ['video' => $video->id, 'index' => 1]),
+            'seconds' => null,
+        ]], $row['extra_videos']);
+
+        $this->actingAs($viewer)->get("/freezer-zijia-videos/{$video->id}/1")->assertRedirect(self::CAM5_URL);
+        $this->actingAs($viewer)->get("/freezer-zijia-videos/{$video->id}/2")->assertNotFound();
+        $this->actingAs($this->viewer(operatorId: 99))->get("/freezer-zijia-videos/{$video->id}/1")->assertNotFound();
+    }
+
+    public function test_a_camera_5_file_not_there_never_fails_the_copy_and_the_next_push_takes_it(): void
+    {
+        config(['smart_freezer.zijia.video_copy.extra_cameras' => [5]]);
+        $this->fakeCameras(cam5There: false);
+        $this->push();
+
+        $this->assertSame(SmartFreezerVideoCopy::STATUS_COPIED, SmartFreezerVideoCopy::where('url_hash', SmartFreezerVideoCopy::hashOf(self::URL))->sole()->status);
+        $cam5 = SmartFreezerVideoCopy::where('url_hash', SmartFreezerVideoCopy::hashOf(self::CAM5_URL))->sole();
+        $this->assertSame(SmartFreezerVideoCopy::STATUS_FAILED, $cam5->status);
+        $row = $this->actingAs($this->viewer())->get('/ai-recognition?date_from=&date_to=')->assertOk()
+            ->viewData('page')['props']['recognitions']['data'][0];
+        $this->assertSame([], $row['extra_videos']);
+
+        // Their own push for the same order, once the file is up.
+        $this->cam5There = true;
+        $this->push();
+        $this->assertSame(SmartFreezerVideoCopy::STATUS_COPIED, $cam5->fresh()->status);
+        $this->assertSame(2, SmartFreezerVideoCopy::count());
+    }
+
+    public function test_the_backfill_copies_camera_5_too(): void
+    {
+        config(['smart_freezer.zijia.video_copy.enabled' => false, 'smart_freezer.zijia.video_copy.extra_cameras' => [5]]);
+        $this->fakeCameras();
+        $this->push();
+
+        $this->artisan('smart-freezer:copy-zijia-videos')->expectsOutputToContain('2 file(s) to copy')->assertSuccessful();
+        $this->artisan('smart-freezer:copy-zijia-videos', ['--apply' => true])->expectsOutputToContain('copied 2')->assertSuccessful();
+        $this->assertSame(SmartFreezerVideoCopy::STATUS_COPIED, SmartFreezerVideoCopy::where('url_hash', SmartFreezerVideoCopy::hashOf(self::CAM5_URL))->sole()->status);
     }
 }

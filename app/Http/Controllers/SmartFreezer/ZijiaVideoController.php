@@ -25,7 +25,9 @@ class ZijiaVideoController extends Controller
         $operatorId = OperatorVendFilterScope::viewerOperatorId();
         abort_if($operatorId !== null && (int) $video->vend?->operator_id !== (int) $operatorId, 404);
 
-        $url = ((array) $video->video_urls)[$index] ?? null;
+        // Past the pushed videos: the extra cameras' files, in ZijiaVideoCopier::extraUrls order.
+        $pushed = (array) $video->video_urls;
+        $url = $index < count($pushed) ? ($pushed[$index] ?? null) : (ZijiaVideoCopier::extraUrls($video)[$index - count($pushed)] ?? null);
         abort_unless(is_string($url) && $url !== '', 404);
 
         $play = $copier->playUrl($url);

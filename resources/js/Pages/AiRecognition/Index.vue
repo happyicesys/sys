@@ -495,6 +495,12 @@
                       >
                         ▶ {{ videoLabel(url, urlIndex) }}<span v-if="row.video_links?.[url]?.seconds != null"> · {{ row.video_links[url].seconds }}s</span>
                       </a>
+                      <a v-for="extra in row.extra_videos ?? []" :key="'extra-' + extra.url" :href="extra.href" target="_blank" rel="noopener noreferrer"
+                        class="text-blue-600 hover:underline whitespace-nowrap"
+                        :title="$t('Zijia\'s video, not sent to the AI')"
+                      >
+                        ▶ {{ videoLabel(extra.url, 0) }}<span v-if="extra.seconds != null"> · {{ extra.seconds }}s</span>
+                      </a>
                       <a v-for="clip in row.clips" :key="'clip-' + clip.id" :href="clip.url" target="_blank" rel="noopener noreferrer"
                         class="text-emerald-700 hover:underline whitespace-nowrap"
                         :title="$t('Our own recording (not sent to the AI), from payment until the door closed')"

@@ -115,6 +115,10 @@ return [
             'timeout' => (int) env('ZIJIA_VIDEO_COPY_TIMEOUT', 180),
             // How long a "their link still answers" check is trusted before asking again.
             'probe_cache_minutes' => (int) env('ZIJIA_VIDEO_PROBE_CACHE_MINUTES', 10),
+            // Cameras whose order video the host uploads next to camera 3's but Zijia never pushes to us
+            // (camera 5, the customer view, Brian 2026-11-28): copied for people to watch, never sent to
+            // any AI. Empty = off.
+            'extra_cameras' => array_values(array_filter(array_map('intval', explode(',', (string) env('ZIJIA_VIDEO_COPY_EXTRA_CAMERAS', '5'))))),
         ],
         // Product approval callback (算法服务接口文档 §7) is unsigned plain JSON: once set, its URL
         // must carry ?token= (we choose the callbackUrl). Unset: the library check alone guards it.

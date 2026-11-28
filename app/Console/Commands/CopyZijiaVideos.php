@@ -28,7 +28,8 @@ class CopyZijiaVideos extends Command
             ->where('created_at', '>=', now()->subDays((int) $this->option('days')))
             ->orderBy('id')
             ->each(function (SmartFreezerVideo $video) use ($copier, &$missing, &$done, &$failed) {
-                foreach ((array) $video->video_urls as $url) {
+                // The pushed videos, then camera 5 (uploaded by the host, never pushed; Brian 2026-11-28).
+                foreach (array_merge((array) $video->video_urls, ZijiaVideoCopier::extraUrls($video)) as $url) {
                     if (! is_string($url) || SmartFreezerVideoCopy::where('url_hash', SmartFreezerVideoCopy::hashOf($url))->where('status', SmartFreezerVideoCopy::STATUS_COPIED)->exists()) {
                         continue;
                     }

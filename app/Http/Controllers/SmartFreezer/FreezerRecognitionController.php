@@ -37,6 +37,7 @@ use App\Services\SmartFreezer\RecognitionBadges;
 use App\Services\SmartFreezer\RecognitionVerdict;
 use App\Services\SmartFreezer\Zijia\RecognitionResult;
 use App\Services\SmartFreezer\Zijia\ZijiaSkuLinks;
+use App\Services\SmartFreezer\ZijiaVideoCopier;
 use App\Support\FreezerTestSale;
 use App\Support\Sales\CampaignLabelFilter;
 use App\Support\VendCode;
@@ -773,6 +774,9 @@ class FreezerRecognitionController extends Controller
             'videos' => FreezerRecognitionService::sendableVideos($r->videos)->flatMap(fn ($v) => (array) $v->video_urls)->unique()->values()->all(),
             // Each video through mark1 (their link, else our copy) and its length (2026-11-09).
             'video_links' => $this->videoLinks($r),
+            // Camera 5 (the customer view): uploaded by the host, never pushed by Zijia, never sent to an AI.
+            // Listed once our copy is in (Brian, 2026-11-28).
+            'extra_videos' => $this->extraVideoLinks($r),
             // What the algorithm saw: barcode => units, named where the barcode is on one of our products.
             'items' => collect((array) $r->items)->map(fn ($n, $code) => [
                 'code' => (string) $code,
@@ -1266,6 +1270,36 @@ class FreezerRecognitionController extends Controller
         }
 
         return $links;
+    }
+
+    /**
+     * The row's extra-camera videos ({@see ZijiaVideoCopier::extraUrls}) we hold a copy of, in camera
+     * order: `href` plays through ZijiaVideoController at the index past that push's own videos.
+     *
+     * @return list<array{url: string, href: string, seconds: int|null}>
+     */
+    private function extraVideoLinks(SmartFreezerRecognition $r): array
+    {
+        $kept = $r->videos->flatMap(fn ($v) => $v->relationLoaded('copies') ? $v->copies : collect())
+            ->where('status', \App\Models\SmartFreezerVideoCopy::STATUS_COPIED)
+            ->keyBy('url_hash');
+        $links = [];
+        foreach ($r->videos as $video) {
+            $offset = count((array) $video->video_urls);
+            foreach (ZijiaVideoCopier::extraUrls($video) as $i => $url) {
+                $copy = $kept->get(\App\Models\SmartFreezerVideoCopy::hashOf($url));
+                if ($copy === null || isset($links[$url])) {
+                    continue;
+                }
+                $links[$url] = [
+                    'url' => $url,
+                    'href' => route('freezer-zijia-videos.show', ['video' => $video->id, 'index' => $offset + $i]),
+                    'seconds' => $copy->duration_ms !== null ? (int) round($copy->duration_ms / 1000) : null,
+                ];
+            }
+        }
+
+        return array_values($links);
     }
 
     private function holdsWithoutSession($recognitions, array $failedSessions = []): array

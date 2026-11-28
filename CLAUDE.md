@@ -1403,8 +1403,15 @@ unrecognised). Rules:
   like our camera-5 clips; the page does not say whether a copy exists (Brian, 2026-11-09: staff need not know), and it no
   longer shows "n pushes" (an early fetch + their push made every 50001 sale read "2 pushes"). Missed or failed files, and
   copies made before lengths were kept: `smart-freezer:copy-zijia-videos [--days=90] [--apply]`. `ZIJIA_VIDEO_COPY=false`
-  stops copying. No prune: these are the evidence behind AI-judged charges. Regression coverage:
-  `tests/Feature/ZijiaVideoCopyTest.php`.
+  stops copying. No prune: these are the evidence behind AI-judged charges. **Camera 5 too** (Brian, 2026-11-28): the
+  host records and uploads camera 5 (the customer view) on every sale next to camera 3's file, but Zijia's push names
+  cameras 3 and 4 only. `ZijiaVideoCopier::extraUrls` builds it from a pushed link (camera swapped, query dropped;
+  `ZIJIA_VIDEO_COPY_EXTRA_CAMERAS`, default `5`, empty = off) and `CopyZijiaVideo` copies it AFTER telling our own AI
+  (never throws: a file not there yet only leaves a failed row, retried by Zijia's own push ~6 min later and the
+  backfill). It is never in `video_urls`, so no AI ever reads it; AI Recognition lists it as "▶ Door 1 · Cam 5" once
+  copied (`extra_videos`, played at the index past the push's own videos). This replaced our APK's own camera-5 door
+  clips, which `FREEZER_CLIP_VENDS="2009:3"` has kept off on field units since 2026-11-22 (they cut the host's own
+  recording). Regression coverage: `tests/Feature/ZijiaVideoCopyTest.php`.
 - **The sale is found by the TRADE's `SFREF`** (freezer APK v20: our txnRef, the
   same string the door-open hands Zijia as `orderNo`) inside
   `vend_transaction_json`, narrowed by the ref's own epoch on the

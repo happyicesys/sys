@@ -43,6 +43,8 @@ class CopyZijiaVideo implements ShouldQueue
             } finally {
                 // Our own AI is told the moment its camera-3 copy is in (one camera may copy while the other fails).
                 $ownAi->videosCopied($video);
+                // Then camera 5, which only people watch, so it never delays an AI (never throws).
+                $copier->copyExtras($video);
             }
         }
     }
