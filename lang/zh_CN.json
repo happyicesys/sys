@@ -6275,5 +6275,17 @@
     "🔁 Re-match Order ID": "🔁 重新匹配订单 ID",
     "🔗 Auto-matched": "🔗 自动匹配",
     "🔗 Match Order ID": "🔗 匹配订单 ID",
-    "🗑 Delete ticket (permanent)": "🗑 删除申请（永久）"
+    "🗑 Delete ticket (permanent)": "🗑 删除申请（永久）",
+    "QR payment": "QR 支付",
+    "off · card only": "关 · 仅刷卡",
+    "Off · card only": "关 · 仅刷卡",
+    "needs app v42": "需要应用 v42",
+    "PayNow and other QR wallets": "PayNow 及其他 QR 钱包",
+    "Turn QR payment off?": "关闭 QR 支付？",
+    "Customers can then pay by the card terminal only. If the card terminal is not working, nobody can buy.": "顾客将只能用刷卡终端付款。如果刷卡终端无法使用，就无人能购买。",
+    "This machine's app is older than v42; the QR payment switch needs the update.": "这台机器的应用早于 v42；QR 支付开关需要更新应用。",
+    "Lid relock": "盖子回锁",
+    "host plugin too old": "主机插件过旧",
+    "not read": "未读取",
+    ":seconds s if the lid is not lifted": "未掀盖 :seconds 秒后回锁"
 }

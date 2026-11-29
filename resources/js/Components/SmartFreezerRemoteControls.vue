@@ -201,6 +201,21 @@
               </div>
 
               <!--
+                App 42+: QR payment (PayNow and the other Omise wallets) on or off (Brian, 2026-11-02). Off leaves
+                the card terminal as the only way to pay. The machine keeps the setting and its own service panel
+                switches it too, so the state shown is what the machine last reported.
+              -->
+              <ControlRow :label="$t('QR payment')" :busy="busyOp === 'qrpay'"
+                          :state="status.qrPayment === null ? (data.supported_qr_payment ? $t('not reported') : $t('needs app v42')) : (status.qrPayment ? $t('On') : $t('Off · card only'))"
+                          :tone="status.qrPayment === null ? (data.supported_qr_payment ? 'unknown' : 'warn') : (status.qrPayment ? 'ok' : 'warn')"
+                          :note="$t('PayNow and other QR wallets')" :reason="qrPaymentBlocked">
+                <ControlButton :disabled="!canSendQrPayment" :active="status.qrPayment === true"
+                               @click="send('qrpay', { on: true })">{{ $t('On') }}</ControlButton>
+                <ControlButton :disabled="!canSendQrPayment" :active="status.qrPayment === false"
+                               @click="ask('qrpay', { on: false }, $t('Turn QR payment off?'), $t('Customers can then pay by the card terminal only. If the card terminal is not working, nobody can buy.'))">{{ $t('Off') }}</ControlButton>
+              </ControlRow>
+
+              <!--
                 App 40+: Off asks how long (0.5–12 h). The machine takes the compressor to remote itself, keeps
                 it off for that long instead of its 30-minute remote limit, then gives it back to the controller,
                 which starts it from the setpoint. On, or Compressor control → Controller, ends it sooner.
@@ -589,6 +604,10 @@ const canSendBatch2 = computed(() => canSend.value && !!data.value.supported_bat
  */
 const canSendThermostatMode = computed(() => canSend.value && !!data.value.supported_thermostat_modes)
 const thermostatModeBlocked = computed(() => (blockedReason.value ? blockedReason.value : data.value.supported_thermostat_modes ? '' : t("This machine's app is older than v20; compressor and fan control need the update.")))
+
+/** QR payment on / off needs app v42; before it the op is unknown to the machine. */
+const canSendQrPayment = computed(() => canSend.value && !!data.value.supported_qr_payment)
+const qrPaymentBlocked = computed(() => (blockedReason.value ? blockedReason.value : data.value.supported_qr_payment ? '' : t("This machine's app is older than v42; the QR payment switch needs the update.")))
 
 /** Delta (C0) needs app v22 (BoxSDK 1.2.0); before it the op is unknown to the machine. */
 const canSendDelta = computed(() => canSend.value && !!data.value.supported_delta)

@@ -91,6 +91,8 @@ class FreezerControlController extends Controller
             'supported_clip' => (int) $vend->apk_version_code >= FreezerControlService::MIN_APK_VERSION_CODE_CLIP,
             // Compressor Off for a chosen time (APK 40).
             'supported_timed_off' => (int) $vend->apk_version_code >= FreezerControlService::MIN_APK_VERSION_CODE_TIMED_OFF,
+            // QR payment on / off (APK 42).
+            'supported_qr_payment' => (int) $vend->apk_version_code >= FreezerControlService::MIN_APK_VERSION_CODE_QR_PAYMENT,
             'compressor_off_minutes' => FreezerControlService::COMPRESSOR_OFF_MINUTES,
             'diag_probes' => FreezerControlService::DIAG_PROBES,
             'camera_id_max' => FreezerControlService::CAMERA_ID_MAX,

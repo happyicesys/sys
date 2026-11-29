@@ -234,6 +234,28 @@ class FreezerRemoteControlTest extends TestCase
             ->assertStatus(422);
     }
 
+    public function test_qr_payment_needs_app_42_and_takes_an_on_off(): void
+    {
+        // An app before v42 does not know the op: never send it, say why.
+        $old = $this->freezer(['apk_version_code' => 41]);
+        $this->postJson("/vends/{$old->id}/freezer-controls", ['op' => 'qrpay', 'args' => ['on' => false]])
+            ->assertStatus(422)->assertJsonFragment(['message' => "This machine's app is too old for this control (needs versionCode 42)."]);
+        $this->assertSame(0, FreezerControlCommand::count());
+        $this->assertFalse($this->getJson("/vends/{$old->id}/freezer-controls")->json('supported_qr_payment'));
+
+        $vend = $this->freezer(['code' => 50042, 'apk_version_code' => 42]);
+        $this->assertTrue($this->getJson("/vends/{$vend->id}/freezer-controls")->json('supported_qr_payment'));
+        $this->postJson("/vends/{$vend->id}/freezer-controls", ['op' => 'qrpay', 'args' => ['on' => false]])
+            ->assertStatus(202);
+        $row = FreezerControlCommand::sole();
+        $this->assertSame('qrpay', $row->op);
+        $this->assertSame(['on' => false], $row->args);
+
+        $other = $this->freezer(['code' => 50043, 'apk_version_code' => 42]);
+        $this->postJson("/vends/{$other->id}/freezer-controls", ['op' => 'qrpay', 'args' => ['on' => 'off']])
+            ->assertStatus(422);
+    }
+
     public function test_delta_needs_app_22_and_a_whole_number_from_1_to_25(): void
     {
         // App 21 does not know the op: never send it, say why.

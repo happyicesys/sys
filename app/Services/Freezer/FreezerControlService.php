@@ -42,6 +42,8 @@ class FreezerControlService
         'delta',
         // APK v33
         'clip',
+        // APK v42
+        'qrpay',
     ];
 
     /** Ops that end or restart the app / the box: confirmed in the UI, refused by the device mid-sale. */
@@ -79,6 +81,15 @@ class FreezerControlService
     public const CLIP_OPS = ['clip'];
 
     public const MIN_APK_VERSION_CODE_CLIP = 33;
+
+    /**
+     * `qrpay` needs APK 42: QR payment (PayNow and the other Omise wallets) on or off for this freezer
+     * (Brian, 2026-11-02). Off leaves the card terminal as the only way to pay. The freezer keeps the
+     * setting — its own service panel switches it too — and reports it as `qrPayment` in every status.
+     */
+    public const QR_PAYMENT_OPS = ['qrpay'];
+
+    public const MIN_APK_VERSION_CODE_QR_PAYMENT = 42;
 
     public const CLIP_SECONDS_DEFAULT = 10;
 
@@ -342,6 +353,7 @@ class FreezerControlService
     public static function minApkVersionFor(string $op): int
     {
         return match (true) {
+            in_array($op, self::QR_PAYMENT_OPS, true) => self::MIN_APK_VERSION_CODE_QR_PAYMENT,
             in_array($op, self::CLIP_OPS, true) => self::MIN_APK_VERSION_CODE_CLIP,
             in_array($op, self::DELTA_OPS, true) => self::MIN_APK_VERSION_CODE_DELTA,
             in_array($op, self::THERMOSTAT_MODE_OPS, true) => self::MIN_APK_VERSION_CODE_THERMOSTAT_MODES,
@@ -385,7 +397,7 @@ class FreezerControlService
                 : throw ValidationException::withMessages(['args.probe' => __('Choose one of the listed diagnostics.')]),
             'sdkcall' => $this->sdkCall($args['action'] ?? null, $args['params'] ?? null),
             'compressor' => $this->compressor($args),
-            'fan', 'light', 'comprmode', 'fanmode' => is_bool($args['on'] ?? null)
+            'fan', 'light', 'comprmode', 'fanmode', 'qrpay' => is_bool($args['on'] ?? null)
                 ? ['on' => $args['on']]
                 : throw ValidationException::withMessages(['args.on' => __('Choose on or off.')]),
             'setpoint' => $this->setpoint($args['celsius'] ?? null),

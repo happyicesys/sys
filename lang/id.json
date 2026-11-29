@@ -6275,5 +6275,17 @@
     "🔁 Re-match Order ID": "🔁 Cocokkan Ulang Order ID",
     "🔗 Auto-matched": "🔗 Cocok otomatis",
     "🔗 Match Order ID": "🔗 Cocokkan Order ID",
-    "🗑 Delete ticket (permanent)": "🗑 Hapus tiket (permanen)"
+    "🗑 Delete ticket (permanent)": "🗑 Hapus tiket (permanen)",
+    "QR payment": "Pembayaran QR",
+    "off · card only": "mati · hanya kartu",
+    "Off · card only": "Mati · hanya kartu",
+    "needs app v42": "perlu aplikasi v42",
+    "PayNow and other QR wallets": "PayNow dan dompet QR lainnya",
+    "Turn QR payment off?": "Matikan pembayaran QR?",
+    "Customers can then pay by the card terminal only. If the card terminal is not working, nobody can buy.": "Pelanggan hanya bisa membayar dengan terminal kartu. Jika terminal kartu tidak berfungsi, tidak ada yang bisa membeli.",
+    "This machine's app is older than v42; the QR payment switch needs the update.": "Aplikasi mesin ini lebih lama dari v42; sakelar pembayaran QR memerlukan pembaruan.",
+    "Lid relock": "Kunci ulang tutup",
+    "host plugin too old": "plugin host terlalu lama",
+    "not read": "belum dibaca",
+    ":seconds s if the lid is not lifted": "setelah :seconds dtk jika tutup tidak diangkat"
 }

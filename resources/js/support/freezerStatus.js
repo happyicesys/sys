@@ -155,6 +155,20 @@ export class FreezerStatus {
         return until !== null && until > 0 ? until : null;
     }
 
+    /** QR payment (PayNow and the other wallets) on or off (app 42+); null when the app does not report it. */
+    get qrPayment() {
+        return typeof this.raw?.qrPayment === 'boolean' ? this.raw.qrPayment : null;
+    }
+
+    /**
+     * The host's own lid relock (app 42+, BoxSDK 1.3.0): after an unlock whose lid is never lifted the host locks
+     * again on its own. The app sets it to its 30 s "Time's up" window. Null when the app does not report it.
+     */
+    get hostRelock() {
+        const r = this.raw?.hostRelock;
+        return r && typeof r === 'object' ? r : null;
+    }
+
     /** App 40+ takes the compressor to remote itself for a timed Off, so Off works in either mode. */
     get timedOffManaged() {
         return Number(this.raw?.apk?.versionCode ?? 0) >= 40;
@@ -317,8 +331,21 @@ export class FreezerStatus {
             },
             { label: t('Sale in progress'), value: this.raw?.saleInProgress ? t('yes') : t('no'), tone: this.raw?.saleInProgress ? TONE.WARN : TONE.OFF },
             { label: t('App'), value: apk ? `v${apk.versionName} (${apk.versionCode})` : '—', tone: apk ? TONE.INFO : TONE.UNKNOWN },
+            ...(this.qrPayment === null ? [] : [{ label: t('QR payment'), value: this.qrPayment ? t('on') : t('off · card only'), tone: this.qrPayment ? TONE.OK : TONE.WARN }]),
+            ...(this.hostRelock === null ? [] : [this.hostRelockTile]),
             ...this.batch2Tiles,
         ];
+    }
+
+    get hostRelockTile() {
+        const r = this.hostRelock;
+        if (r.state === 'unsupported') return { label: t('Lid relock'), value: t('host plugin too old'), tone: TONE.WARN };
+        if (typeof r.ms !== 'number') return { label: t('Lid relock'), value: t('not read'), tone: TONE.UNKNOWN };
+        return {
+            label: t('Lid relock'),
+            value: t(':seconds s if the lid is not lifted', { seconds: Math.round(r.ms / 100) / 10 }),
+            tone: r.state === 'failed' ? TONE.WARN : TONE.INFO,
+        };
     }
 
     /** Tiles that only a v14+ app fills; omitted entirely on older builds so the grid does not show a row of dashes. */

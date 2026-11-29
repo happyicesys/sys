@@ -152,6 +152,7 @@ const OP_LABELS = {
     compressor: tk('Compressor'),
     comprmode: tk('Compressor control'),
     fanmode: tk('Fan control'),
+    qrpay: tk('QR payment'),
     setpoint: tk('Setpoint'),
     delta: tk('Delta (C0)'),
     volume: tk('Volume'),
