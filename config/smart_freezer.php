@@ -245,6 +245,19 @@ return [
         ],
     ],
 
+    // A sale whose video is lost (a camera dropped while the door was open, or Zijia's 401) gets a camera-3 photo
+    // right after the lid closed (Brian, 2026-11-29, #321): the freezer as the customer left it. Our own AI compares it
+    // with the scene before the sale instead of waiting for the next customer's video. LostVideoPhoto.
+    'lost_video_photo' => [
+        'enabled' => (bool) env('FREEZER_LOST_VIDEO_PHOTO', true),
+        // After the session opens (~20 s after the door closed): lets the host's camera server come back.
+        'delay_seconds' => (int) env('FREEZER_LOST_VIDEO_PHOTO_DELAY', 20),
+        // Photos asked for one session at most (a camera still down answers "did not answer" or refuses).
+        'max_photos' => (int) env('FREEZER_LOST_VIDEO_PHOTO_MAX', 3),
+        // A session older than this gets none: the freezer has moved on.
+        'max_age_minutes' => (int) env('FREEZER_LOST_VIDEO_PHOTO_MAX_AGE', 60),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Claude's count beside Zijia's (Brian, 2026-11-13)

@@ -108,6 +108,8 @@ class FreezerRecognitionService
         // then Zijia is asked only while its shadow is on, and as the fallback).
         $askZijia = $this->judge->atOpen($recognition);
         $this->ownAi->schedule($recognition);
+        // A camera dropped while the door was open: photograph camera 3 now the lid is shut (never throws).
+        app(LostVideoPhoto::class)->consider($recognition);
 
         if ($askZijia && $recognition->status_reason === null && config('smart_freezer.zijia.algorithm.auto_submit')) {
             // One job per push; the job waits for the session to go quiet, and the claim in
@@ -270,6 +272,9 @@ class FreezerRecognitionService
 
         if ($result->isNormal()) {
             $this->evaluate($recognition);
+        } else {
+            // Zijia's 401 (video error / frames lost) with no camera event of ours: the same photo (never throws).
+            app(LostVideoPhoto::class)->consider($recognition->fresh(['vend']));
         }
 
         return $recognition;

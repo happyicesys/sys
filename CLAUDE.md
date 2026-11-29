@@ -1450,6 +1450,19 @@ unrecognised). Rules:
   mark1 late (MQTT down) falls outside the window and is missed. Cause and the Zijia report:
   `apk/smart-freezer/SHORT_VIDEO_AND_LOCK_JAM_50001_2026-11-29.md`. Regression coverage:
   `tests/Feature/FreezerCameraDropTest.php`, `AiGatedCardCaptureTest`, `ClaudeFreezerRecognitionTest`.
+- **A lost video gets a camera-3 photo right after the sale** (Brian, 2026-11-29, #321: "check the previous video last scene
+  and the screenshot of cam 3 now, and compare whether customer taken or not"). `LostVideoPhoto::consider` runs when a
+  session opens and when Zijia's result is not normal; for a smart freezer whose session has a camera drop
+  (`CameraDropInSession`) or Zijia's 401 it queues `TakeLostVideoPhoto` once (`delay_seconds` 20 after the session opens).
+  The job sends the ordinary `photo` op for camera 3 (`requested_by_name` "HappyIce AI: after lost video #<id>", so the
+  Setting/Edit photo history names it), waits while another command is pending, asks again when the camera does not answer
+  (`max_photos` 3), and stops once a photo arrived, a NEWER session started on that freezer (the photo would show the next
+  customer) or the session is over `max_age_minutes` (60) old. A photo never touches the door and the app allows it
+  mid-sale. Nothing here decides money: our own AI (freezer-ai `fast.photo_backup`) reads the photo from its export
+  (`after_photo` = the first camera-3 photo after the door closed and before the next session, a person's included),
+  compares it with the sale's own first frames (else the previous sale's last scene) and sends a backup answer that always
+  goes to a person (model `ph-<date>`). Off: `FREEZER_LOST_VIDEO_PHOTO=false`. Regression coverage:
+  `tests/Feature/FreezerLostVideoPhotoTest.php`.
 - **`goodsList.sn` is the product's BARCODE** — the 商品条形码 it was modelled with in
   Zijia's portal (vms4.zjoyvd.cn → 商品管理 → 商品申请, or their mini program), which
   their algorithm library stores as `productCode`. It is NOT the 商品编码, even though
