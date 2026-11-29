@@ -35,7 +35,7 @@ final class ClaudeAccuracyEvaluation
             $counts = ClaudeShadowRecognitionService::counts($row, $zijia, $metas[$row->vend_transaction_id ?? $zijia?->vend_transaction_id] ?? null);
             [$tier, $truth] = match (true) {
                 $counts['person'] !== null => ['person', $counts['person']],
-                $zijia?->verdict === 'match' && $counts['zijia'] !== null => ['accepted', $counts['zijia']],
+                $zijia?->zijiaVerdict() === 'match' && $counts['zijia'] !== null => ['accepted', $counts['zijia']],
                 default => ['unknown', null],
             };
             $lines[] = [

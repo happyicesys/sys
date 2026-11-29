@@ -999,6 +999,8 @@ class CardPaymentService
                 // The video stops where the camera dropped, so even a match may have missed what was taken after it.
                 $drop !== null => "camera {$drop['camera']} dropped while the door was open: the video is incomplete",
                 $recognitions->count() > 1 => 'several AI results for one session',
+                // Route A: our own AI decided it but was unsigned, unsure or asked for a person (OwnAiJudge).
+                $recognition->judgedByOwnAi() && $recognition->judge_note !== null => $recognition->judge_note,
                 $recognition->callback_verified !== true => 'the AI result is not signature-verified',
                 $sale === null => 'the AI result names no sale',
                 ! $this->isCardSale($sale) => 'the session\'s sale was not paid by card',

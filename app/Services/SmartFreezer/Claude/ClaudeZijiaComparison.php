@@ -51,7 +51,7 @@ final class ClaudeZijiaComparison
             $s['zijia_answered'] += $counts['zijia'] !== null ? 1 : 0;
             $s['claude_needs_review'] += $row->needs_review ? 1 : 0;
             $s['claude_match_paid'] += $row->verdict === 'match' ? 1 : 0;
-            $s['zijia_match_paid'] += $zijia?->verdict === 'match' ? 1 : 0;
+            $s['zijia_match_paid'] += $zijia?->zijiaVerdict() === 'match' ? 1 : 0;
 
             $s['claude_unusual'] += ((array) (($row->answer ?? [])['unusual'] ?? [])) !== [] ? 1 : 0;
             $combined = ClaudeShadowRecognitionService::combined($row, $zijia, $counts);
@@ -112,7 +112,7 @@ final class ClaudeZijiaComparison
     private static function paid(?SmartFreezerRecognition $zijia, ClaudeRow $row): array
     {
         $paid = [];
-        foreach ($zijia?->verdict !== null ? (array) $zijia->verdict_lines : (array) $row->verdict_lines as $line) {
+        foreach ($zijia?->zijiaVerdict() !== null ? $zijia->zijiaVerdictLines() : (array) $row->verdict_lines as $line) {
             $id = (int) ($line['product_id'] ?? 0);
             if ($id > 0) {
                 $paid[$id] = ($paid[$id] ?? 0) + (int) ($line['paid'] ?? 0);

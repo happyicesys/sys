@@ -2056,7 +2056,7 @@ Then Sales Transactions reads a white Confirmed / "Confirmed by", AI Recognition
 where it differs from AI saw, on any row. Regression coverage:
 `tests/Feature/TransactionIndexAiRecognitionColumnTest.php`, `tests/Feature/AiRecognitionPageTest.php`.
 
-**Our own AI on the office Macs — the MQTT link, shadow only** (Brian, 2026-11-19: "start with our MacBook M1 first, then
+**Our own AI on the office Macs — the MQTT link; shadow, or deciding per machine (route A, below)** (Brian, 2026-11-19: "start with our MacBook M1 first, then
 eventually when the Mac Mini also come into the picture… most of the time there will be two connections"). Every door
 session Zijia is asked about is announced to our own freezer AI (repo `freezer-ai`, on the office Macs) over the fleet
 broker. `App\Services\SmartFreezer\OwnAi\OwnAiLink` is the one rule and the only writer of
@@ -2116,6 +2116,35 @@ broker. `App\Services\SmartFreezer\OwnAi\OwnAiLink` is the one rule and the only
   Worker `m1` (MacBook) answers; the Mac mini joins as `mini`. First answers 189/191/193/195 (catch-up) and a prod-sent job
   for 187, 9 s each. LSH and IDN have the table and code but the link off. To switch off: remove the two env lines, then
   `php artisan horizon:terminate`. The Macs also sweep the last 24 h every 15 min for sessions they missed.
+- **Route A — our AI DECIDES, per machine** (Brian, 2026-11-19: skip Zijia's AI "because it will cost us, while the MacBook
+  AI it won't"; audit `apk/smart-freezer/SKIP_ZIJIA_AI_ORDER_FREE_DOOR_AUDIT_2026-11-19.md`). BUILT, OFF until
+  `FREEZER_AI_JUDGE_VENDS` names a machine (empty = none, never "every freezer"). `App\Services\SmartFreezer\OwnAi\OwnAiJudge`
+  is the one rule:
+  - **The deciding answer lives where every reader already looks**: the recognition's `verdict` / `verdict_lines` /
+    `vend_transaction_id`, so the T05 charge (`decideForAi`), stock, Adjust Qty, the receipt and the badges need no second
+    rule. `judged_by` says whose: NULL = Zijia (all older rows), `own_ai`, `zijia_fallback`. `status` stays Zijia's CALL.
+    On an `own_ai` row Zijia's answer goes to `zijia_verdict` / `zijia_verdict_lines` (`evaluate()`); anything comparing
+    against ZIJIA (Claude's comparisons, worked examples, the page's "Same as Zijia") reads `zijiaVerdict()` /
+    `zijiaVerdictLines()`, never `verdict`.
+  - **Open** (`atOpen`, from `FreezerRecognitionService::open`): the row is marked `own_ai`; Zijia is still asked beside it while
+    `FREEZER_AI_JUDGE_ZIJIA_SHADOW` (default true, the trial — billed as now); false = Zijia is asked only as the fallback.
+    `FallBackToZijiaRecognition` is queued for `FREEZER_AI_JUDGE_FALLBACK_MINUTES` (10), repeated by the 10-minute
+    `smart-freezer:zijia-evaluate-pending` (`fallBackOverdue`).
+  - **The first answer decides, once** (a claimed update; later answers and the other Mac stay shadow). It goes to a person —
+    verdict shown, `judge_note` says why, `decideForAi` returns it as the doubt — when it is not SIGNED, says `auto` false,
+    or is under `FREEZER_AI_JUDGE_MIN_CONFIDENCE` (90). An id that is no product → `unrecognised`. A door try that did not
+    open is skipped here too (Zijia may never be asked).
+  - **Signed answers only**: the broker login is the fleet's, so a Mac answer moves money only with `sig` = HMAC-SHA256 of
+    `v1|session|product:units,… (sorted by id)|confidence|auto 1/0` under `FREEZER_AI_RESULT_SECRET` (same value in freezer-ai
+    `data/link/secrets.env`; link.py `signing_text`, pinned by `FreezerAiJudgeTest`). Unset = nothing can decide money.
+    Stored as `smart_freezer_own_ai_recognitions.signature_ok` and the row's `callback_verified`.
+  - **No Mac answer in time** → `zijia_fallback`: Zijia's shadow answer is promoted (`evaluate()`), else Zijia is asked now
+    (with `auto_submit`). A Mac answering after that stays shadow.
+  - AI Recognition: "HappyIce AI decides" (hover = Zijia's own verdict) / "Zijia decided: no HappyIce AI answer in time" in the
+    Verification cell; "Decides the charge" or "A person decides the charge: …" in the HappyIce AI column.
+  - Gates before naming a machine (audit §8): two weeks of shadow with no confident wrong answer, the secret set on both
+    sides, then one freezer (50001) with the shadow on for two more weeks before `FREEZER_AI_JUDGE_ZIJIA_SHADOW=false`.
+  Regression coverage: `tests/Feature/FreezerAiJudgeTest.php`.
 - Not built yet: broker logins of their own for the Macs (they use the fleet login until then; `FREEZER_AI_MQTT_USERNAME` /
   `_PASSWORD` let the listener move first), and an "Our AI" box on the AI Dashboard.
 Plan and Mac side: `freezer-ai/MARK1_LINK_PLAN_2026-11-18.md`, `freezer-ai/freezer_ai/link.py` (+ `fast.py`, the one-sale

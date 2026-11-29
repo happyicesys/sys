@@ -99,7 +99,7 @@ class ClaudeShadowRecognitionService
 
             return false;
         };
-        if ($recognition?->verdict === 'match') {
+        if ($recognition?->zijiaVerdict() === 'match') {
             return $skip(self::ZIJIA_MATCHED);
         }
         // Our own AI decides nothing (Brian, 2026-11-21, reversing 11-19): it is still learning and runs alongside on its
@@ -108,7 +108,7 @@ class ClaudeShadowRecognitionService
         // only to read rows skipped before.
         $age = fn (string $key) => $row->created_at !== null
             && $row->created_at->lt(Carbon::now()->subMinutes(max(0, (int) config('smart_freezer.claude_recognition.'.$key))));
-        if ($recognition?->verdict === null && ! $age('wait_for_zijia_minutes')) {
+        if ($recognition?->zijiaVerdict() === null && ! $age('wait_for_zijia_minutes')) {
             return null;
         }
 
@@ -363,7 +363,7 @@ class ClaudeShadowRecognitionService
             return null;
         }
         $paid = [];
-        $lines = $zijia?->verdict !== null ? (array) $zijia->verdict_lines : (array) $row->verdict_lines;
+        $lines = $zijia?->zijiaVerdict() !== null ? $zijia->zijiaVerdictLines() : (array) $row->verdict_lines;
         foreach ($lines as $line) {
             $id = (int) ($line['product_id'] ?? 0);
             if ($id > 0 && (int) ($line['paid'] ?? 0) > 0) {
@@ -391,9 +391,9 @@ class ClaudeShadowRecognitionService
     public static function counts(ClaudeRow $row, ?SmartFreezerRecognition $zijia, ?array $meta): array
     {
         $zijiaCount = null;
-        if ($zijia?->verdict !== null) {
+        if ($zijia?->zijiaVerdict() !== null) {
             $zijiaCount = [];
-            foreach ((array) $zijia->verdict_lines as $line) {
+            foreach ($zijia->zijiaVerdictLines() as $line) {
                 $key = PersonCount::key($line);
                 $zijiaCount[$key] = ($zijiaCount[$key] ?? 0) + (int) ($line['taken'] ?? 0);
             }

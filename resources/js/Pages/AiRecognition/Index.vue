@@ -552,6 +552,13 @@
                     <span v-if="verdictNote(row)" class="mb-1 inline-flex w-fit items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700" tabindex="0" v-tooltip="row.status_reason || row.algorithm_status || ''">
                       <QuestionMarkCircleIcon class="h-4 w-4" aria-hidden="true" />{{ $t(verdictNote(row)) }}
                     </span>
+                    <!-- Route A (Brian, 2026-11-19): on a machine in FREEZER_AI_JUDGE_VENDS our own AI's answer is the verdict below. -->
+                    <span v-if="row.judged_by === 'own_ai'"
+                      class="mb-1 inline-flex w-fit cursor-help items-center rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800"
+                      tabindex="0"
+                      v-tooltip="row.zijia_verdict ? $t('Zijia, beside it: :verdict', { verdict: $t(verdictLabels[row.zijia_verdict] || row.zijia_verdict) }) : $t('Zijia has not answered, or was not asked.')">{{ $t('HappyIce AI decides') }}</span>
+                    <span v-else-if="row.judged_by === 'zijia_fallback'"
+                      class="mb-1 inline-flex w-fit items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">{{ $t('Zijia decided: no HappyIce AI answer in time') }}</span>
                     <!-- No AI answer yet: the paid items still show below (Brian, 2026-11-14), the AI columns wait. -->
                     <span v-if="row.ai_waiting"
                       :class="['mb-1 inline-flex w-fit cursor-help items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold', row.ai_waiting.long ? 'border-amber-300 bg-amber-100 text-amber-800' : 'border-gray-300 bg-gray-100 text-gray-700']"
@@ -654,12 +661,15 @@
                     </div>
                   </TableData>
                   <!-- HappyIce AI (Brian, 2026-11-19; named Mac AI until 2026-11-19 15:30): our own AI on the office Macs first (the mini's answer, else the M1's), then
-                       Claude's count, which is called only when neither Zijia nor our AI settled the session. Both decide nothing. -->
+                       Claude's count, which is called only when neither Zijia nor our AI settled the session. Claude decides nothing; our AI
+                       decides only on a machine in FREEZER_AI_JUDGE_VENDS ("Decides the charge"). -->
                   <TableData v-if="verdictColumn" :currentIndex="rowIndex" :totalLength="recognitions.data.length" inputClass="text-left">
                     <div v-if="row.own_ai" class="flex w-56 flex-col gap-1 text-xs text-emerald-900">
                       <span v-if="row.own_ai.verdict" :class="['inline-flex w-fit items-center rounded-full px-2 py-0.5 font-semibold', verdictBadgeClass(row.own_ai.verdict)]">{{ $t(verdictLabels[row.own_ai.verdict] || row.own_ai.verdict) }}</span>
                       <span v-else class="w-fit rounded-full bg-gray-100 px-2 py-0.5 text-gray-600">{{ $t('Waiting for the sale') }}</span>
                       <span v-if="row.camera_drop" class="font-semibold text-red-700">{{ $t('Video incomplete: this count is not evidence') }}</span>
+                      <span v-if="row.own_ai.decides" class="w-fit rounded-full bg-emerald-600 px-2 py-0.5 font-semibold text-white">{{ $t('Decides the charge') }}</span>
+                      <span v-if="row.own_ai.judge_note" class="w-fit text-amber-800">{{ $t('A person decides the charge: :why', { why: row.own_ai.judge_note }) }}</span>
                       <span v-for="item in row.own_ai.items" :key="'o' + item.product_id">{{ item.number }} × {{ item.name }}</span>
                       <span v-if="!row.own_ai.items.length" class="text-gray-600">{{ $t('Nothing taken') }}</span>
                       <span v-if="row.own_ai.same_as_zijia === true" class="font-semibold text-green-700">{{ $t('Same as Zijia') }}</span>

@@ -10,6 +10,7 @@ use App\Models\SmartFreezerVideo;
 use App\Models\Vend;
 use App\Models\VendChannel;
 use App\Services\SmartFreezer\Claude\ClaudeShadowRecognitionService;
+use App\Services\SmartFreezer\OwnAi\OwnAiJudge;
 use App\Services\SmartFreezer\OwnAi\OwnAiLink;
 use App\Services\SmartFreezer\Zijia\RecognitionRequest;
 use App\Services\SmartFreezer\Zijia\RecognitionResult;
@@ -42,6 +43,7 @@ class FreezerRecognitionService
         private readonly FreezerSaleLocator $sales,
         private readonly ClaudeShadowRecognitionService $claude,
         private readonly OwnAiLink $ownAi,
+        private readonly OwnAiJudge $judge,
     ) {}
 
     /**
@@ -102,10 +104,12 @@ class FreezerRecognitionService
 
         // Claude counts the same session beside Zijia, shadow only; never throws, never holds Zijia's check.
         $this->claude->schedule($recognition);
-        // Our own AI on the office Macs is told about it too (MQTT, IDs only); same promise, shadow only.
+        // Our own AI on the office Macs is told about it too (MQTT, IDs only); shadow, except where it decides (route A:
+        // then Zijia is asked only while its shadow is on, and as the fallback).
+        $askZijia = $this->judge->atOpen($recognition);
         $this->ownAi->schedule($recognition);
 
-        if ($recognition->status_reason === null && config('smart_freezer.zijia.algorithm.auto_submit')) {
+        if ($askZijia && $recognition->status_reason === null && config('smart_freezer.zijia.algorithm.auto_submit')) {
             // One job per push; the job waits for the session to go quiet, and the claim in
             // submit() lets only the first through.
             SubmitFreezerRecognition::dispatch($recognition->id)->delay(now()->addSeconds($this->settleSeconds()));
@@ -307,6 +311,16 @@ class FreezerRecognitionService
             $this->productByCode($recognition->vend, array_keys((array) $recognition->items)),
         );
 
+        // Route A: our own AI decides this row, so Zijia's answer is kept beside it, never as the deciding verdict.
+        if ($recognition->judgedByOwnAi()) {
+            $recognition->update([
+                'zijia_verdict' => $verdict->outcome,
+                'zijia_verdict_lines' => $verdict->lines,
+            ]);
+
+            return $recognition;
+        }
+
         $recognition->update([
             'vend_transaction_id' => $sale->id,
             'verdict' => $verdict->outcome,
@@ -409,13 +423,16 @@ class FreezerRecognitionService
         $judged = 0;
         SmartFreezerRecognition::query()
             ->where('status', SmartFreezerRecognition::STATUS_COMPLETED)
-            ->whereNull('verdict')
+            // Zijia's answer still unjudged: in `verdict`, or in `zijia_verdict` on a row our own AI decides.
+            ->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('judged_by', SmartFreezerRecognition::JUDGED_BY_OWN_AI)->whereNull('zijia_verdict'))
+                ->orWhere(fn ($q) => $q->where(fn ($q) => $q->whereNull('judged_by')->orWhere('judged_by', '!=', SmartFreezerRecognition::JUDGED_BY_OWN_AI))->whereNull('verdict')))
             ->whereNotNull('vend_id')
             ->whereNotNull('session_ref')
             ->where('completed_at', '>=', Carbon::now()->subDays($days))
             ->orderBy('id')
             ->each(function (SmartFreezerRecognition $recognition) use (&$judged) {
-                if ($this->evaluate($recognition)->verdict !== null) {
+                if ($this->evaluate($recognition)->zijiaVerdict() !== null) {
                     $judged++;
                 }
             });

@@ -466,9 +466,9 @@ class FreezerRecognitionController extends Controller
         $link = app(OwnAiLink::class);
         $items = array_map('intval', (array) $answer->items);
         $zijia = null;
-        if ($r->verdict !== null) {
+        if ($r->zijiaVerdict() !== null) {
             $zijia = [];
-            foreach ((array) $r->verdict_lines as $line) {
+            foreach ($r->zijiaVerdictLines() as $line) {
                 $key = PersonCount::key($line);
                 $zijia[$key] = ($zijia[$key] ?? 0) + (int) ($line['taken'] ?? 0);
             }
@@ -480,6 +480,11 @@ class FreezerRecognitionController extends Controller
 
         return [
             'worker' => $answer->worker,
+            // Route A: this answer is the session's deciding verdict (FREEZER_AI_JUDGE_VENDS), and why a person still
+            // decides the charge when it is unsigned or unsure.
+            'decides' => $r->judgedByOwnAi() && $r->own_ai_recognition_id !== null && (int) $r->own_ai_recognition_id === (int) $answer->id,
+            'judge_note' => $r->judgedByOwnAi() && (int) $r->own_ai_recognition_id === (int) $answer->id ? $r->judge_note : null,
+            'signed' => $answer->signature_ok,
             'verdict' => $link->verdict($answer, $link->saleOf($r)),
             'items' => collect($items)->map(fn ($n, $id) => [
                 'product_id' => (int) $id,
@@ -799,6 +804,10 @@ class FreezerRecognitionController extends Controller
             // The Verification grid: one line per product, photo, price, paid, AI saw, the difference and a person's count.
             'ai_check' => $this->aiCheck($r, $sale, $products, $happyHour, $payments, $failed),
             'verdict' => $r->verdict,
+            // Whose verdict that is (route A): null = Zijia, own_ai = HappyIce AI, zijia_fallback = Zijia because no
+            // Mac answered in time; on a row HappyIce AI decides, Zijia's own verdict is zijia_verdict.
+            'judged_by' => $r->judged_by,
+            'zijia_verdict' => $r->judgedByOwnAi() ? $r->zijia_verdict : null,
             'verdict_lines' => collect((array) $r->verdict_lines)->map(fn ($line) => $line + [
                 'name' => isset($line['product_id']) ? ($names['by_id'][(int) $line['product_id']] ?? null) : null,
             ])->values()->all(),

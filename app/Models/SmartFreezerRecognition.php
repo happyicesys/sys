@@ -17,6 +17,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * `skipped`: a door try whose door never opened (freezer app 54+ retries a lock that will not open, each try a
  * host order of its own). Its video is kept but never sent to the AI and never judged against the sale, so its
  * "nothing taken" can never release or charge the sale's card hold (Brian, 2026-11-08).
+ *
+ * `status` is always Zijia's CALL. `verdict` / `verdict_lines` are the DECIDING answer: Zijia's, or our own AI's on a
+ * machine in FREEZER_AI_JUDGE_VENDS (`judged_by` says which; OwnAiJudge writes ours, Zijia's then goes to
+ * `zijia_verdict`). Readers that compare against ZIJIA read zijiaVerdict() / zijiaVerdictLines().
  */
 class SmartFreezerRecognition extends Model
 {
@@ -37,7 +41,14 @@ class SmartFreezerRecognition extends Model
         'status', 'status_reason', 'request_id', 'request_payload', 'response',
         'order_status', 'items', 'error_message', 'callback_payload', 'callback_verified',
         'verdict', 'verdict_lines', 'submitted_at', 'completed_at',
+        'judged_by', 'own_ai_recognition_id', 'judge_note', 'judged_at', 'zijia_verdict', 'zijia_verdict_lines',
     ];
+
+    /** Our own AI on the office Macs decides this row (route A, FREEZER_AI_JUDGE_VENDS). */
+    public const JUDGED_BY_OWN_AI = 'own_ai';
+
+    /** It was ours to decide, but no Mac answered in time: Zijia's answer decides. */
+    public const JUDGED_BY_ZIJIA_FALLBACK = 'zijia_fallback';
 
     protected $casts = [
         'request_payload' => 'array',
@@ -46,9 +57,29 @@ class SmartFreezerRecognition extends Model
         'callback_payload' => 'array',
         'callback_verified' => 'boolean',
         'verdict_lines' => 'array',
+        'zijia_verdict_lines' => 'array',
+        'judged_at' => 'datetime',
         'submitted_at' => 'datetime',
         'completed_at' => 'datetime',
     ];
+
+    /** True while our own AI, not Zijia's, holds `verdict` / `verdict_lines` for this row. */
+    public function judgedByOwnAi(): bool
+    {
+        return $this->judged_by === self::JUDGED_BY_OWN_AI;
+    }
+
+    /** Zijia's own verdict, wherever it is kept: `zijia_verdict` on a row ours decides, else the row's verdict. */
+    public function zijiaVerdict(): ?string
+    {
+        return $this->judgedByOwnAi() ? $this->zijia_verdict : $this->verdict;
+    }
+
+    /** @return list<array<string, mixed>> Zijia's own lines (see zijiaVerdict()). */
+    public function zijiaVerdictLines(): array
+    {
+        return (array) ($this->judgedByOwnAi() ? $this->zijia_verdict_lines : $this->verdict_lines);
+    }
 
     public function vend(): BelongsTo
     {

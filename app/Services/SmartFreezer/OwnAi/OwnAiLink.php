@@ -28,7 +28,8 @@ use Throwable;
  * Each Mac is a WORKER with its own name and its own broker client id, so the MacBook M1 and the Mac mini can both be
  * connected: both receive every job, both answer, and mark1 keeps one answer per worker per session. Switching a Mac
  * off only stops its column. Video links never travel over MQTT (the broker is not encrypted): a Mac fetches the
- * session itself. SHADOW ONLY — nothing here charges, releases, refunds or moves stock.
+ * session itself. Shadow, except on a machine in FREEZER_AI_JUDGE_VENDS: there OwnAiJudge makes the first signed answer
+ * the session's deciding verdict (route A, 2026-11-19).
  */
 class OwnAiLink
 {
@@ -223,6 +224,7 @@ class OwnAiLink
         $confidence = is_numeric($confidence) ? max(0, min(100, (int) round((float) $confidence))) : null;
         $now = Carbon::now();
         $sent = Cache::get('freezer-ai:job-sent:'.$recognition->id);
+        $auto = isset($data['auto']) ? (bool) $data['auto'] : null;
 
         $row = SmartFreezerOwnAiRecognition::firstOrNew(['smart_freezer_recognition_id' => $recognition->id, 'worker' => $worker]);
         $row->fill([
@@ -230,7 +232,9 @@ class OwnAiLink
             'session_ref' => $recognition->session_ref,
             'items' => $items,
             'confidence' => $confidence,
-            'auto_accept' => isset($data['auto']) ? (bool) $data['auto'] : null,
+            'auto_accept' => $auto,
+            // Route A: only an answer carrying our HMAC may decide money (the broker login is the fleet's).
+            'signature_ok' => OwnAiJudge::signatureOk($data['sig'] ?? null, (int) $session, $items, $confidence, (bool) $auto),
             'why_person' => isset($data['why_person']) ? mb_substr((string) $data['why_person'], 0, 255) : null,
             'model' => isset($data['model']) ? mb_substr((string) $data['model'], 0, 64) : null,
             'answer' => array_intersect_key($data, array_flip(['v', 'session', 'items', 'confidence', 'auto', 'why_person', 'model', 'answered_at', 'detail'])),
@@ -241,6 +245,8 @@ class OwnAiLink
         ]);
         $row->answers = $row->exists ? $row->answers + 1 : 1;
         $row->save();
+        // On a machine in FREEZER_AI_JUDGE_VENDS the first answer decides the session (never throws).
+        app(OwnAiJudge::class)->answered($row);
 
         return $this->ack($worker, $session, true);
     }

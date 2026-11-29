@@ -65,11 +65,11 @@ class ClaudeWorkedExamples
         if (is_array($basket)) {
             return [self::byProduct($basket), 'person'];
         }
-        if ($recognition->verdict === null) {
+        if ($recognition->zijiaVerdict() === null) {
             return null;
         }
         $count = [];
-        foreach ((array) $recognition->verdict_lines as $line) {
+        foreach ($recognition->zijiaVerdictLines() as $line) {
             $id = (int) ($line['product_id'] ?? 0);
             if ($id > 0) {
                 $count[$id] = ($count[$id] ?? 0) + (int) ($line['taken'] ?? 0);

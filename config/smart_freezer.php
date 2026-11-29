@@ -229,6 +229,20 @@ return [
         'worker_priority' => array_values(array_filter(array_map('trim', explode(',', (string) env('FREEZER_AI_WORKER_PRIORITY', 'mini,m1'))))),
         // A worker that has not said anything for this long is shown as offline by `freezer-ai:status`.
         'worker_offline_after_seconds' => (int) env('FREEZER_AI_WORKER_OFFLINE_AFTER', 180),
+
+        // Route A (Brian, 2026-11-19): on these machines our AI's answer DECIDES the session (the T05 charge, stock,
+        // Adjust Qty, the receipt) instead of Zijia's. Empty = none: never every freezer by default. OwnAiJudge.
+        'judge' => [
+            'vends' => array_values(array_filter(array_map('trim', explode(',', (string) env('FREEZER_AI_JUDGE_VENDS', ''))))),
+            // Keep asking Zijia beside it (their answer kept as `zijia_verdict`, billed as now) — the trial. false = Zijia
+            // is asked only as the fallback, when no Mac answered within fallback_minutes.
+            'zijia_shadow' => (bool) env('FREEZER_AI_JUDGE_ZIJIA_SHADOW', true),
+            'fallback_minutes' => (int) env('FREEZER_AI_JUDGE_FALLBACK_MINUTES', 10),
+            // Below this, or with auto = false, the verdict is shown but a person decides the charge.
+            'min_confidence' => (int) env('FREEZER_AI_JUDGE_MIN_CONFIDENCE', 90),
+            // Signs every Mac answer (freezer-ai data/link/secrets.env, same value). Unset = no answer can decide money.
+            'result_secret' => env('FREEZER_AI_RESULT_SECRET'),
+        ],
     ],
 
     /*
