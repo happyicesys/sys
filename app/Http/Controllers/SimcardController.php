@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Http\Resources\SimcardResource;
 use App\Http\Resources\TelcoResource;
 use App\Models\Simcard;
+use App\Models\SimcardUsageDaily;
 use App\Models\Telco;
 use App\Models\Vend;
+use App\Services\SimcardUsage\SimcardSummary;
 use App\Support\SiteSearch;
 use App\Traits\ExportOptimizationTrait;
 use Illuminate\Http\Request;
@@ -26,12 +28,20 @@ class SimcardController extends Controller
      */
     public const USAGE_STATUSES = ['Activated', 'Inactive'];
 
+    /** Excel wording of SimcardSummary's checks (the page has its own, translated). */
+    public const CHECK_LABELS = [
+        'activated_no_machine' => 'Activated, on no machine',
+        'many_machines' => 'On 2+ machines',
+        'not_activated_in_machine' => 'In a machine but not activated',
+        'package_differs' => 'Telco package differs',
+    ];
+
     public function __construct()
     {
         // Data Management > SIM Card. The `simcards` tuple (staff only since the
         // 2026-07-23 sheet sync) was never enforced on the routes (audit M2-11):
         // the sidebar link hid, the URL and the writes stayed open.
-        $this->middleware(['permission:read simcards'])->only(['index', 'exportExcel']);
+        $this->middleware(['permission:read simcards'])->only(['index', 'exportExcel', 'usage']);
         $this->middleware(['permission:create simcards'])->only('store');
         $this->middleware(['permission:update simcards'])->only('update');
         $this->middleware(['permission:delete simcards'])->only('delete');
@@ -40,36 +50,52 @@ class SimcardController extends Controller
     public function index(Request $request)
     {
         $numberPerPage = $request->numberPerPage ? $request->numberPerPage : 100;
+        $summary = $this->summary($request);
+
+        $page = $this->filteredQuery($request, $summary)
+            ->with([
+                'operator',
+                'telco',
+                'cardTerminalUnit:id,simcard_id,terminal_id',
+                // Only what the Index page reads per bound machine
+                // (Machine ID / Machine APK / Signal Strength columns)
+                // — a bare 'vends' serialized FULL vend models into the
+                // Inertia payload, dragging apk_ver_json siblings like
+                // settings_parameter_json and meta_json along for every
+                // row on the page.
+                // is_online + last_updated_at back the Online/Offline line
+                // in Signal Strength: SyncOnlineStatus flips is_online off
+                // when the machine's HTTP heartbeat goes quiet for 15 min,
+                // and a null last_updated_at means it never checked in at
+                // all (reads 'N/A', not 'Offline').
+                'vends:id,simcard_id,code,code_prefix,customer_id,apk_version_code,apk_ver_json,'
+                    .'is_online,last_updated_at,'
+                    .'internet_source,internet_provider,internet_network,'
+                    .'internet_signal,internet_signal_max',
+                // Site column — id + name only; ref_id is id + 20000.
+                'vends.customer:id,name',
+                'updatedBy:id,name',
+            ])
+            ->paginate($numberPerPage === 'All' ? 10000 : $numberPerPage)
+            ->withQueryString();
+
+        // Each row's summary figures (used today / yesterday, balance %,
+        // run-out date, what needs checking) — worked out once for all SIMs.
+        $metrics = $summary->metrics();
+        $page->getCollection()->each(fn (Simcard $simcard) => $simcard->setAttribute('summary_metrics', $metrics[$simcard->id] ?? null));
 
         return Inertia::render('Simcard/Index', [
-            'simcards' => SimcardResource::collection(
-                $this->filteredQuery($request)
-                    ->with([
-                        'operator',
-                        'telco',
-                        'cardTerminalUnit:id,simcard_id,terminal_id',
-                        // Only what the Index page reads per bound machine
-                        // (Machine ID / Machine APK / Signal Strength columns)
-                        // — a bare 'vends' serialized FULL vend models into the
-                        // Inertia payload, dragging apk_ver_json siblings like
-                        // settings_parameter_json and meta_json along for every
-                        // row on the page.
-                        // is_online + last_updated_at back the Online/Offline line
-                        // in Signal Strength: SyncOnlineStatus flips is_online off
-                        // when the machine's HTTP heartbeat goes quiet for 15 min,
-                        // and a null last_updated_at means it never checked in at
-                        // all (reads 'N/A', not 'Offline').
-                        'vends:id,simcard_id,code,code_prefix,customer_id,apk_version_code,apk_ver_json,'
-                            .'is_online,last_updated_at,'
-                            .'internet_source,internet_provider,internet_network,'
-                            .'internet_signal,internet_signal_max',
-                        // Site column — id + name only; ref_id is id + 20000.
-                        'vends.customer:id,name',
-                        'updatedBy:id,name',
-                    ])
-                    ->paginate($numberPerPage === 'All' ? 10000 : $numberPerPage)
-                    ->withQueryString()
-            ),
+            'simcards' => SimcardResource::collection($page),
+            // The cards on top follow the package filter only, so a card's
+            // count is what clicking it lists.
+            'summaryCounts' => $summary->counts(),
+            'usageGraph' => $summary->graph(),
+            'historySince' => SimcardSummary::historySince(),
+            'summaryConfig' => [
+                'silent_hours' => (int) SimcardSummary::config('silent_hours'),
+                'low_balance_pct' => (float) SimcardSummary::config('low_balance_pct'),
+                'expiring_days' => (int) SimcardSummary::config('expiring_days'),
+            ],
             'telcos' => TelcoResource::collection(Telco::orderBy('name')->get()),
             'usageStatusOptions' => self::USAGE_STATUSES,
             'vends' => Vend::with(['vendPrefix', 'customer'])->select('id', 'code', 'code_prefix', 'simcard_id', 'name', 'vend_prefix_id', 'customer_id')->orderBy('code')->get(),
@@ -88,20 +114,24 @@ class SimcardController extends Controller
         // Eager-loaded ->get() rather than the usual cursor(): cursor() does not
         // eager load, and this table is a few hundred rows — an N+1 per row over
         // vends/customers/telco would cost far more than holding them in memory.
-        $simcards = $this->filteredQuery($request)
+        $summary = $this->summary($request);
+        $simcards = $this->filteredQuery($request, $summary)
             ->with(['telco:id,name', 'updatedBy:id,name', 'vends', 'vends.customer:id,name', 'cardTerminalUnit:id,simcard_id,terminal_id'])
             ->get();
+        $metrics = $summary->metrics();
 
         $row = 0;
 
         return (new FastExcel($this->yieldOneByOne($simcards)))->download(
             $this->formatExportFilename('Simcards', 'xlsx'),
-            function ($simcard) use (&$row) {
+            function ($simcard) use (&$row, $metrics) {
                 $row++;
+                $m = $metrics[$simcard->id] ?? [];
 
                 return [
                     '#' => $row,
                     'Simcard Number' => $simcard->code,
+                    'Needs Checking' => implode(', ', array_map(fn ($c) => self::CHECK_LABELS[$c] ?? $c, $m['checks'] ?? [])),
                     'Machine ID' => $this->exportLines($simcard, fn ($vend) => $vend->codeLabel()),
                     'Card Terminal' => $simcard->cardTerminalUnit?->terminal_id,
                     'Site' => $this->exportLines($simcard, fn ($vend) => $vend->customer
@@ -112,11 +142,18 @@ class SimcardController extends Controller
                         fn ($vend) => ($version = $vend->reportedApkVersion()) > 0 ? $version : null
                     ),
                     'SimCard Package' => $simcard->telco?->name,
+                    'Telco Package' => $simcard->usage_package_name,
                     'Signal Strength' => $this->exportSignal($simcard),
+                    'Used Yesterday (MB)' => $m['used_yesterday_mb'] ?? null,
+                    'Used Today (MB)' => $m['used_today_mb'] ?? null,
+                    'Data Left (MB)' => $simcard->usage_balance_mb,
+                    'Package Size (MB)' => $m['total_mb'] ?? null,
+                    'Runs Out' => $m['runs_out_on'] ?? null,
+                    'Last Used' => optional($simcard->usage_last_used_at)->format('Y-m-d H:i'),
+                    'Status' => $this->exportStatus($simcard),
                     'Updated By' => $simcard->updatedBy
                         ? $simcard->updatedBy->name."\n".optional($simcard->updated_at)->format('ymd h:i a')
                         : null,
-                    'Status' => $this->exportStatus($simcard),
                 ];
             }
         );
@@ -215,7 +252,7 @@ class SimcardController extends Controller
      * The one definition of what the Simcard Index shows, shared by the page and
      * its Excel export so the download can never drift from the grid.
      */
-    private function filteredQuery(Request $request)
+    private function filteredQuery(Request $request, SimcardSummary $summary)
     {
         $sortKey = $request->sortKey ? $request->sortKey : 'created_at';
         $sortBy = filter_var($request->sortBy, FILTER_VALIDATE_BOOLEAN);
@@ -245,6 +282,10 @@ class SimcardController extends Controller
             // Sims on a telco with no usage API are null and match neither value.
             ->when($request->usage_status, function ($query, $search) {
                 $query->where('usage_status', $search);
+            })
+            // A summary card: the SIMs that card counts (SimcardSummary).
+            ->when(in_array($request->flag, SimcardSummary::FLAGS, true), function ($query) use ($request, $summary) {
+                $query->whereIn('id', $summary->idsWithFlag($request->flag));
             })
             ->orderBy($this->sortExpression($sortKey), $sortBy ? 'asc' : 'desc');
     }
@@ -290,10 +331,51 @@ class SimcardController extends Controller
                     'ROUND(vends.internet_signal / COALESCE(NULLIF(vends.internet_signal_max, 0), 5) * 5)'
                 )),
 
-            'code', 'telco_id', 'usage_status', 'updated_at', 'created_at' => $sortKey,
+            // Used that day, from the history (no row = nothing reported).
+            'used_today', 'used_yesterday' => SimcardUsageDaily::query()
+                ->whereColumn('simcard_usage_dailies.simcard_id', 'simcards.id')
+                ->where('date', $sortKey === 'used_today' ? now()->toDateString() : now()->subDay()->toDateString())
+                ->select('delta_mb'),
+
+            'code', 'telco_id', 'usage_status', 'updated_at', 'created_at',
+            'usage_balance_mb', 'usage_expire_at', 'usage_last_used_at' => $sortKey,
 
             default => 'created_at',
         };
+    }
+
+    /** The package filter is the only one the cards follow. */
+    private function summary(Request $request): SimcardSummary
+    {
+        return new SimcardSummary($request->telco_id ? (int) $request->telco_id : null);
+    }
+
+    /**
+     * One SIM's last 30 days, for its usage bars (opened from the row).
+     */
+    public function usage(Simcard $simcard)
+    {
+        $from = now()->subDays(29)->startOfDay();
+        $rows = $simcard->usageDailies()
+            ->where('date', '>=', $from->toDateString())
+            ->get(['date', 'delta_mb', 'used_mb', 'balance_mb', 'package_name', 'vend_id'])
+            ->keyBy(fn ($row) => $row->date->toDateString());
+
+        $days = [];
+        for ($day = $from->copy(); $day->lte(now()); $day->addDay()) {
+            $row = $rows->get($day->toDateString());
+            $days[] = [
+                'date' => $day->toDateString(),
+                'mb' => $row ? round($row->delta_mb, 2) : null,
+                'balance_mb' => $row?->balance_mb,
+            ];
+        }
+
+        return response()->json([
+            'code' => $simcard->code,
+            'package_name' => $simcard->usage_package_name,
+            'days' => $days,
+        ]);
     }
 
     public function store(Request $request)

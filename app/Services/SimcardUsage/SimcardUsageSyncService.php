@@ -4,6 +4,7 @@ namespace App\Services\SimcardUsage;
 
 use App\Models\Simcard;
 use App\Models\Telco;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -24,6 +25,7 @@ class SimcardUsageSyncService
 {
     public function __construct(
         protected SimcardUsageProviderFactory $factory,
+        protected SimcardUsageHistory $history,
     ) {}
 
     /**
@@ -46,8 +48,17 @@ class SimcardUsageSyncService
 
             $simcards = Simcard::where('is_active', 1)
                 ->where('telco_id', $telco->id)
-                ->get(['id', 'code', 'usage_status', 'usage_active_at', 'usage_expire_at', 'usage_used_mb', 'usage_synced_at'])
+                ->get(['id', 'code', 'usage_status', 'usage_active_at', 'usage_expire_at', 'usage_used_mb', 'usage_order_id', 'usage_last_used_at', 'usage_synced_at'])
                 ->keyBy('code');
+
+            // The machine each SIM sits in, for the day's history row. Raw on
+            // purpose: no viewer here, and a vend scope must never hide one.
+            $vendIds = DB::table('vends')
+                ->whereIn('simcard_id', $simcards->pluck('id'))
+                ->orderBy('id')
+                ->get(['id', 'simcard_id'])
+                ->groupBy('simcard_id')
+                ->map(fn ($rows) => (int) $rows->first()->id);
 
             foreach ($simcards->chunk($provider->maxPerRequest()) as $chunk) {
                 try {
@@ -86,12 +97,18 @@ class SimcardUsageSyncService
                         continue;
                     }
 
+                    $now = now();
+                    // History first: it compares this reading with the last one,
+                    // which the forceFill below overwrites.
+                    $extra = $this->history->record($simcard, $usage, $telco->quota_mb, $vendIds[$simcard->id] ?? null, $now);
+
                     $simcard->forceFill([
                         'usage_status' => $usage->status,
                         'usage_active_at' => $usage->activeAt,
                         'usage_expire_at' => $usage->expireAt,
                         'usage_used_mb' => $usage->usedMb,
-                        'usage_synced_at' => now(),
+                        'usage_synced_at' => $now,
+                        ...$extra,
                     ]);
                     $simcard->timestamps = false;
                     $simcard->save();

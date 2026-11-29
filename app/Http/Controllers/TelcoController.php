@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Resources\TelcoResource;
 use App\Models\Simcard;
+use App\Models\SimcardUsageDaily;
 use App\Models\Telco;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -20,6 +21,7 @@ class TelcoController extends Controller
         // Status filter: 'active' (default) | 'inactive' | 'all' — same shape
         // and defaults as the Operator index, which retires rows the same way.
         $status = $request->status ?: 'active';
+        $yesterday = now()->subDay()->toDateString();
 
         return Inertia::render('Telco/Index', [
             'telcos' => TelcoResource::collection(
@@ -34,6 +36,28 @@ class TelcoController extends Controller
                         'simcards as simcards_on_machine_count' => function ($query) {
                             $query->whereHas('vends');
                         },
+                        // SIM summary (Brian, 2026-11-06: "bought vs in use
+                        // looks wrong"): what the telco says, beside what mark1
+                        // binds. Activated = we pay for it; Spare = the telco
+                        // has it waiting (Inactive) and no machine holds it.
+                        'simcards as simcards_activated_count' => function ($query) {
+                            $query->where('usage_status', 'Activated');
+                        },
+                        'simcards as simcards_spare_count' => function ($query) {
+                            $query->where('usage_status', 'Inactive')
+                                ->whereNotExists(function ($q) {
+                                    $q->selectRaw('1')->from('vends')->whereColumn('vends.simcard_id', 'simcards.id');
+                                });
+                        },
+                        'simcards as simcards_connected_yesterday_count' => function ($query) use ($yesterday) {
+                            $query->whereHas('usageDailies', fn ($q) => $q->where('date', $yesterday)->where('delta_mb', '>', 0));
+                        },
+                    ])
+                    ->addSelect(['used_yesterday_mb' => SimcardUsageDaily::query()
+                        ->join('simcards', 'simcards.id', '=', 'simcard_usage_dailies.simcard_id')
+                        ->whereColumn('simcards.telco_id', 'telcos.id')
+                        ->where('simcard_usage_dailies.date', $yesterday)
+                        ->selectRaw('SUM(simcard_usage_dailies.delta_mb)'),
                     ])
                     ->when($status === 'active', function ($query) {
                         $query->where('is_active', true);
@@ -120,6 +144,8 @@ class TelcoController extends Controller
             'remarks' => 'nullable|string',
             'usage_provider' => ['nullable', Rule::in(array_keys((array) config('simcard_usage.providers', [])))],
             'usage_endpoint' => 'nullable|url|max:255',
+            // MB per SIM per package period; the balance where the API sends none.
+            'quota_mb' => 'nullable|integer|min:1|max:10000000',
             // Badge tint on the Operation Dashboard; blank = default blue.
             'color' => ['nullable', Rule::in(Telco::COLORS)],
         ]);
@@ -131,6 +157,8 @@ class TelcoController extends Controller
         } elseif (empty($data['usage_endpoint'])) {
             $data['usage_endpoint'] = null;
         }
+
+        $data['quota_mb'] = empty($data['quota_mb']) ? null : (int) $data['quota_mb'];
 
         if (empty($data['color'])) {
             $data['color'] = null;

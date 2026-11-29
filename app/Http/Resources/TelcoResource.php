@@ -31,6 +31,11 @@ class TelcoResource extends JsonResource
             // is the one query that withCount()s them.
             'simcards_count' => isset($this->simcards_count) ? (int) $this->simcards_count : null,
             'simcards_on_machine_count' => isset($this->simcards_on_machine_count) ? (int) $this->simcards_on_machine_count : null,
+            'simcards_activated_count' => isset($this->simcards_activated_count) ? (int) $this->simcards_activated_count : null,
+            'simcards_spare_count' => isset($this->simcards_spare_count) ? (int) $this->simcards_spare_count : null,
+            'simcards_connected_yesterday_count' => isset($this->simcards_connected_yesterday_count) ? (int) $this->simcards_connected_yesterday_count : null,
+            'used_yesterday_mb' => isset($this->used_yesterday_mb) ? round((float) $this->used_yesterday_mb, 1) : null,
+            'quota_mb' => $this->quota_mb,
         ];
     }
 }

@@ -43,6 +43,15 @@ class SimcardResource extends JsonResource
                 : false,
             'usage_used_mb' => $this->usage_used_mb,
             'usage_synced_at' => optional($this->usage_synced_at)->diffForHumans(),
+            // SIM summary (2026-11-06): balance from the API, else the
+            // package quota less used; the package the telco says it is on;
+            // the last sync at which used MB went up.
+            'usage_balance_mb' => $this->usage_balance_mb,
+            'usage_package_name' => $this->usage_package_name,
+            'usage_last_used_at' => optional($this->usage_last_used_at)->format('ymd h:i a'),
+            'usage_last_used_ago' => optional($this->usage_last_used_at)->diffForHumans(),
+            // SimcardSummary's figures for this row (set by the Index only).
+            'summary' => $this->summary_metrics,
             // For the Index "Updated By" column — only meaningful once updated_by
             // is set (rows only ever created show '—' there).
             'updated_at' => optional($this->updated_at)->format('ymd h:i a'),

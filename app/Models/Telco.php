@@ -39,6 +39,8 @@ class Telco extends Model
         // Optional per-package override of that provider's default endpoint —
         // the "API query link" on the SimCard Package form. Null = provider default.
         'usage_endpoint',
+        // MB per SIM per package period (SIM summary, 2026-11-06).
+        'quota_mb',
     ];
 
     protected $casts = [

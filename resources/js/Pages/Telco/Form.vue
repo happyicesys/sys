@@ -94,6 +94,22 @@
                 {{ $t('Leave blank to use the provider default (:endpoint).', { endpoint: selectedProviderEndpoint }) }}
               </p>
             </div>
+            <!-- Data per SIM on this package (SIM summary, 2026-11-06): the
+                 balance where the telco API sends none, and the size a SIM's
+                 real package is checked against. -->
+            <div class="sm:col-span-3">
+              <FormInput
+                v-model="form.quota_mb"
+                inputType="number"
+                :error="form.errors.quota_mb"
+                :placeholderStr="$t('e.g. 6144 for 6 GB')"
+              >
+                {{ $t('Data per SIM (MB)') }}
+              </FormInput>
+              <p class="mt-1 text-xs text-gray-500">
+                {{ $t('For the package period. 1 GB = 1024 MB.') }}
+              </p>
+            </div>
           </div>
           <div class="sm:col-span-6">
             <div class="flex space-x-1 mt-5 justify-end">
@@ -179,6 +195,7 @@ function getDefaultForm() {
     color: null,
     usage_provider: null,
     usage_endpoint: '',
+    quota_mb: null,
   }
 }
 

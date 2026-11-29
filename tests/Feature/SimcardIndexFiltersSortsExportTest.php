@@ -316,8 +316,9 @@ class SimcardIndexFiltersSortsExportTest extends TestCase
         $row = $this->exportSheet()[0];
 
         $this->assertSame([
-            '#', 'Simcard Number', 'Machine ID', 'Card Terminal', 'Site', 'Machine APK',
-            'SimCard Package', 'Signal Strength', 'Updated By', 'Status',
+            '#', 'Simcard Number', 'Needs Checking', 'Machine ID', 'Card Terminal', 'Site', 'Machine APK',
+            'SimCard Package', 'Telco Package', 'Signal Strength', 'Used Yesterday (MB)', 'Used Today (MB)',
+            'Data Left (MB)', 'Package Size (MB)', 'Runs Out', 'Last Used', 'Status', 'Updated By',
         ], array_keys($row));
 
         $this->assertSame('111111', $row['Simcard Number']);

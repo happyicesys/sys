@@ -2593,6 +2593,33 @@ Regression coverage: `tests/Feature/GrabOrderWebhookTest.php` (built from a real
 `tests/Feature/SyncDeliveryStorePauseTest.php`, `tests/Feature/GrabStoresTest.php`,
 `tests/Feature/GrabApiErrorsTest.php`, `tests/Feature/GrabMachineMenuTest.php`.
 
+## SIM cards: one reading every 10 minutes, one row per SIM per day
+
+Brian, 2026-11-06 (`SIMCARD_SUMMARY_PLAN_2026-11-06.md`). `simcards:sync-usage` (every 10 min) reads each SIM on a
+package with a usage API (`telcos.usage_provider`, VoicePing today) and keeps the latest reading on `simcards.usage_*`.
+`App\Services\SimcardUsage\SimcardUsageHistory` is the only writer of `simcard_usage_dailies` (one row per SIM per day)
+and of `usage_balance_mb` / `usage_package_name` / `usage_order_id` / `usage_last_used_at`:
+
+- The API gives only a running total per package, so a day's use (`delta_mb`) is the sum of the rises between readings.
+  A total that drops or a new `orderId` is a renewal (the new total is all new use); a SIM with no earlier reading adds
+  0. There is no history before 2026-11-06 and nothing to fill it from.
+- **Balance** = the API's `dataBalance` (VoicePing Starhub/CMI), else `telcos.quota_mb` − used (VoicePing Singtel sends
+  null). **Last used** = the last reading at which used MB went up: the API has no last-connection time.
+- `App\Services\SimcardUsage\SimcardSummary` is the one rule for the SIM Card page's cards (each filters the table,
+  request `flag`), its row figures, the 30-day graph and the alerts: Activated (telco says so), In a machine, Used
+  today / yesterday, Silent (Activated + in a machine + no rise for `silent_hours`; off until a day of history exists),
+  Low balance (< `low_balance_pct`, or the 7-day average runs it out before expiry, needs 3 days), Expiring,
+  Needs checking (Activated on no machine or terminal, 2+ machines, in a machine but not activated, or the telco's
+  package size (used + balance) off `quota_mb` by > 5%: the label in mark1 is wrong), No usage data (no API).
+- **`simcards:alerts`** emails HIPL's alert-email list (`simcard_usage.alerts.operator_code`): a daily digest at 08:35
+  and today's surges hourly (`--surge-only`, each SIM once a day). A surge is a day above 3× the SIM's average over
+  the 7 days before AND above 50 MB, with ≥ 3 days of history. Silent when nothing needs a person, and a no-op on a
+  server with no usage API. Thresholds live in `config/simcard_usage.php`.
+- The SimCard Package page counts Registered / Activated / In a machine / Connected yesterday / Spare (telco Inactive,
+  no machine) and MB used yesterday; `quota_mb` is "Data per SIM (MB)" on its form.
+
+Regression coverage: `tests/Feature/SimcardSummaryTest.php`, `tests/Feature/SimcardUsageSyncTest.php`.
+
 ## Code style
 
 - Follow existing conventions in the application.

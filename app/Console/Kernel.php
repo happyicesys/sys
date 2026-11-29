@@ -106,6 +106,11 @@ class Kernel extends ConsoleKernel
         // usage_provider are polled, so instances with none mapped no-op —
         // no env gate needed. A 429 logs a warning and waits for the next run.
         $schedule->command('simcards:sync-usage')->everyTenMinutes()->withoutOverlapping();
+        // SIM card alerts (2026-11-06): the daily digest to the HIPL alert list,
+        // and today's surges hourly (each SIM once a day). Silent when nothing
+        // needs a person; an instance with no usage API has no history, so no-ops.
+        $schedule->command('simcards:alerts')->dailyAt('08:35')->withoutOverlapping();
+        $schedule->command('simcards:alerts --surge-only')->hourlyAt(17)->withoutOverlapping();
         $schedule->command('sync:voucher-status-daily')->daily();
         $schedule->command('telescope:prune --hours=48')->dailyAt('01:00');
         // Admin > Visitor History retention (default 90 days, VISITOR_HISTORY_RETENTION_DAYS).

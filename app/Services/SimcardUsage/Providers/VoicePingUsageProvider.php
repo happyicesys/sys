@@ -19,7 +19,8 @@ use RuntimeException;
  *   { simNo, code: "ok", status: 200, data: {
  *       simStatus: "Normal",
  *       packageList: [ { status: "Activated", activeTime: "yyyyMMddHHmmss",
- *                        expireTime, usedTotalData (MB float), ... } ],
+ *                        expireTime, usedTotalData (MB float), dataBalance
+ *                        (MB float, null on Singtel), packageName, orderId, ... } ],
  *   } }
  *
  * The Status column mirrors VoicePing's own portal: the CURRENT package's
@@ -88,6 +89,9 @@ class VoicePingUsageProvider implements SimcardUsageProvider
                 activeAt: $this->parseTime($package['activeTime'] ?? null),
                 expireAt: $this->parseTime($package['expireTime'] ?? null),
                 usedMb: isset($package['usedTotalData']) ? (float) $package['usedTotalData'] : null,
+                balanceMb: isset($package['dataBalance']) && is_numeric($package['dataBalance']) ? (float) $package['dataBalance'] : null,
+                packageName: isset($package['packageName']) && $package['packageName'] !== '' ? (string) $package['packageName'] : null,
+                orderId: isset($package['orderId']) && $package['orderId'] !== '' ? (string) $package['orderId'] : null,
             );
         }
 

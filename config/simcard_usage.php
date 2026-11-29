@@ -35,4 +35,36 @@ return [
 
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | SIM card summary + alerts (Brian, 2026-11-06)
+    |--------------------------------------------------------------------------
+    | SimcardSummary decides the page's cards and simcards:alerts emails the
+    | HIPL alert-email list what needs a person. Thresholds proposed in
+    | SIMCARD_SUMMARY_PLAN_2026-11-06.md.
+    */
+    'summary' => [
+        // A SIM on a machine that passed no data for this long is "silent".
+        'silent_hours' => (int) env('SIMCARD_SILENT_HOURS', 24),
+        // Less than this % of the package left is "low balance".
+        'low_balance_pct' => (float) env('SIMCARD_LOW_BALANCE_PCT', 20),
+        'expiring_days' => (int) env('SIMCARD_EXPIRING_DAYS', 30),
+        // Daily average for the run-out date and the surge check.
+        'average_days' => 7,
+        // Days of history before a run-out date is shown.
+        'min_days_for_projection' => 3,
+        // The telco's package size may differ from the package's quota by this %.
+        'package_tolerance_pct' => 5,
+    ],
+
+    'alerts' => [
+        // Recipients: this operator's active alert-email list.
+        'operator_code' => env('SIMCARD_ALERT_OPERATOR_CODE', 'HIPL'),
+        // Surge: a day above this many times the SIM's daily average AND above this many MB.
+        'surge_multiplier' => (float) env('SIMCARD_SURGE_MULTIPLIER', 3),
+        'surge_min_mb' => (float) env('SIMCARD_SURGE_MIN_MB', 50),
+        // Days of history before a SIM's average can call a surge.
+        'surge_min_days' => 3,
+    ],
+
 ];

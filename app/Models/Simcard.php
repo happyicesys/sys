@@ -29,6 +29,8 @@ class Simcard extends Model
         'usage_expire_at' => 'datetime',
         'usage_synced_at' => 'datetime',
         'usage_used_mb' => 'float',
+        'usage_balance_mb' => 'float',
+        'usage_last_used_at' => 'datetime',
     ];
 
     // relationships
@@ -61,6 +63,11 @@ class Simcard extends Model
     public function vends()
     {
         return $this->hasMany(Vend::class);
+    }
+
+    public function usageDailies()
+    {
+        return $this->hasMany(SimcardUsageDaily::class);
     }
 
     public function updatedBy()

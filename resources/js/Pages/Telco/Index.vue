@@ -104,11 +104,29 @@
                     <TableHead>
                       {{ $t('Usage API') }}
                     </TableHead>
-                    <!-- SIM cards on this package that a machine is bound to,
-                         over the package's total. The left number is what
-                         blocks Deactivate. -->
+                    <!-- SIM summary (Brian, 2026-11-06): what mark1 holds beside
+                         what the telco says. "In a machine" is what blocks
+                         Deactivate. -->
                     <TableHead>
-                      {{ $t('Active / Total') }}
+                      {{ $t('Registered') }}
+                    </TableHead>
+                    <TableHead>
+                      {{ $t('Activated') }}
+                    </TableHead>
+                    <TableHead>
+                      {{ $t('In a machine') }}
+                    </TableHead>
+                    <TableHead>
+                      {{ $t('Connected yesterday') }}
+                    </TableHead>
+                    <TableHead>
+                      {{ $t('Spare') }}
+                    </TableHead>
+                    <TableHead>
+                      {{ $t('Data per SIM') }}
+                    </TableHead>
+                    <TableHead>
+                      {{ $t('Used yesterday') }}
                     </TableHead>
                     <TableHead>
                       {{ $t('Color') }}
@@ -139,10 +157,36 @@
                         <span class="text-gray-400" v-else>-</span>
                       </TableData>
                       <TableData :currentIndex="telcoIndex" :totalLength="telcos.length" inputClass="text-center">
-                        <span :class="telco.simcards_on_machine_count ? 'font-medium text-gray-900' : 'text-gray-400'">
+                        <a class="text-blue-700 hover:underline" :href="simcardLink(telco)">{{ telco.simcards_count ?? 0 }}</a>
+                      </TableData>
+                      <TableData :currentIndex="telcoIndex" :totalLength="telcos.length" inputClass="text-center">
+                        <template v-if="telco.usage_provider">
+                          <a class="text-blue-700 hover:underline" :href="simcardLink(telco, 'activated')">{{ telco.simcards_activated_count ?? 0 }}</a>
+                        </template>
+                        <span v-else class="text-gray-400" :title="$t('Package has no usage API')">—</span>
+                      </TableData>
+                      <TableData :currentIndex="telcoIndex" :totalLength="telcos.length" inputClass="text-center">
+                        <a :class="telco.simcards_on_machine_count ? 'text-blue-700 hover:underline font-medium' : 'text-gray-400'" :href="simcardLink(telco, 'on_machine')">
                           {{ telco.simcards_on_machine_count ?? 0 }}
-                        </span>
-                        <span class="text-gray-400"> / {{ telco.simcards_count ?? 0 }}</span>
+                        </a>
+                      </TableData>
+                      <TableData :currentIndex="telcoIndex" :totalLength="telcos.length" inputClass="text-center">
+                        <template v-if="telco.usage_provider">
+                          <a class="text-blue-700 hover:underline" :href="simcardLink(telco, 'used_yesterday')">{{ telco.simcards_connected_yesterday_count ?? 0 }}</a>
+                        </template>
+                        <span v-else class="text-gray-400">—</span>
+                      </TableData>
+                      <TableData :currentIndex="telcoIndex" :totalLength="telcos.length" inputClass="text-center">
+                        <template v-if="telco.usage_provider">{{ telco.simcards_spare_count ?? 0 }}</template>
+                        <span v-else class="text-gray-400">—</span>
+                      </TableData>
+                      <TableData :currentIndex="telcoIndex" :totalLength="telcos.length" inputClass="text-center">
+                        <span v-if="telco.quota_mb">{{ formatMb(telco.quota_mb) }}</span>
+                        <span v-else class="text-gray-400">—</span>
+                      </TableData>
+                      <TableData :currentIndex="telcoIndex" :totalLength="telcos.length" inputClass="text-center">
+                        <span v-if="telco.usage_provider">{{ formatMb(telco.used_yesterday_mb ?? 0) }}</span>
+                        <span v-else class="text-gray-400">—</span>
                       </TableData>
                       <TableData :currentIndex="telcoIndex" :totalLength="telcos.length" inputClass="text-center">
                         <div class="flex items-center justify-center space-x-2">
@@ -373,6 +417,19 @@ function sortTable(sortKey) {
 
 function onModalClose() {
   showModal.value = false
+}
+
+// The SIM card page, filtered to this package (and to one summary card).
+function simcardLink(telco, flag = null) {
+  const params = new URLSearchParams({ telco_id: telco.id })
+  if (flag) params.set('flag', flag)
+  return '/simcards?' + params.toString()
+}
+
+function formatMb(mb) {
+  const n = Number(mb)
+  if (n >= 1024) return (n / 1024).toFixed(n % 1024 === 0 ? 0 : 2) + ' GB'
+  return (n >= 100 ? n.toFixed(0) : n.toFixed(1)) + ' MB'
 }
 
 function usageProviderName(key) {
