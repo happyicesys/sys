@@ -184,6 +184,7 @@
                     :products="productOptions"
                     :productMappingItems="productMappingItems"
                     :basketLayout="form.basket_layout_json || []"
+                    :lookalikeGroups="lookalikeGroups"
                     @layout-changed="onSmartLayoutChanged"
                     @items-changed="onSmartItemsChanged"
                   />
@@ -545,6 +546,7 @@ const props = defineProps({
   productMapping: Object,
   operatorOptions: Object,
   upcomingProductMappingOptions: Object,
+  lookalikeGroups: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['modalClose'])

@@ -35,6 +35,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Look-alike groups: "Suggest with Claude" (LookalikeSuggester)
+    |--------------------------------------------------------------------------
+    | One Claude call over each freezer product's Zijia training photo, shrunk to the size the freezer camera
+    | sees a pack, proposes groups a person then applies. Inert without ANTHROPIC_API_KEY.
+    */
+    'lookalike' => [
+        'model' => env('LOOKALIKE_SUGGEST_MODEL', 'claude-opus-5-5'),
+        'effort' => env('LOOKALIKE_SUGGEST_EFFORT', 'medium'),
+        'timeout_seconds' => (int) env('LOOKALIKE_SUGGEST_TIMEOUT', 240),
+        // Longest side of each photo sent, px: small on purpose, as the camera sees it.
+        'image_px' => (int) env('LOOKALIKE_SUGGEST_IMAGE_PX', 256),
+        'max_products' => (int) env('LOOKALIKE_SUGGEST_MAX_PRODUCTS', 80),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Zijia (smart-freezer supplier) → mark1 video push
     |--------------------------------------------------------------------------
     | Zijia's servers POST the door-session camera video URLs to

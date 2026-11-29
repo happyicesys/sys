@@ -139,6 +139,11 @@
         </div>
       </div>
 
+      <LookalikeSuggestPanel
+        v-if="permissions.includes('update products') && permissions.includes('admin-access products')"
+        @groups-changed="(g) => (groupOptions = g)"
+      />
+
       <div class="mt-6 flex flex-col">
        <div class="-my-2 -mx-3 sm:-mx-6 lg:-mx-8">
           <div class="shadow-sm ring-1 ring-black ring-opacity-5 overflow-scroll max-h-[900px] md:max-h-[1500px]">
@@ -174,6 +179,11 @@
                     </TableHead>
                     <TableHead>
                       {{ $t('Smart Freezer AI Photo') }}
+                    </TableHead>
+                    <TableHead>
+                      <span :title="$t('Packs a freezer camera cannot tell apart. The freezer basket editor warns when two of a group sit in the same or a neighbouring basket.')">
+                        {{ $t('Look-alike Group') }}
+                      </span>
                     </TableHead>
                     <TableHead>
                       {{ $t('Smart Chiller') }}
@@ -287,6 +297,14 @@
                       </TableData>
                       <TableData :currentIndex="productIndex" :totalLength="products.length" inputClass="text-center">
                         <AiPhotoCell :cell="product.ai_photos?.freezer" kind="freezer" />
+                      </TableData>
+                      <TableData :currentIndex="productIndex" :totalLength="products.length" inputClass="text-left">
+                        <LookalikeGroupCell
+                          :product="product"
+                          :groups="groupOptions"
+                          :canEdit="permissions.includes('update products')"
+                          @groups-changed="(g) => (groupOptions = g)"
+                        />
                       </TableData>
                       <TableData :currentIndex="productIndex" :totalLength="products.length" inputClass="text-center">
                         <div class="flex flex-col space-y-0.5 text-sm whitespace-nowrap" v-if="product.chiller_slot_qty || product.shelf_life_days">
@@ -425,6 +443,8 @@
 
 <script setup>
 import AiPhotoCell from '@/Components/Product/AiPhotoCell.vue';
+import LookalikeGroupCell from '@/Components/Product/LookalikeGroupCell.vue';
+import LookalikeSuggestPanel from '@/Components/Product/LookalikeSuggestPanel.vue';
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue';
 import Button from '@/Components/Button.vue';
 import HistoryButton from '@/Components/HistoryButton.vue';
@@ -452,7 +472,12 @@ const props = defineProps({
   products: Object,
   productTagOptions: Object,
   uoms: Object,
+  lookalikeGroups: { type: Array, default: () => [] },
 })
+
+// Look-alike Group column: kept here so a save in one row updates every row's member list.
+const groupOptions = ref(props.lookalikeGroups)
+watch(() => props.lookalikeGroups, (g) => { groupOptions.value = g })
 
 const filters = ref({
   code: '',

@@ -1196,6 +1196,10 @@ class ProductMappingController extends Controller
                     ->orderBy('name')
                     ->get()
             ),
+            // Smart freezer: look-alike groups, so the basket editor warns when two members sit close (LookalikeGroups).
+            'lookalikeGroups' => fn () => $productMapping->is_smart
+                ? app(\App\Services\SmartFreezer\LookalikeGroups::class)->options()
+                : [],
             // send current sort back so the header arrows know what to show
             'sortKey' => $sortKey,
             'sortBy' => $sortDesc,

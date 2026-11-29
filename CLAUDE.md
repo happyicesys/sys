@@ -1252,6 +1252,27 @@ Brian, 2026-11-21 (50001 #222: mark1's ledger held 1 Samanco, the kiosk sold 2, 
   in stock").
 Regression coverage: `tests/Feature/FreezerStockLedgerTest.php`.
 
+## Look-alike groups: packs a freezer camera cannot tell apart
+
+Brian, 2026-11-29 (Zijia's modelling team: Kit Kat / Pistachio Kunafa eclair, Citron Yuzu / White Chocolate Velvet look
+the same on their camera). Both AIs name a product by the basket the hand went into, so two look-alikes in one basket
+read as either. `App\Services\SmartFreezer\LookalikeGroups` is the one rule and the only writer of
+`product_lookalike_groups` + `products.lookalike_group_id` (not fillable: the product form can never write it).
+- **Groups, not pairs** (Brian: more than two SKUs can look alike). A product sits in at most one group; an emptied
+  group is deleted. Set on Products → Look-alike Group column (JSON, saved at once, `update products`).
+- **Warn, never block.** The freezer basket editor (`SmartFreezerLayout.vue`, same rule in JS) shows a red banner for
+  two members in one basket, amber for baskets sharing an edge (1-2-3 down the left, 4-5-6 down the right, so 1↔4,
+  2↔5, 3↔6), "Looks like …" tags on the cells, and asks before such a Bind. Ops may have no other place.
+- **Suggest with Claude** (Brian: SKUs are added rarely, so no model of our own is trained for this).
+  `LookalikeSuggester` sends one photo per active product with a Zijia training application (its first `high`
+  top-down photo, else the pack shot), shrunk to 256 px as the camera sees it, plus the saved groups; Claude
+  (`smart_freezer.lookalike`, Opus 5.5, server-side fallback) answers groups as JSON. Queued (`SuggestLookalikeGroups`,
+  `low`, one try, answer in cache `lookalike-suggest` for a day, one run at a time); nothing is saved until a person
+  presses Apply on a group (`applySuggestion`: joins the group a member is already in, else a new group, "Name (2)"
+  when the name is taken). Needs `admin-access products` too, because the job reads every operator's products.
+- The group list follows the viewer's product scope (`ProductOwners`): a group with none of their products is hidden.
+Regression coverage: `tests/Feature/ProductLookalikeGroupTest.php`.
+
 ## Emptied mappings deactivate themselves 3 days after the last machine left
 
 Brian, 2026-11-21: ops deactivated old mappings by hand once every machine had moved to the upcoming one.

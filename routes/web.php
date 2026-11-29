@@ -875,6 +875,17 @@ Route::middleware(['auth', 'cors'])->group(function () {
             ->middleware('can:update products')->whereNumber('id');
         Route::post('/{id}/ai-training/submit', [\App\Http\Controllers\SmartFreezer\ZijiaAiTrainingController::class, 'submit'])
             ->middleware('can:update products')->whereNumber('id');
+        // Look-alike groups: packs a freezer camera cannot tell apart; the planogram editor warns when they sit close.
+        Route::post('/{id}/lookalike-group', [\App\Http\Controllers\SmartFreezer\LookalikeGroupController::class, 'assign'])
+            ->middleware('can:update products')->whereNumber('id');
+        Route::post('/lookalike-groups/{groupId}/rename', [\App\Http\Controllers\SmartFreezer\LookalikeGroupController::class, 'rename'])
+            ->middleware('can:update products')->whereNumber('groupId');
+        Route::post('/lookalike-groups/suggest', [\App\Http\Controllers\SmartFreezer\LookalikeGroupController::class, 'suggest'])
+            ->middleware(['can:update products', 'can:admin-access products']);
+        Route::get('/lookalike-groups/suggestion', [\App\Http\Controllers\SmartFreezer\LookalikeGroupController::class, 'suggestion'])
+            ->middleware(['can:update products', 'can:admin-access products']);
+        Route::post('/lookalike-groups/apply', [\App\Http\Controllers\SmartFreezer\LookalikeGroupController::class, 'apply'])
+            ->middleware(['can:update products', 'can:admin-access products']);
         // Barcode first in mark1: the barcode to type in Zijia's portal, linked by the 30-minute sync once approved.
         Route::post('/{id}/zijia-barcode', [\App\Http\Controllers\SmartFreezer\ZijiaAiTrainingController::class, 'plannedBarcode'])
             ->middleware('can:update products')->whereNumber('id');

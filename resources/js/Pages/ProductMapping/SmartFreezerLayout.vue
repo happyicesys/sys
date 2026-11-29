@@ -44,6 +44,24 @@
       </div>
     </div>
 
+    <!-- Look-alike packs placed close (LookalikeGroups, Brian 2026-11-29): the freezer AI names a product by where the
+         hand went, so two look-alikes in one basket read as either. A warning, never a block. -->
+    <div
+      v-for="(c, ci) in conflicts"
+      :key="'lookalike-' + ci"
+      class="flex items-start gap-2 rounded-xl px-4 py-2.5 text-sm ring-1"
+      :class="c.level === 'same_basket' ? 'bg-red-50 text-red-800 ring-red-200' : 'bg-amber-50 text-amber-900 ring-amber-200'"
+    >
+      <ExclamationTriangleIcon class="mt-0.5 h-4 w-4 flex-none" />
+      <span>
+        <span class="font-semibold">{{ c.level === 'same_basket' ? $t('Same basket') : $t('Next basket') }}:</span>
+        {{ $t(':a (:codeA) and :b (:codeB) are in look-alike group ":group".', { a: productLabel(c.a.product_id), codeA: c.a.code, b: productLabel(c.b.product_id), codeB: c.b.code, group: c.groupName }) }}
+        {{ c.level === 'same_basket'
+          ? $t('The AI cannot tell them apart in one basket. Move one to a basket that is not next to this one.')
+          : $t('A reach across the edge can be read as the other one. A basket further away is safer.') }}
+      </span>
+    </div>
+
     <!--
       Baskets — laid out to mirror the freezer's physical face on desktop:
       LEFT column = baskets 1 / 2 / 3 (top → bottom), RIGHT column = 4 / 5 / 6.
@@ -190,6 +208,15 @@
                   >
                     {{ $t('Not on AI\'s list') }}
                   </a>
+                  <span
+                    v-for="w in cellWarnings(cell.code)"
+                    :key="w.code"
+                    class="mt-0.5 inline-flex rounded border px-1 py-px text-[10px] font-semibold leading-4"
+                    :class="w.level === 'same_basket' ? 'border-red-300 bg-red-50 text-red-700' : 'border-amber-300 bg-amber-50 text-amber-800'"
+                    :title="$t('Look-alike group: :group', { group: w.groupName })"
+                  >
+                    {{ $t('Looks like :code', { code: w.code }) }}
+                  </span>
                 </div>
               </div>
 
@@ -305,6 +332,17 @@
                 </div>
               </div>
 
+              <div
+                v-for="w in pickWarnings(cell.code)"
+                :key="'pick-' + w.code"
+                class="rounded-lg px-2 py-1 text-[11px] font-medium leading-4"
+                :class="w.level === 'same_basket' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'"
+              >
+                {{ w.level === 'same_basket'
+                  ? $t('Looks like :product in :code, same basket', { product: productLabel(w.product_id), code: w.code })
+                  : $t('Looks like :product in :code, next basket', { product: productLabel(w.product_id), code: w.code }) }}
+              </div>
+
               <!--
                 See the unbind button above for why type="button" + .prevent is
                 required: a default button inside Edit.vue's <form> would submit
@@ -335,7 +373,7 @@ import { router } from '@inertiajs/vue3'
 import { useToast } from 'vue-toastification'
 import { t } from '@/i18n'
 import MultiSelect from '@/Components/MultiSelect.vue'
-import { MinusIcon, PhotoIcon, PlusCircleIcon, PlusIcon, XMarkIcon } from '@heroicons/vue/20/solid'
+import { ExclamationTriangleIcon, MinusIcon, PhotoIcon, PlusCircleIcon, PlusIcon, XMarkIcon } from '@heroicons/vue/20/solid'
 
 const props = defineProps({
   productMappingId: { type: [Number, String], required: true },
@@ -345,6 +383,8 @@ const props = defineProps({
   productMappingItems: { type: Array, default: () => [] },
   // Persisted per-basket division shape; see migration 2026_06_14.
   basketLayout: { type: Array, default: () => [] },
+  // Look-alike groups [{id, name, products: [{id, code, name}]}] (LookalikeGroups::options).
+  lookalikeGroups: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['layout-changed', 'items-changed'])
@@ -374,6 +414,79 @@ const itemsByCode = computed(() => {
 })
 
 const boundCount = computed(() => Object.keys(itemsByCode.value).length)
+
+// --- Look-alike groups -------------------------------------------------------
+// Same rule as App\Services\SmartFreezer\LookalikeGroups::conflicts(): two members of one group in the same basket
+// (red) or in baskets sharing an edge (amber). Baskets: 1-2-3 left, 4-5-6 right, so 1↔4, 2↔5, 3↔6 share a row.
+const BASKET_NEIGHBOURS = { 1: [2, 4], 2: [1, 3, 5], 3: [2, 6], 4: [1, 5], 5: [2, 4, 6], 6: [3, 5] }
+
+const groupOfProduct = computed(() => {
+  const map = {}
+  for (const g of props.lookalikeGroups || []) {
+    for (const p of g.products || []) map[p.id] = g
+  }
+  return map
+})
+
+function productLabel(productId) {
+  const g = groupOfProduct.value[productId]
+  const p = g && g.products.find(x => x.id === productId)
+  return p ? `${p.code} ${p.name}` : String(productId)
+}
+
+function lookalikeLevel(codeA, codeB) {
+  const a = Number(String(codeA)[0])
+  const b = Number(String(codeB)[0])
+  if (a === b) return 'same_basket'
+  return (BASKET_NEIGHBOURS[a] || []).includes(b) ? 'next_basket' : null
+}
+
+function itemProductId(item) {
+  return item ? (item.product?.id ?? item.product_id ?? null) : null
+}
+
+// Look-alikes near a product placed at `code` ([{code, product_id, level, groupName}], red first).
+function warningsFor(code, productId) {
+  const g = productId ? groupOfProduct.value[productId] : null
+  if (!g || !/^[1-6]\d$/.test(String(code))) return []
+  const out = []
+  for (const item of props.productMappingItems || []) {
+    const other = itemProductId(item)
+    if (!other || other === productId || item.channel_code === code) continue
+    if (groupOfProduct.value[other]?.id !== g.id || !/^[1-6]\d$/.test(String(item.channel_code))) continue
+    const level = lookalikeLevel(code, item.channel_code)
+    if (level) out.push({ code: item.channel_code, product_id: other, level, groupName: g.name })
+  }
+  return out.sort((x, y) => (x.level === 'same_basket' ? 0 : 1) - (y.level === 'same_basket' ? 0 : 1) || String(x.code).localeCompare(String(y.code)))
+}
+
+function cellWarnings(code) {
+  return warningsFor(code, itemProductId(itemsByCode.value[code]))
+}
+
+function pickWarnings(code) {
+  const p = selectedProduct(code)
+  return p ? warningsFor(code, p.id) : []
+}
+
+// Each pair once, for the banner.
+const conflicts = computed(() => {
+  const out = []
+  const items = (props.productMappingItems || []).filter(i => /^[1-6]\d$/.test(String(i.channel_code)))
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      const a = itemProductId(items[i])
+      const b = itemProductId(items[j])
+      const g = groupOfProduct.value[a]
+      if (!a || !b || a === b || !g || groupOfProduct.value[b]?.id !== g.id) continue
+      const level = lookalikeLevel(items[i].channel_code, items[j].channel_code)
+      if (!level) continue
+      const [x, y] = String(items[i].channel_code) <= String(items[j].channel_code) ? [items[i], items[j]] : [items[j], items[i]]
+      out.push({ level, groupName: g.name, a: { code: x.channel_code, product_id: itemProductId(x) }, b: { code: y.channel_code, product_id: itemProductId(y) } })
+    }
+  }
+  return out.sort((x, y) => (x.level === 'same_basket' ? 0 : 1) - (y.level === 'same_basket' ? 0 : 1) || String(x.a.code).localeCompare(String(y.a.code)))
+})
 
 const totalSlots = computed(() =>
   localLayout.value.reduce((sum, b) => sum + b.divisions, 0)
@@ -578,6 +691,18 @@ function onBind(cell) {
   // object (the existing Edit.vue accesses .id on the same MultiSelect).
   const productId = (sel && typeof sel === 'object') ? sel.id : sel
   if (!productId) return
+
+  // Look-alike next to it: ask, never refuse (ops may have no other place).
+  const near = warningsFor(cell.code, productId)
+  if (near.length) {
+    const lines = near.map(w => (w.level === 'same_basket'
+      ? t('Looks like :product in :code, same basket', { product: productLabel(w.product_id), code: w.code })
+      : t('Looks like :product in :code, next basket', { product: productLabel(w.product_id), code: w.code })))
+    const ok = window.confirm(
+      lines.join('\n') + '\n\n' + t('The AI may not tell these packs apart. Bind :code anyway?', { code: cell.code })
+    )
+    if (!ok) return
+  }
 
   router.post(`/product-mappings/${props.productMappingId}/items/create`, {
     channel_code: cell.code,

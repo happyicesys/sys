@@ -145,6 +145,8 @@ class ProductController extends Controller
             'operatorOptions' => OperatorResource::collection(
                 Operator::all()
             ),
+            // Look-alike Group column: every group with its members (a few dozen rows).
+            'lookalikeGroups' => fn () => app(\App\Services\SmartFreezer\LookalikeGroups::class)->options(),
             'priceTypeOptions' => SellingPrice::TYPE_MAPPINGS,
             'products' => ProductResource::collection($products),
             'productTagOptions' => TagResource::collection(

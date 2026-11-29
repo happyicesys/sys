@@ -86,6 +86,8 @@ class ProductResource extends JsonResource
             'measurement_value' => $this->measurement_value,
             // Smart-freezer par: pieces per basket division, null until someone measures it.
             'freezer_slot_qty' => $this->freezer_slot_qty,
+            // Look-alike group (LookalikeGroups): packs a freezer camera cannot tell apart.
+            'lookalike_group_id' => $this->lookalike_group_id,
             'chiller_slot_qty' => $this->chiller_slot_qty,
             'shelf_life_days' => $this->shelf_life_days,
             'net_available_qty_pcs_api' => isset($this->net_available_qty_pcs_api) ? $this->net_available_qty_pcs_api : null,
