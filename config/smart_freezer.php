@@ -230,10 +230,10 @@ return [
         // A worker that has not said anything for this long is shown as offline by `freezer-ai:status`.
         'worker_offline_after_seconds' => (int) env('FREEZER_AI_WORKER_OFFLINE_AFTER', 180),
 
-        // Route A (Brian, 2026-11-19): on these machines our AI's answer DECIDES the session (the T05 charge, stock,
-        // Adjust Qty, the receipt) instead of Zijia's. Empty = none: never every freezer by default. OwnAiJudge.
+        // Route A (Brian, 2026-11-19): our AI's answer DECIDES the session (the T05 charge, stock, Adjust Qty, the
+        // receipt) instead of Zijia's on a machine whose own Zijia AI switch is off — set per machine on its Freezer care
+        // panel or mark1's machine page (op `zijiaai`, app 64+; Brian 2026-11-29). On by default. OwnAiJudge.
         'judge' => [
-            'vends' => array_values(array_filter(array_map('trim', explode(',', (string) env('FREEZER_AI_JUDGE_VENDS', ''))))),
             // Keep asking Zijia beside it (their answer kept as `zijia_verdict`, billed as now) — the trial. false = Zijia
             // is asked only as the fallback, when no Mac answered within fallback_minutes.
             'zijia_shadow' => (bool) env('FREEZER_AI_JUDGE_ZIJIA_SHADOW', true),

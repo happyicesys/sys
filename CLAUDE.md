@@ -2117,8 +2117,12 @@ broker. `App\Services\SmartFreezer\OwnAi\OwnAiLink` is the one rule and the only
   for 187, 9 s each. LSH and IDN have the table and code but the link off. To switch off: remove the two env lines, then
   `php artisan horizon:terminate`. The Macs also sweep the last 24 h every 15 min for sessions they missed.
 - **Route A — our AI DECIDES, per machine** (Brian, 2026-11-19: skip Zijia's AI "because it will cost us, while the MacBook
-  AI it won't"; audit `apk/smart-freezer/SKIP_ZIJIA_AI_ORDER_FREE_DOOR_AUDIT_2026-11-19.md`). BUILT, OFF until
-  `FREEZER_AI_JUDGE_VENDS` names a machine (empty = none, never "every freezer"). `App\Services\SmartFreezer\OwnAi\OwnAiJudge`
+  AI it won't"; audit `apk/smart-freezer/SKIP_ZIJIA_AI_ORDER_FREE_DOOR_AUDIT_2026-11-19.md`). **Per machine, the
+  freezer's own "Zijia AI recognition" switch** (Brian, 2026-11-29: on the Freezer care panel AND on mark1's Setting/Edit
+  freezer controls, op `zijiaai`, app 64+; mark1 sends it only for `update freezer-remote-door` = superadmin/admin). The
+  freezer holds it (`sf_zijia_ai`, on by default) and reports `zijiaAi` in every status snapshot, a panel switch included
+  (PanelAuditReporter); our AI decides only where the last snapshot says `zijiaAi: false` AND the link is on for the
+  machine (`FREEZER_AI_LINK_VENDS`). An app before 64 never reports it = Zijia, as always. `App\Services\SmartFreezer\OwnAi\OwnAiJudge`
   is the one rule:
   - **The deciding answer lives where every reader already looks**: the recognition's `verdict` / `verdict_lines` /
     `vend_transaction_id`, so the T05 charge (`decideForAi`), stock, Adjust Qty, the receipt and the badges need no second

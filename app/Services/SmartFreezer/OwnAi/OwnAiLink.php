@@ -28,7 +28,7 @@ use Throwable;
  * Each Mac is a WORKER with its own name and its own broker client id, so the MacBook M1 and the Mac mini can both be
  * connected: both receive every job, both answer, and mark1 keeps one answer per worker per session. Switching a Mac
  * off only stops its column. Video links never travel over MQTT (the broker is not encrypted): a Mac fetches the
- * session itself. Shadow, except on a machine in FREEZER_AI_JUDGE_VENDS: there OwnAiJudge makes the first signed answer
+ * session itself. Shadow, except on a machine whose Zijia AI switch is off: there OwnAiJudge makes the first signed answer
  * the session's deciding verdict (route A, 2026-11-19).
  */
 class OwnAiLink
@@ -245,7 +245,7 @@ class OwnAiLink
         ]);
         $row->answers = $row->exists ? $row->answers + 1 : 1;
         $row->save();
-        // On a machine in FREEZER_AI_JUDGE_VENDS the first answer decides the session (never throws).
+        // On a machine whose Zijia AI switch is off the first answer decides the session (never throws).
         app(OwnAiJudge::class)->answered($row);
 
         return $this->ack($worker, $session, true);

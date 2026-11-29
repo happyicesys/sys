@@ -480,7 +480,7 @@ class FreezerRecognitionController extends Controller
 
         return [
             'worker' => $answer->worker,
-            // Route A: this answer is the session's deciding verdict (FREEZER_AI_JUDGE_VENDS), and why a person still
+            // Route A: this answer is the session's deciding verdict (the machine's Zijia AI switch is off), and why a person still
             // decides the charge when it is unsigned or unsure.
             'decides' => $r->judgedByOwnAi() && $r->own_ai_recognition_id !== null && (int) $r->own_ai_recognition_id === (int) $answer->id,
             'judge_note' => $r->judgedByOwnAi() && (int) $r->own_ai_recognition_id === (int) $answer->id ? $r->judge_note : null,

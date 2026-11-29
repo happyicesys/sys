@@ -286,6 +286,35 @@ class FreezerRemoteControlTest extends TestCase
         $this->assertSame(1, FreezerControlCommand::count());
     }
 
+    public function test_the_zijia_ai_switch_needs_app_64_and_an_admin(): void
+    {
+        // Brian, 2026-11-29: per machine, off = our own HappyIce AI decides the charge (OwnAiJudge reads `zijiaAi`).
+        $old = $this->freezer(['code' => 50063, 'apk_version_code' => 63]);
+        $this->assertFalse($this->getJson("/vends/{$old->id}/freezer-controls")->json('supported_zijia_ai'));
+        $this->user->givePermissionTo(Permission::findOrCreate(\App\Http\Controllers\FreezerControlController::DOOR_PERMISSION, 'web'));
+        $this->postJson("/vends/{$old->id}/freezer-controls", ['op' => 'zijiaai', 'args' => ['on' => false]])
+            ->assertStatus(422)->assertJsonFragment(['message' => "This machine's app is too old for this control (needs versionCode 64)."]);
+
+        $vend = $this->freezer(['code' => 50064, 'apk_version_code' => 64]);
+        $this->assertTrue($this->getJson("/vends/{$vend->id}/freezer-controls")->json('supported_zijia_ai'));
+        $this->postJson("/vends/{$vend->id}/freezer-controls", ['op' => 'zijiaai', 'args' => ['on' => false]])->assertStatus(202);
+        [, $body] = $this->publishedFrame();
+        $this->assertSame('zijiaai', $body['op']);
+        $this->assertSame(['on' => false], $body['args']);
+        $other = $this->freezer(['code' => 50065, 'apk_version_code' => 64]);
+        $this->postJson("/vends/{$other->id}/freezer-controls", ['op' => 'zijiaai', 'args' => ['on' => 'off']])
+            ->assertStatus(422)->assertJsonValidationErrors(['args.on']);
+
+        // Who decides a customer's charge is for admins only, like opening the door remotely.
+        $staff = User::factory()->create(['operator_id' => 1]);
+        foreach (['read machine-settings', 'update machine-settings'] as $p) {
+            $staff->givePermissionTo(Permission::findOrCreate($p, 'web'));
+        }
+        $this->actingAs($staff);
+        $this->postJson("/vends/{$vend->id}/freezer-controls", ['op' => 'zijiaai', 'args' => ['on' => true]])->assertStatus(403);
+        $this->assertSame(1, FreezerControlCommand::count());
+    }
+
     public function test_event_costume_is_refused_on_another_operators_machine(): void
     {
         $vend = $this->freezer(['code' => 50059, 'apk_version_code' => 59, 'operator_id' => 1]);

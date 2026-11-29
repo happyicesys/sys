@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * "nothing taken" can never release or charge the sale's card hold (Brian, 2026-11-08).
  *
  * `status` is always Zijia's CALL. `verdict` / `verdict_lines` are the DECIDING answer: Zijia's, or our own AI's on a
- * machine in FREEZER_AI_JUDGE_VENDS (`judged_by` says which; OwnAiJudge writes ours, Zijia's then goes to
+ * machine whose Zijia AI switch is off (`judged_by` says which; OwnAiJudge writes ours, Zijia's then goes to
  * `zijia_verdict`). Readers that compare against ZIJIA read zijiaVerdict() / zijiaVerdictLines().
  */
 class SmartFreezerRecognition extends Model
@@ -44,7 +44,7 @@ class SmartFreezerRecognition extends Model
         'judged_by', 'own_ai_recognition_id', 'judge_note', 'judged_at', 'zijia_verdict', 'zijia_verdict_lines',
     ];
 
-    /** Our own AI on the office Macs decides this row (route A, FREEZER_AI_JUDGE_VENDS). */
+    /** Our own AI on the office Macs decides this row (route A, the machine's Zijia AI switch off). */
     public const JUDGED_BY_OWN_AI = 'own_ai';
 
     /** It was ours to decide, but no Mac answered in time: Zijia's answer decides. */

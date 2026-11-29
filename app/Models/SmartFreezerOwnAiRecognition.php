@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Our own freezer AI's count of one door session, as one office Mac (`worker`) answered it over MQTT (Brian,
  * 2026-11-19). Written only by App\Services\SmartFreezer\OwnAi\OwnAiLink. `items` = product id => units out of the
- * cabinet, like Claude's and PersonCount. Shadow, except on a machine in FREEZER_AI_JUDGE_VENDS, where OwnAiJudge copies the
+ * cabinet, like Claude's and PersonCount. Shadow, except on a machine whose Zijia AI switch is off, where OwnAiJudge copies the
  * first SIGNED answer onto the recognition as its deciding verdict (route A, 2026-11-19).
  */
 class SmartFreezerOwnAiRecognition extends Model

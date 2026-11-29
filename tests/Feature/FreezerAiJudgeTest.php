@@ -19,13 +19,14 @@ use App\Services\SmartFreezer\OwnAi\OwnAiJudge;
 use App\Services\SmartFreezer\OwnAi\OwnAiLink;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeRemoteCardTerminalGateway;
 use Tests\TestCase;
 
 /**
  * Route A (Brian, 2026-11-19: "skip their AI recognition … because it will cost us, while the MacBook AI it won't"):
- * on a machine in FREEZER_AI_JUDGE_VENDS our own AI's first SIGNED answer is the session's deciding verdict — the
+ * on a machine whose Zijia AI switch is off (op `zijiaai`, app 64+) our own AI's first SIGNED answer is the session's deciding verdict — the
  * T05 hold is charged or released from it exactly as from Zijia's — and Zijia is asked beside it (shadow) or only when
  * no Mac answered in time (fallback). Off, nothing changes.
  */
@@ -54,7 +55,6 @@ class FreezerAiJudgeTest extends TestCase
         config([
             'smart_freezer.own_ai.enabled' => true,
             'smart_freezer.own_ai.vends' => [],
-            'smart_freezer.own_ai.judge.vends' => ['50001'],
             'smart_freezer.own_ai.judge.zijia_shadow' => true,
             'smart_freezer.own_ai.judge.fallback_minutes' => 10,
             'smart_freezer.own_ai.judge.min_confidence' => 90,
@@ -67,6 +67,7 @@ class FreezerAiJudgeTest extends TestCase
         $vend->forceFill(['code' => 50001, 'machine_type' => Vend::MACHINE_TYPE_SMART_FREEZER, 'is_active' => 1,
             'operator_id' => 1, 'vend_model_id' => 1])->save();
         $this->vend = $vend->refresh();
+        $this->zijiaAi(false);
         $this->basque = Product::forceCreate(['code' => 'CC-01', 'name' => 'Basque Cheesecake', 'operator_id' => 1, 'barcode' => '9726436016148']);
         $this->magnum = Product::forceCreate(['code' => 'MG-01', 'name' => 'Magnum Classic', 'operator_id' => 1, 'barcode' => '']);
 
@@ -121,6 +122,23 @@ class FreezerAiJudgeTest extends TestCase
         }
         $ack = $this->app->make(OwnAiLink::class)->receive("freezer-ai/results/{$worker}", json_encode($data));
         $this->assertTrue(json_decode($ack[1], true)['ok']);
+    }
+
+    /** The freezer's own Zijia AI switch, as its last status snapshot reports it (app 64+); null = never reported. */
+    private function zijiaAi(?bool $on): void
+    {
+        $status = $on === null ? ['ts' => 1] : ['ts' => 1, 'zijiaAi' => $on];
+        DB::table('vends')->where('id', $this->vend->id)->update(['freezer_control_status_json' => json_encode($status)]);
+        $this->vend->refresh();
+    }
+
+    public function test_a_freezer_that_never_reported_the_switch_is_judged_by_zijia(): void
+    {
+        $this->zijiaAi(null);   // an app before 64
+        $r = $this->doorSession();
+
+        $this->assertNull($r->judged_by);
+        Queue::assertNotPushed(FallBackToZijiaRecognition::class);
     }
 
     private function judge(): OwnAiJudge
@@ -287,19 +305,19 @@ class FreezerAiJudgeTest extends TestCase
 
     public function test_an_answer_that_beat_the_open_still_decides(): void
     {
-        config(['smart_freezer.own_ai.judge.vends' => []]);
+        $this->zijiaAi(true);
         $r = $this->doorSession();
         $this->answer($r, [(string) $this->basque->id => 2, (string) $this->magnum->id => 1]);
         $this->assertNull($r->fresh()->verdict);
 
-        config(['smart_freezer.own_ai.judge.vends' => ['50001']]);
+        $this->zijiaAi(false);
         $this->judge()->atOpen($r->fresh()->load('vend'));
         $this->assertSame('match', $r->fresh()->verdict);
     }
 
     public function test_off_by_default_nothing_changes(): void
     {
-        config(['smart_freezer.own_ai.judge.vends' => []]);
+        $this->zijiaAi(true);
         $r = $this->doorSession();
         $this->assertNull($r->judged_by);
         Queue::assertNotPushed(FallBackToZijiaRecognition::class);

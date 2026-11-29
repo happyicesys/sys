@@ -89,6 +89,8 @@ class FreezerControlController extends Controller
             'supported_demist_fan' => (int) $vend->apk_version_code >= FreezerControlService::MIN_APK_VERSION_CODE_DEMIST_FAN,
             // Choosing how the demist fan runs (APK 49).
             'supported_demist_mode' => (int) $vend->apk_version_code >= FreezerControlService::MIN_APK_VERSION_CODE_DEMIST_MODE,
+            // Whether Zijia's AI decides the door sessions (APK 64); off = HappyIce AI decides (OwnAiJudge).
+            'supported_zijia_ai' => (int) $vend->apk_version_code >= FreezerControlService::MIN_APK_VERSION_CODE_ZIJIA_AI,
             // The welcome bear's event costume on / off (APK 59).
             'supported_event_costume' => (int) $vend->apk_version_code >= FreezerControlService::MIN_APK_VERSION_CODE_EVENT_COSTUME,
             // Camera clip check (APK 33): records and uploads one of our own door clips.
@@ -442,6 +444,10 @@ class FreezerControlController extends Controller
 
         if (in_array($data['op'], ['lock', 'unlock'], true) && ! $request->user()->can(self::DOOR_PERMISSION)) {
             return response()->json(['message' => __('You do not have permission to lock or unlock the door remotely.')], 403);
+        }
+        // Who decides a customer's charge: the same admin-only permission as opening the door remotely.
+        if (in_array($data['op'], FreezerControlService::ZIJIA_AI_OPS, true) && ! $request->user()->can(self::DOOR_PERMISSION)) {
+            return response()->json(['message' => __('Only an admin can change which AI decides this freezer\'s charges.')], 403);
         }
         if ($data['op'] === 'sdkcall' && ! $request->user()->can(self::SDK_RAW_PERMISSION)) {
             return response()->json(['message' => __('Raw SDK calls are limited to superadmins.')], 403);

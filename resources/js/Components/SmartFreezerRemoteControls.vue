@@ -186,6 +186,19 @@
               </ControlRow>
 
               <!--
+                Who decides the charge (app 64+, Brian 2026-11-29): On = Zijia's AI, as always; Off = our own HappyIce AI
+                decides, Zijia only as the backup. The freezer holds it; its Freezer care panel switches the same one.
+              -->
+              <ControlRow v-if="data.supported_zijia_ai" :label="$t('Zijia AI recognition')" :busy="busyOp === 'zijiaai'" :state="onOff(status.zijiaAi)"
+                          :tone="status.zijiaAi === false ? 'warn' : boolTone(status.zijiaAi)"
+                          :note="status.zijiaAi === false ? $t('HappyIce AI decides the charge, Zijia only as backup') : $t('Zijia\'s AI decides the charge')"
+                          :reason="data.can_door ? blockedReason : $t('Admins only')">
+                <ControlButton :disabled="!canSend || !data.can_door" :active="status.zijiaAi === true" @click="send('zijiaai', { on: true })">{{ $t('On') }}</ControlButton>
+                <ControlButton :disabled="!canSend || !data.can_door" :active="status.zijiaAi === false"
+                               @click="ask('zijiaai', { on: false }, $t('Let HappyIce AI decide this freezer\'s charges?'), $t('Our own AI on the office Macs then decides what each customer is charged. Zijia\'s AI is only the backup when no Mac answers in time. A person still decides any answer that is unsure, unsigned, or from a session with a camera drop.'))">{{ $t('Off') }}</ControlButton>
+              </ControlRow>
+
+              <!--
                 The welcome bear's event costume (app 59+, Brian 2026-11-20): Off = the normal bear, On = the
                 costume this app build carries. The costume's name comes from the machine's own status.
               -->

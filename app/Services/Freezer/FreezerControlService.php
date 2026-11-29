@@ -46,6 +46,8 @@ class FreezerControlService
         'demistmode',
         // APK v59
         'costume',
+        // APK v64
+        'zijiaai',
     ];
 
     /** Ops that end or restart the app / the box: confirmed in the UI, refused by the device mid-sale. */
@@ -115,6 +117,16 @@ class FreezerControlService
     public const EVENT_COSTUME_OPS = ['costume'];
 
     public const MIN_APK_VERSION_CODE_EVENT_COSTUME = 59;
+
+    /**
+     * `zijiaai` needs APK 64: whether Zijia's AI decides this freezer's door sessions (Brian, 2026-11-29). Off = our own
+     * HappyIce AI decides, Zijia only as the backup (OwnAiJudge reads it from the status snapshot's `zijiaAi`). The
+     * freezer holds the setting, and its Freezer care panel switches the same one. An app setting: not disruptive,
+     * not refused mid-sale. Admin-only on this page (FreezerControlController), since it decides who sets the charge.
+     */
+    public const ZIJIA_AI_OPS = ['zijiaai'];
+
+    public const MIN_APK_VERSION_CODE_ZIJIA_AI = 64;
 
     /** Modes as the APK names them (DemistFanMode.wire). */
     public const DEMIST_MODES = ['always', 'cycle5'];
@@ -404,6 +416,7 @@ class FreezerControlService
     public static function minApkVersionFor(string $op): int
     {
         return match (true) {
+            in_array($op, self::ZIJIA_AI_OPS, true) => self::MIN_APK_VERSION_CODE_ZIJIA_AI,
             in_array($op, self::EVENT_COSTUME_OPS, true) => self::MIN_APK_VERSION_CODE_EVENT_COSTUME,
             in_array($op, self::DEMIST_MODE_OPS, true) => self::MIN_APK_VERSION_CODE_DEMIST_MODE,
             in_array($op, self::CLIP_OPS, true) => self::MIN_APK_VERSION_CODE_CLIP,
@@ -449,7 +462,7 @@ class FreezerControlService
                 : throw ValidationException::withMessages(['args.probe' => __('Choose one of the listed diagnostics.')]),
             'sdkcall' => $this->sdkCall($args['action'] ?? null, $args['params'] ?? null),
             'compressor' => $this->compressor($args),
-            'fan', 'light', 'comprmode', 'fanmode', 'costume' => is_bool($args['on'] ?? null)
+            'fan', 'light', 'comprmode', 'fanmode', 'costume', 'zijiaai' => is_bool($args['on'] ?? null)
                 ? ['on' => $args['on']]
                 : throw ValidationException::withMessages(['args.on' => __('Choose on or off.')]),
             'demistmode' => in_array($args['mode'] ?? null, self::DEMIST_MODES, true)

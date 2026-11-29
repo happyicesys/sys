@@ -17,7 +17,7 @@ use Throwable;
 
 /**
  * Route A (Brian, 2026-11-19: "skip their AI recognition … because it will cost us, while the MacBook AI it won't"):
- * on a machine in `smart_freezer.own_ai.judge.vends` our own AI on the office Macs DECIDES the door session, not Zijia.
+ * on a machine whose Zijia AI switch is off (judges()) our own AI on the office Macs DECIDES the door session, not Zijia.
  *
  * It does that by writing the deciding answer where every reader already looks — the recognition's `verdict` /
  * `verdict_lines` / `vend_transaction_id` — so the T05 charge (CardPaymentService::decideForAi), stock, Adjust Qty,
@@ -32,7 +32,7 @@ use Throwable;
  *  - silent:  no Mac answered in time → `judged_by = zijia_fallback`, and Zijia's answer decides (asked now when it was
  *             not asked as the shadow). A Mac answer after that stays shadow.
  *
- * Off (no machine listed) nothing here changes a row.
+ * Switch on (the default, and every app before 64) nothing here changes a row.
  */
 class OwnAiJudge
 {
@@ -41,13 +41,28 @@ class OwnAiJudge
         private readonly FreezerSaleLocator $sales,
     ) {}
 
-    /** True when our AI decides this machine's sessions: the link is on for it AND it is on the judge list. */
+    /**
+     * True when our AI decides this machine's sessions: the link is on for it AND the machine's own Zijia AI switch is
+     * off (Brian, 2026-11-29: per machine, set on the Freezer care panel or mark1's machine page — op `zijiaai`, app
+     * 64+). The freezer holds the switch and reports it as `zijiaAi` in every status snapshot; a machine that never
+     * reported it (an app before 64) is on, i.e. Zijia decides, as always.
+     */
     public function judges(SmartFreezerRecognition $recognition): bool
     {
-        $code = (string) ($recognition->vend?->code ?? '');
+        $vend = $recognition->vend;
 
-        return $code !== '' && $this->link->enabledFor($recognition)
-            && in_array($code, (array) config('smart_freezer.own_ai.judge.vends'), true);
+        return $vend !== null && $this->link->enabledFor($recognition) && self::zijiaAiSwitchedOff($vend);
+    }
+
+    /** The machine's last status snapshot says its Zijia AI switch is off. Only an explicit false counts. */
+    public static function zijiaAiSwitchedOff(\App\Models\Vend $vend): bool
+    {
+        $status = $vend->freezer_control_status_json;
+        if (is_string($status)) {
+            $status = json_decode($status, true);
+        }
+
+        return is_array($status) && ($status['zijiaAi'] ?? null) === false;
     }
 
     /**

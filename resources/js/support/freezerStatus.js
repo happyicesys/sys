@@ -266,6 +266,14 @@ export class FreezerStatus {
         };
     }
 
+    /**
+     * Whether Zijia's AI decides this freezer's door sessions (app 64+): true / false, null before 64 (= Zijia, as
+     * always). False = our own HappyIce AI decides, Zijia only as the backup (OwnAiJudge).
+     */
+    get zijiaAi() {
+        return typeof this.raw?.zijiaAi === 'boolean' ? this.raw.zijiaAi : null;
+    }
+
     /** The app stops the demist fan in either mode while the lock is unlocked or the lid is open. */
     get fanStoppedByDoor() {
         return this.door.lockState === 'unlocked' || this.door.doorState === 'opened';
