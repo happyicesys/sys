@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\SmartFreezerClaudeRecognition as ClaudeRow;
 use App\Models\SmartFreezerRecognition;
 use App\Models\VendChannel;
+use App\Services\SmartFreezer\CameraDropInSession;
 use App\Services\SmartFreezer\FreezerSaleLocator;
 use App\Services\SmartFreezer\PersonCount;
 use App\Services\SmartFreezer\RecognitionVerdict;
@@ -68,6 +69,13 @@ class ClaudeShadowRecognitionService
         }
     }
 
+    /**
+     * The reason a row was not sent: a camera dropped while the door was open, so the video stops before the take
+     * and a count of it is not evidence (CameraDropInSession; Brian, 2026-11-29 — #313 cost US$0.25 for "nothing
+     * taken" from 1.9 s of video). A person's own command still sends it.
+     */
+    public const VIDEO_INCOMPLETE = 'not sent: a camera dropped while the door was open, so the video is incomplete';
+
     /** The reason a row was not sent because Zijia had already matched the paid order (`only_when_needed`). */
     public const ZIJIA_MATCHED = 'not needed: Zijia matched the paid order';
 
@@ -107,6 +115,13 @@ class ClaudeShadowRecognitionService
         return true;
     }
 
+    /** A camera dropped inside the session's door window (the TRADE's arrival stands for the door's close). */
+    private function videoIncomplete(SmartFreezerRecognition $recognition): bool
+    {
+        return app(CameraDropInSession::class)
+            ->find($recognition->vend_id, $recognition->session_ref, $recognition->vendTransaction?->created_at) !== null;
+    }
+
     /** A row for a past session, made by a person (`--backfill`); null when it already has one. */
     public function openForBackfill(SmartFreezerRecognition $recognition): ?ClaudeRow
     {
@@ -127,13 +142,14 @@ class ClaudeShadowRecognitionService
         if ($row->status !== ClaudeRow::STATUS_PENDING) {
             return $row;
         }
-        $recognition = $row->recognition()->with(['vend', 'videos'])->first();
+        $recognition = $row->recognition()->with(['vend', 'videos', 'vendTransaction'])->first();
 
         $stop = match (true) {
             $recognition === null => [ClaudeRow::STATUS_FAILED, 'its Zijia recognition is gone'],
             ! $this->counter->isConfigured() => [ClaudeRow::STATUS_FAILED, 'ANTHROPIC_API_KEY not set'],
             $recognition->status === SmartFreezerRecognition::STATUS_SKIPPED => [ClaudeRow::STATUS_SKIPPED, 'a door try that did not open (not sent to Zijia either)'],
             $recognition->vend === null => [ClaudeRow::STATUS_FAILED, 'freezer not recognised from the push'],
+            ! $byPerson && $this->videoIncomplete($recognition) => [ClaudeRow::STATUS_SKIPPED, self::VIDEO_INCOMPLETE],
             ! $byPerson && $this->callsToday() >= (int) config('smart_freezer.claude_recognition.daily_limit') => [ClaudeRow::STATUS_SKIPPED, 'daily limit of Claude calls reached'],
             $this->overMonthlyBudget() => [ClaudeRow::STATUS_SKIPPED, sprintf('monthly Claude budget of US$%s reached', rtrim(rtrim(number_format((float) config('smart_freezer.claude_recognition.monthly_budget_usd'), 2, '.', ''), '0'), '.'))],
             default => null,

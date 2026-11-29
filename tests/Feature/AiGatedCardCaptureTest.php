@@ -151,6 +151,48 @@ class AiGatedCardCaptureTest extends TestCase
         $this->assertSame([['capture', '50001-SF1', 760]], $this->gateway->callsOf('capture'));
     }
 
+    /** The freezer app's camera event, 20 s into the session (CameraDropInSession). */
+    private function cameraDropped(string $message = 'camera 3 disconnected (code 0)'): void
+    {
+        $at = Carbon::createFromTimestamp(1791100000 + 20, config('app.timezone'));
+        (new \App\Models\FreezerControlCommand)->forceFill([
+            'vend_id' => $this->vend->id, 'cmd_id' => 'event-'.uniqid(), 'op' => 'camera', 'status' => 'ok',
+            'response_msg' => $message, 'source' => 'event', 'requested_by_name' => 'Machine', 'created_at' => $at, 'updated_at' => $at,
+        ])->save();
+    }
+
+    public function test_a_match_never_charges_when_a_camera_dropped_while_the_door_was_open(): void
+    {
+        // Brian, 2026-11-29 (50001 #313): the video stops where the camera dropped, so even a match may have missed
+        // what was taken after it. A person keys in the charge, and is asked at once.
+        $this->doorClosed();
+        $this->cameraDropped();
+        $this->assertSame(CardPaymentService::PERSON_VIDEO_INCOMPLETE, $this->service->personNeededBecause(CardPaymentIntent::sole()), 'before any verdict');
+
+        $this->verdict('match', [1 => 2, 2 => 1]);
+        $this->sweep(3);
+
+        $intent = CardPaymentIntent::sole();
+        $this->assertSame(CardPaymentIntent::STATE_AWAITING_AI, $intent->state);
+        $this->assertSame([], $this->gateway->callsOf('capture'));
+        $this->assertSame([], $this->gateway->callsOf('void'));
+        $this->assertSame(CardPaymentService::PERSON_VIDEO_INCOMPLETE, $this->service->personNeededBecause($intent));
+        $this->assertNull($this->service->personSuggestedCents($intent), 'no AI count is offered');
+
+        $charged = $this->service->chargeByPerson($intent, 760, User::factory()->create());
+        $this->assertSame(760, $charged->captured_cents);
+    }
+
+    public function test_a_long_offline_camera_does_not_stop_a_match(): void
+    {
+        $this->doorClosed();
+        $this->cameraDropped('camera 4 exception (code 4): 需要复位设备');
+        $this->verdict('match', [1 => 2, 2 => 1]);
+        $this->service->reconcile();
+
+        $this->assertSame(CardPaymentIntent::STATE_CAPTURED, CardPaymentIntent::sole()->state);
+    }
+
     public function test_took_less_waits_then_a_person_charges_the_ai_count(): void
     {
         $this->doorClosed();

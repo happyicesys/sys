@@ -20,6 +20,7 @@ use App\Services\CardTerminal\CardPaymentService;
 use App\Services\Freezer\FreezerSaleCorrection;
 use App\Services\HappyHour\HappyHourPricing;
 use App\Services\NoteNotificationService;
+use App\Services\SmartFreezer\CameraDropInSession;
 use App\Services\SmartFreezer\Claude\ClaudeModelChoice;
 use App\Services\SmartFreezer\Claude\ClaudeShadowRecognitionService;
 use App\Services\SmartFreezer\Claude\ClaudeZijiaComparison;
@@ -222,6 +223,7 @@ class FreezerRecognitionController extends Controller
         $sites = $this->sites($page->getCollection());
         $invoiceScans = $this->invoiceScans($page->getCollection());
         $claude = $this->claudeRows($page->getCollection());
+        $cameraDrops = $this->cameraDrops($page->getCollection(), $cards, $failedSessions);
         // Read only while the link is on, so the page never queries the table before its migration has run (deploy gap).
         $ownAi = config('smart_freezer.own_ai.enabled') ? $this->ownAiRows($page->getCollection()) : ['rows' => [], 'checks' => [], 'names' => []];
         $happyHour = CampaignLabelFilter::happyHourLabels($page->getCollection()->map(fn (SmartFreezerRecognition $r) => $r->vendTransaction)->filter()
@@ -242,6 +244,7 @@ class FreezerRecognitionController extends Controller
             'site' => $sites[$r->vendTransaction?->customer_id ?? $r->vend?->customer_id] ?? null,
             'claude' => $this->claudeOf($r, $claude),
             'own_ai' => $this->ownAiOf($r, $ownAi),
+            'camera_drop' => $cameraDrops[$r->id] ?? null,
         ]);
 
         return Inertia::render('AiRecognition/Index', [
@@ -1219,7 +1222,7 @@ class FreezerRecognitionController extends Controller
             ->whereIn('session_ref', $refs)
             ->whereIn('vend_id', $recognitions->pluck('vend_id')->filter()->unique())
             ->orderBy('id')
-            ->get(['id', 'vend_id', 'session_ref', 'state', 'amount_cents', 'captured_cents', 'refunded_cents', 'owed_cents', 'ai_decision', 'last_error', 'approved_at', 'voided_at'])
+            ->get(['id', 'vend_id', 'session_ref', 'state', 'amount_cents', 'captured_cents', 'refunded_cents', 'owed_cents', 'ai_decision', 'last_error', 'approved_at', 'voided_at', 'door_closed_at'])
             ->keyBy(fn (CardPaymentIntent $i) => $i->vend_id.'|'.$i->session_ref);
         foreach ($this->holdsWithoutSession($recognitions, $failedSessions) as $key => $hold) {
             $intents[$key] ??= $hold;
@@ -1448,6 +1451,26 @@ class FreezerRecognitionController extends Controller
                 ]];
             })
             ->all();
+    }
+
+    /**
+     * A camera that dropped while the session's door was open (CameraDropInSession, Brian 2026-11-29): its videos
+     * stop there, so every AI count on the row is marked as not evidence. One query for the page. The door's close
+     * is the TRADE's arrival, else the hold's door-closed time, else the failed session's end.
+     *
+     * @return array<int, array{camera: int, at: string, text: string}> recognition id => the drop
+     */
+    private function cameraDrops($recognitions, array $cards, array $failedSessions): array
+    {
+        $sessions = $recognitions->mapWithKeys(function (SmartFreezerRecognition $r) use ($cards, $failedSessions) {
+            $key = $r->vend_id.'|'.$r->session_ref;
+
+            return [$r->id => [$r->vend_id, $r->session_ref,
+                $r->vendTransaction?->created_at ?? ($cards[$key] ?? null)?->door_closed_at ?? ($failedSessions[$key] ?? null)?->ended_at]];
+        })->all();
+
+        return array_map(fn (array $drop) => ['camera' => $drop['camera'], 'at' => $drop['at']->format('H:i:s'), 'text' => $drop['text']],
+            app(CameraDropInSession::class)->findMany($sessions));
     }
 
     /** The second a kiosk session started: "SF-50001-1793784418-6" => 1793784418. */

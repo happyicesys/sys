@@ -10,6 +10,7 @@ use App\Models\Vend;
 use App\Models\VendTransaction;
 use App\Services\Freezer\FreezerSaleAudit;
 use App\Services\HappyHour\HappyHourPricing;
+use App\Services\SmartFreezer\CameraDropInSession;
 use App\Services\SmartFreezer\FreezerSaleLocator;
 use App\Support\FreezerTestSale;
 use Carbon\Carbon;
@@ -802,6 +803,12 @@ class CardPaymentService
     public const PERSON_AI_MISMATCH = 'ai_mismatch';
 
     /**
+     * A camera dropped while the door was open, so no AI saw the whole visit ({@see CameraDropInSession};
+     * Brian, 2026-11-29): whatever any AI says, a person decides, and at once — there is nothing to wait for.
+     */
+    public const PERSON_VIDEO_INCOMPLETE = 'video_incomplete';
+
+    /**
      * A person counted the session on Adjust Qty while the AI still had time to answer (Brian,
      * 2026-11-21): their count is final, so the hold is charged now and a later verdict changes nothing.
      * Never returned by personNeededBecause — nothing waits for a person here.
@@ -816,6 +823,7 @@ class CardPaymentService
             self::PERSON_AI_NO_ANSWER => 'the AI never answered',
             self::PERSON_AI_UNSURE => 'the AI could not judge',
             self::PERSON_AI_MISMATCH => 'the AI count differs from what was paid',
+            self::PERSON_VIDEO_INCOMPLETE => 'a camera dropped while the door was open, so the video is incomplete',
             default => 'the AI gave no verdict',
         };
     }
@@ -842,6 +850,9 @@ class CardPaymentService
         $decision = (array) $intent->ai_decision;
         if (! $this->undecided($intent)) {
             return null;
+        }
+        if ($this->cameraDrop($intent) !== null) {
+            return self::PERSON_VIDEO_INCOMPLETE;
         }
         $answers = $intent->session_ref === null ? collect() : SmartFreezerRecognition::query()
             ->where('vend_id', $intent->vend_id)
@@ -983,7 +994,10 @@ class CardPaymentService
 
             // Only an answer that is unambiguously about THIS card sale may charge or suggest;
             // anything else waits for a person with no suggestion (Brian, 2026-11-03).
+            $drop = $this->cameraDrop($intent);
             $doubt = match (true) {
+                // The video stops where the camera dropped, so even a match may have missed what was taken after it.
+                $drop !== null => "camera {$drop['camera']} dropped while the door was open: the video is incomplete",
                 $recognitions->count() > 1 => 'several AI results for one session',
                 $recognition->callback_verified !== true => 'the AI result is not signature-verified',
                 $sale === null => 'the AI result names no sale',
@@ -1015,6 +1029,17 @@ class CardPaymentService
         // 2026-10-10 for a session the AI never answered — the 72 h cart backstop is gone). The
         // hold stays open until a person keys in the charge (chargeByPerson).
         return null;
+    }
+
+    /**
+     * A camera drop inside this hold's door session ({@see CameraDropInSession}), else null.
+     *
+     * @return array{camera: int, at: \Illuminate\Support\Carbon, text: string}|null
+     */
+    private function cameraDrop(CardPaymentIntent $intent): ?array
+    {
+        return $intent->session_ref === null ? null
+            : app(CameraDropInSession::class)->find($intent->vend_id, $intent->session_ref, $intent->door_closed_at);
     }
 
     /** A freezer TRADE says how it was paid: TXN_SRC 1 = card (Mark1SaleUploader.TXN_SRC_CARD). */

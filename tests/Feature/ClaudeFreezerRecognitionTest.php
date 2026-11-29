@@ -163,6 +163,32 @@ class ClaudeFreezerRecognitionTest extends TestCase
         Queue::assertPushed(RunClaudeFreezerRecognition::class, 1);
     }
 
+    public function test_claude_is_not_called_when_a_camera_dropped_while_the_door_was_open(): void
+    {
+        // Brian, 2026-11-29 (#313: US$0.25 for "nothing taken" from 1.9 s of video): the take is not on the video.
+        $this->sale([$this->basque->id => 1]);
+        $at = Carbon::createFromTimestamp(1794482528 + 20, config('app.timezone'));
+        (new \App\Models\FreezerControlCommand)->forceFill([
+            'vend_id' => $this->vend->id, 'cmd_id' => 'event-cam3', 'op' => 'camera', 'status' => 'ok',
+            'response_msg' => 'camera 3 disconnected (code 0)', 'source' => 'event', 'requested_by_name' => 'Machine',
+            'created_at' => $at, 'updated_at' => $at,
+        ])->save();
+        $recognition = $this->zijia(['status' => SmartFreezerRecognition::STATUS_FAILED, 'order_status' => 401,
+            'vend_transaction_id' => VendTransaction::sole()->id]);
+        $row = ClaudeRow::create(['smart_freezer_recognition_id' => $recognition->id, 'status' => 'pending']);
+
+        $this->service()->run($row);
+
+        $this->assertSame(ClaudeRow::STATUS_SKIPPED, $row->fresh()->status);
+        $this->assertSame(ClaudeShadowRecognitionService::VIDEO_INCOMPLETE, $row->fresh()->status_reason);
+        $this->assertSame([], $this->counter->catalogs, 'no call was made');
+
+        // A person's own command still sends it.
+        $this->counter->answers[] = $this->counted([]);
+        ClaudeRow::whereKey($row->id)->update(['status' => 'pending', 'status_reason' => null]);
+        $this->assertSame(ClaudeRow::STATUS_DONE, $this->service()->run($row->fresh(), true)->status);
+    }
+
     public function test_our_own_ai_never_decides_whether_claude_runs(): void
     {
         // Brian, 2026-11-21 (reversing 11-19): our AI is still learning and runs alongside on its own. Whenever Zijia cannot

@@ -612,6 +612,9 @@
                     </table>
                     <span v-else-if="row.algorithm_status !== null" class="text-xs text-gray-500">{{ $t('Nothing taken') }}</span>
                     <span v-else class="text-gray-400">—</span>
+                    <!-- A camera dropped while the door was open (CameraDropInSession, Brian 2026-11-29): every recording stopped there, so no AI saw the take. -->
+                    <span v-if="row.camera_drop" class="mt-1 block w-fit cursor-help rounded border border-red-200 bg-red-50 px-1.5 py-1 text-xs font-semibold text-red-800" tabindex="0"
+                      v-tooltip="$t('A camera dropped while the door was open and every camera stopped recording, so the videos end before the customer took anything. No AI count of this visit is evidence: check camera 5 and the stock instead.') + ' (' + row.camera_drop.text + ')'">{{ $t('Camera :camera dropped :time · video incomplete', { camera: row.camera_drop.camera, time: row.camera_drop.at }) }}</span>
                     <!-- Paid, but the session never became a sale. The cart is the table above once the machine has reported it (app 48+); until then only the hold's amount is known. -->
                     <div v-if="row.paid_without_sale || row.failed_session || row.door_error" class="mt-1 flex flex-col space-y-0.5 text-xs">
                       <span v-if="row.paid_without_sale" class="font-semibold text-gray-900">{{ row.paid_without_sale.method ? $t('Card approved :amount · :method', { amount: formatCents(row.card.hold_cents), method: row.paid_without_sale.method }) : $t('Card approved :amount', { amount: formatCents(row.card.hold_cents) }) }}</span>
@@ -656,6 +659,7 @@
                     <div v-if="row.own_ai" class="flex w-56 flex-col gap-1 text-xs text-emerald-900">
                       <span v-if="row.own_ai.verdict" :class="['inline-flex w-fit items-center rounded-full px-2 py-0.5 font-semibold', verdictBadgeClass(row.own_ai.verdict)]">{{ $t(verdictLabels[row.own_ai.verdict] || row.own_ai.verdict) }}</span>
                       <span v-else class="w-fit rounded-full bg-gray-100 px-2 py-0.5 text-gray-600">{{ $t('Waiting for the sale') }}</span>
+                      <span v-if="row.camera_drop" class="font-semibold text-red-700">{{ $t('Video incomplete: this count is not evidence') }}</span>
                       <span v-for="item in row.own_ai.items" :key="'o' + item.product_id">{{ item.number }} × {{ item.name }}</span>
                       <span v-if="!row.own_ai.items.length" class="text-gray-600">{{ $t('Nothing taken') }}</span>
                       <span v-if="row.own_ai.same_as_zijia === true" class="font-semibold text-green-700">{{ $t('Same as Zijia') }}</span>
@@ -664,7 +668,7 @@
                       <span v-else-if="row.own_ai.same_as_person === false" class="font-semibold text-red-700">{{ $t('Differs from the person\'s count') }}</span>
                       <span v-if="row.own_ai.auto === false" class="w-fit cursor-help text-amber-800" tabindex="0" v-tooltip="row.own_ai.why_person || ''">{{ $t('HappyIce AI: a person should check') }}</span>
                       <span class="flex items-baseline justify-between gap-2 text-gray-500">
-                        <span v-if="row.own_ai.confidence !== null">{{ $t('sure :pct%', { pct: row.own_ai.confidence }) }}</span>
+                        <span v-if="row.own_ai.confidence !== null && !row.camera_drop">{{ $t('sure :pct%', { pct: row.own_ai.confidence }) }}</span>
                         <span class="cursor-help" tabindex="0" v-tooltip="row.own_ai.model || ''">{{ row.own_ai.worker === 'mini' ? $t('Mac mini') : row.own_ai.worker === 'm1' ? $t('MacBook') : row.own_ai.worker }}</span>
                       </span>
                       <!-- the same shape as the session's own time cell: result time, then Δ = the counting time, written like Zijia's Δ (1m 50s) -->
@@ -698,6 +702,7 @@
                       <span v-if="ownAiColumn" class="text-[10px] font-semibold uppercase tracking-wide text-violet-700">{{ $t('Claude') }}</span>
                       <div v-if="row.claude" class="flex w-56 flex-col gap-1 text-xs text-violet-900">
                       <template v-if="row.claude.status === 'done'">
+                        <span v-if="row.camera_drop" class="font-semibold text-red-700">{{ $t('Video incomplete: this count is not evidence') }}</span>
                         <span v-if="row.claude.verdict" :class="['inline-flex w-fit items-center rounded-full px-2 py-0.5 font-semibold', verdictBadgeClass(row.claude.verdict)]">{{ $t(verdictLabels[row.claude.verdict] || row.claude.verdict) }}</span>
                         <span v-else class="w-fit cursor-help rounded-full bg-gray-100 px-2 py-0.5 text-gray-600" tabindex="0" v-tooltip="row.claude.reason || ''">{{ $t('Waiting for the sale') }}</span>
                         <span v-for="item in row.claude.items" :key="item.product_id">{{ item.number }} × {{ item.name }}</span>
@@ -712,7 +717,7 @@
                         <span v-if="row.claude.combined" class="w-fit cursor-help" tabindex="0" v-tooltip="row.claude.combined.reason"
                           :class="row.claude.combined.outcome === 'settle' ? 'font-semibold text-green-700' : 'text-gray-600'">{{ row.claude.combined.outcome === 'settle' ? $t('Together: would settle') : $t('Together: a person') }}</span>
                         <span class="flex flex-wrap gap-x-1.5 text-violet-700">
-                          <span v-if="row.claude.confidence !== null" class="cursor-help" tabindex="0" v-tooltip="row.claude.notes || ''">{{ $t('sure :pct%', { pct: row.claude.confidence }) }}</span>                        </span>
+                          <span v-if="row.claude.confidence !== null && !row.camera_drop" class="cursor-help" tabindex="0" v-tooltip="row.claude.notes || ''">{{ $t('sure :pct%', { pct: row.claude.confidence }) }}</span>                        </span>
                       </template>
                       <span v-else-if="row.claude.status === 'pending' || row.claude.status === 'running'" class="text-gray-500">{{ $t('counting…') }}</span>
                       <!-- Skipped on purpose (Zijia or our own AI already settled the session) reads "not needed". -->
@@ -842,7 +847,7 @@
 
         <template v-if="charge.step === 1">
           <p class="text-gray-600">
-            {{ charge.row.card.person_reason === 'ai_mismatch' ? $t('The AI count differs from what was paid, so the hold is waiting for you — it is never charged on its own. Check the videos (if any), then key in what the customer should pay. 0 releases the hold.') : charge.row.card.person_reason === 'ai_no_answer' ? $t('The AI never answered this session, so the hold is waiting for you — it is never charged on its own. Check the videos (if any), then key in what the customer should pay. 0 releases the hold.') : $t('The AI could not judge this session, so the hold is waiting for you — it is never charged on its own. Check the videos (if any), then key in what the customer should pay. 0 releases the hold.') }}
+            {{ charge.row.card.person_reason === 'video_incomplete' ? $t('A camera dropped while the door was open, so the videos end before the customer took anything and no AI can judge this visit. The hold is waiting for you — it is never charged on its own. Check camera 5 and the stock, then key in what the customer should pay. 0 releases the hold.') : charge.row.card.person_reason === 'ai_mismatch' ? $t('The AI count differs from what was paid, so the hold is waiting for you — it is never charged on its own. Check the videos (if any), then key in what the customer should pay. 0 releases the hold.') : charge.row.card.person_reason === 'ai_no_answer' ? $t('The AI never answered this session, so the hold is waiting for you — it is never charged on its own. Check the videos (if any), then key in what the customer should pay. 0 releases the hold.') : $t('The AI could not judge this session, so the hold is waiting for you — it is never charged on its own. Check the videos (if any), then key in what the customer should pay. 0 releases the hold.') }}
           </p>
           <div>
             <label class="block text-sm font-medium text-gray-700">{{ $t('Final chargeable amount') }}</label>
@@ -1103,6 +1108,7 @@ function pctText(pct) {
 // The session's T05 hold, charged by the verdict (CardPaymentService::settleAwaitingAi).
 function cardLabel(card) {
   if (card.uncertain_cents) return t('T05 charge :amount unconfirmed — check Payrallel', { amount: formatCents(card.uncertain_cents) })
+  if (card.awaits_person && card.person_reason === 'video_incomplete') return t('T05 hold :amount · video incomplete — key in the charge', { amount: formatCents(card.hold_cents) })
   if (card.awaits_person && card.person_reason === 'ai_mismatch') return t('T05 hold :amount · AI count differs — key in the charge', { amount: formatCents(card.hold_cents) })
   if (card.awaits_person && card.person_reason === 'ai_unsure') return t('T05 hold :amount · AI could not judge — key in the charge', { amount: formatCents(card.hold_cents) })
   if (card.awaits_person) return card.person_reason === 'ai_no_answer' ? t('T05 hold :amount · AI never answered — key in the charge', { amount: formatCents(card.hold_cents) }) : t('T05 hold :amount · AI gave no verdict — key in the charge', { amount: formatCents(card.hold_cents) })

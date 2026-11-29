@@ -1436,6 +1436,20 @@ unrecognised). Rules:
   not have named (no barcode, or a slot with no product) makes the verdict
   `incomplete`, never `took_less` — its "0 taken" is not evidence (a T05 hold then
   waits for a person to key in the charge).
+- **A camera that drops while the door is open makes every video incomplete** (Brian, 2026-11-29; 50001 #309,
+  #313). Lifting 50001's lid knocked camera 3 off USB, Android's camera server crashed with it, every recording
+  stopped, and Zijia's host never reopened the cameras: the videos end as the hand reaches the lid. Zijia answers
+  401 (video error / frames lost), and our AI and Claude counted "nothing taken, sure 97%". `CameraDropInSession`
+  is the one rule: the freezer app's own camera event (op `camera`, `source` event, "camera N disconnected" or an
+  exception other than code 4 = long offline) between the session ref's start − 5 s and the door's close + 10 s
+  (no close known: start + 300 s). Such a T05 hold never charges on its own, even on a match, and waits for a
+  person at once (`CardPaymentService::PERSON_VIDEO_INCOMPLETE`, no AI suggestion); Claude is not called
+  (`ClaudeShadowRecognitionService::VIDEO_INCOMPLETE`, a person's command still sends it); AI Recognition shows
+  "Camera N dropped hh:mm:ss · video incomplete" and marks every AI count on the row as not evidence. Since
+  2026-11-15 the rule matches exactly the four 401s it explains (#207, #210, #309, #313). An event that reaches
+  mark1 late (MQTT down) falls outside the window and is missed. Cause and the Zijia report:
+  `apk/smart-freezer/SHORT_VIDEO_AND_LOCK_JAM_50001_2026-11-29.md`. Regression coverage:
+  `tests/Feature/FreezerCameraDropTest.php`, `AiGatedCardCaptureTest`, `ClaudeFreezerRecognitionTest`.
 - **`goodsList.sn` is the product's BARCODE** — the 商品条形码 it was modelled with in
   Zijia's portal (vms4.zjoyvd.cn → 商品管理 → 商品申请, or their mini program), which
   their algorithm library stores as `productCode`. It is NOT the 商品编码, even though
