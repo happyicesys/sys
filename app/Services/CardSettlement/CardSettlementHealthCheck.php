@@ -269,6 +269,8 @@ class CardSettlementHealthCheck
             $suggestion = $p['suggestions'][0] ?? null;
             $why = match (true) {
                 $p['reason'] === ZijiaSkuLinks::REASON_BARCODE_UNKNOWN => "barcode {$p['barcode']} is not in Zijia's library, so they refuse every session of a freezer carrying it",
+                ($outcome['outcome'] ?? '') === ZijiaBarcodeSync::OUTCOME_PLANNED_TAKEN => "its barcode {$outcome['planned']} is approved in Zijia but already on product ".implode(', ', (array) ($outcome['candidates'] ?? [])).' — fix one of them on Product → Edit',
+                $p['reason'] === ZijiaSkuLinks::REASON_WAITING_FOR_ZIJIA => "waiting for Zijia to approve barcode {$p['planned_barcode']} (check it was typed exactly so in their portal)",
                 ($outcome['outcome'] ?? '') === 'ambiguous' => 'several products with this name in Zijia\'s library ('.implode(', ', (array) ($outcome['candidates'] ?? [])).') — pick the right one on SKU Links',
                 ($outcome['outcome'] ?? '') === 'unreachable' => 'Zijia\'s library did not answer',
                 $suggestion !== null => "possible match in Zijia's library, \"{$suggestion['name']}\" ({$suggestion['product_code']}) — confirm it on SKU Links",

@@ -28,6 +28,9 @@ class ZijiaSkuLinks
 
     public const REASON_BARCODE_UNKNOWN = 'barcode_unknown';
 
+    /** A barcode was chosen in mark1 (ZijiaPlannedBarcode) and their library does not list it yet. */
+    public const REASON_WAITING_FOR_ZIJIA = 'waiting_for_zijia';
+
     private const MAX_SUGGESTIONS = 3;
 
     public function __construct(
@@ -50,7 +53,7 @@ class ZijiaSkuLinks
             ->where('vends.machine_type', Vend::MACHINE_TYPE_SMART_FREEZER)
             ->where('vend_channels.is_active', true)
             ->when($vendIds !== null, fn ($q) => $q->whereIn('vends.id', $vendIds))
-            ->select(['vends.id AS vend_id', 'vends.code', 'vends.code_prefix', 'products.id AS product_id', 'products.code AS product_code', 'products.name', 'products.barcode'])
+            ->select(['vends.id AS vend_id', 'vends.code', 'vends.code_prefix', 'products.id AS product_id', 'products.code AS product_code', 'products.name', 'products.barcode', 'products.zijia_planned_barcode'])
             ->distinct()
             ->get();
         if ($rows->isEmpty()) {
@@ -65,6 +68,7 @@ class ZijiaSkuLinks
             $missing = [];
             foreach ($products as $p) {
                 $hasBarcode = filled($p->barcode);
+                $planned = $hasBarcode ? null : (trim((string) $p->zijia_planned_barcode) ?: null);
                 if ($hasBarcode && ! isset($unknown[(int) $p->product_id])) {
                     continue;
                 }
@@ -81,8 +85,10 @@ class ZijiaSkuLinks
                         'code' => $p->product_code,
                         'name' => $p->name,
                         'barcode' => $hasBarcode ? trim((string) $p->barcode) : null,
+                        'planned_barcode' => $planned,
                         'reason' => match (true) {
                             $hasBarcode => self::REASON_BARCODE_UNKNOWN,
+                            $planned !== null => self::REASON_WAITING_FOR_ZIJIA,
                             $suggestions !== [] => self::REASON_POSSIBLE_MATCH,
                             default => self::REASON_NOT_REGISTERED,
                         },

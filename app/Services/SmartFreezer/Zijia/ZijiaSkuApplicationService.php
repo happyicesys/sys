@@ -63,6 +63,9 @@ class ZijiaSkuApplicationService
             'configured' => $this->client->isConfigured(),
             // The product's barcode now — what the AI is asked to look for (set on approval).
             'product_barcode' => $product->barcode ?: null,
+            // The barcode chosen in mark1 for Zijia's portal, waiting for their approval (ZijiaPlannedBarcode).
+            'planned_barcode' => $product->zijia_planned_barcode ?: null,
+            'planned_barcode_at' => $product->zijia_planned_barcode_at?->format('Y-m-d H:i'),
             'application' => $current ? $this->present($current) : null,
             'history' => ZijiaSkuApplication::query()->where('product_id', $product->id)->orderByDesc('id')
                 ->get(['id', 'application_no', 'status', 'source', 'product_code', 'submitted_at', 'decided_at', 'decision_msg'])
@@ -106,7 +109,7 @@ class ZijiaSkuApplicationService
             'spec' => $spec,
             'category' => 4,
             'package_type' => null,
-            'product_code' => $product->barcode ?: null,
+            'product_code' => ($product->barcode ?: $product->zijia_planned_barcode) ?: null,
             'package_image_url' => $product->thumbnail?->full_url,
             'model_pics' => ['high' => [], 'horizontal' => [], 'low' => []],
         ];

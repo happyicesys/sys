@@ -26,12 +26,22 @@ use Throwable;
  * Names are compared against ZijiaLibraryMirror's local copy as well as their search, which only
  * finds a substring of the exact text it is sent (2026-11-03). The copy also links a product that is
  * on no freezer yet, so it is on the AI's list from the moment it is mapped.
+ *
+ * Barcode first, then the name (Brian, 2026-11-29): a product whose barcode was chosen in mark1 and typed in
+ * the portal (ZijiaPlannedBarcode) is linked by that exact barcode as soon as their library lists it, whatever
+ * the names; the name rule above is the fallback for a product with none, or whose barcode they do not list.
  */
 class ZijiaBarcodeSync
 {
     private const RESULT_CACHE_KEY = 'zijia-barcode-sync:results';
 
     private const IMPORT_CACHE_KEY = 'zijia-barcode-sync:import-results';
+
+    /** The barcode chosen in mark1 is not in Zijia's library yet (not approved, or typed differently there). */
+    public const OUTCOME_WAITING_FOR_ZIJIA = 'waiting_for_zijia';
+
+    /** Their library lists the chosen barcode, but another mark1 product already carries it. */
+    public const OUTCOME_PLANNED_TAKEN = 'planned_taken';
 
     public function __construct(
         private readonly ZijiaAlgorithmClient $client,
@@ -54,10 +64,17 @@ class ZijiaBarcodeSync
             report($e);
         }
 
-        $results = [];
+        // Barcode first (Brian, 2026-11-29): a barcode a person chose in mark1 and typed in the portal is the exact
+        // key. Then the name, for a product with none or whose barcode their library does not list yet.
+        $results = $this->linkPlanned();
         $library = ZijiaLibrarySku::query()->whereNull('dismissed_at')->get()->groupBy('name_key');
         foreach ($this->productsWithoutBarcode() as $product) {
-            $results[$product->id] = $this->syncOne($product, $library);
+            $byName = $this->syncOne($product, $library);
+            $planned = $results[$product->id] ?? null;
+            if ($planned !== null && $byName['outcome'] === 'not_in_library') {
+                continue; // the barcode's own outcome says more: Zijia has not approved it yet
+            }
+            $results[$product->id] = $byName + ($planned !== null ? ['planned' => $planned['planned']] : []);
         }
         Cache::put(self::RESULT_CACHE_KEY, $results, now()->addDay());
         $this->linkOffFreezerProducts($library);
@@ -152,6 +169,52 @@ class ZijiaBarcodeSync
         }
 
         return $base + ['outcome' => 'set', 'barcode' => $codes->first()];
+    }
+
+    /**
+     * Every product, on a freezer or not, whose barcode was chosen in mark1 (ZijiaPlannedBarcode) and that has no
+     * barcode yet: linked the moment their library lists that exact barcode — our copy first, then their live search
+     * (the copy refreshes only the recent end, incrementally). Never by name, never over another product's barcode.
+     *
+     * @return array<int, array{product_id: int, name: string, outcome: string, planned: string, barcode?: string, candidates?: list<string>}>
+     */
+    private function linkPlanned(): array
+    {
+        $results = [];
+        $products = Product::withoutGlobalScopes()
+            ->whereNotNull('zijia_planned_barcode')->where('zijia_planned_barcode', '!=', '')
+            ->where(fn ($q) => $q->whereNull('barcode')->orWhere('barcode', ''))
+            ->orderBy('id')->get(['id', 'code', 'name', 'barcode', 'zijia_planned_barcode']);
+        foreach ($products as $product) {
+            $code = trim((string) $product->zijia_planned_barcode);
+            $base = ['product_id' => $product->id, 'name' => (string) $product->name, 'planned' => $code];
+            $listed = ZijiaLibrarySku::query()->where('product_code', $code)->exists();
+            if (! $listed) {
+                $page = $this->client->querySkus(1, 20, null, $code);
+                if ($page === null) {
+                    $results[$product->id] = $base + ['outcome' => 'unreachable'];
+
+                    continue;
+                }
+                $listed = collect($page['list'])->contains(fn ($s) => (string) ($s['productCode'] ?? '') === $code);
+            }
+            if (! $listed) {
+                $results[$product->id] = $base + ['outcome' => self::OUTCOME_WAITING_FOR_ZIJIA];
+
+                continue;
+            }
+            $holder = Product::withoutGlobalScopes()->where('barcode', $code)->where('id', '!=', $product->id)->value('code');
+            if ($holder !== null) {
+                $results[$product->id] = $base + ['outcome' => self::OUTCOME_PLANNED_TAKEN, 'candidates' => [(string) $holder]];
+
+                continue;
+            }
+            $results[$product->id] = $this->writeBarcode($product, $code)
+                ? $base + ['outcome' => 'set', 'barcode' => $code]
+                : $base + ['outcome' => 'already_set'];
+        }
+
+        return $results;
     }
 
     /**

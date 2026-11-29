@@ -875,6 +875,9 @@ Route::middleware(['auth', 'cors'])->group(function () {
             ->middleware('can:update products')->whereNumber('id');
         Route::post('/{id}/ai-training/submit', [\App\Http\Controllers\SmartFreezer\ZijiaAiTrainingController::class, 'submit'])
             ->middleware('can:update products')->whereNumber('id');
+        // Barcode first in mark1: the barcode to type in Zijia's portal, linked by the 30-minute sync once approved.
+        Route::post('/{id}/zijia-barcode', [\App\Http\Controllers\SmartFreezer\ZijiaAiTrainingController::class, 'plannedBarcode'])
+            ->middleware('can:update products')->whereNumber('id');
         // Freezer welcome sketch album: draw versions from the photo, shortlist, pick the live one,
         // delete, or upload a drawing (JSON).
         Route::get('/{id}/welcome-sketch', [\App\Http\Controllers\ProductWelcomeSketchController::class, 'show'])

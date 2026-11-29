@@ -171,12 +171,18 @@ function reasonLabel(product) {
   if (product.reason === 'barcode_unknown') {
     return t('Barcode :barcode is not in Zijia\'s library', { barcode: product.barcode })
   }
+  if (product.reason === 'waiting_for_zijia') {
+    return t('Waiting for Zijia to approve barcode :barcode', { barcode: product.planned_barcode })
+  }
   return product.reason === 'possible_match' ? t('Possible match below') : t('Not registered with Zijia')
 }
 
 function reasonClass(reason) {
   if (reason === 'barcode_unknown') {
     return 'bg-red-50 text-red-800 border border-red-300'
+  }
+  if (reason === 'waiting_for_zijia') {
+    return 'bg-sky-50 text-sky-800 border border-sky-300'
   }
   return reason === 'possible_match' ? 'bg-amber-50 text-amber-800 border border-amber-300' : 'bg-gray-100 text-gray-700 border border-gray-300'
 }

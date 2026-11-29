@@ -4,7 +4,9 @@ namespace App\Http\Controllers\SmartFreezer;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
+use App\Services\SmartFreezer\Zijia\ZijiaPlannedBarcode;
 use App\Services\SmartFreezer\Zijia\ZijiaSkuApplicationService;
+use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -51,6 +53,35 @@ class ZijiaAiTrainingController extends Controller
         );
 
         return back()->with('success', __('AI training draft saved.'));
+    }
+
+    /**
+     * The barcode staff will type in Zijia's portal, chosen here first (ZijiaPlannedBarcode): generate one, set one
+     * (the pack's EAN-13, or a code already registered there) or clear it. Linked by the 30-minute sync once their
+     * library lists it.
+     */
+    public function plannedBarcode(Request $request, int $productId, ZijiaPlannedBarcode $planned): RedirectResponse
+    {
+        $product = Product::findOrFail($productId);
+        $data = $request->validate([
+            'action' => ['required', 'in:generate,set'],
+            'code' => ['nullable', 'string', 'max:64'],
+        ]);
+
+        try {
+            if ($data['action'] === 'generate') {
+                $code = $planned->generate($product);
+            } else {
+                $planned->set($product, $data['code'] ?? null);
+                $code = $product->zijia_planned_barcode;
+            }
+        } catch (DomainException $e) {
+            return back()->withErrors(['planned_barcode' => $e->getMessage()]);
+        }
+
+        return back()->with('success', $code
+            ? __('Barcode for Zijia saved: :barcode. Type it exactly so in their portal.', ['barcode' => $code])
+            : __('Barcode for Zijia cleared.'));
     }
 
     public function submit(Request $request, int $productId): RedirectResponse

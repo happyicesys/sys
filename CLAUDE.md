@@ -1488,7 +1488,17 @@ unrecognised). Rules:
   `read ai-recognition`, link `update products`; never links by score, re-checks their live library,
   never replaces a barcode or shares one code between products), Needs Attention (`ai_list`) and the
   08:30 email all read it; the planogram editor marks a product with no barcode. Background and the
-  request to Zijia for an exact key: `ZIJIA_SKU_LINKS_2026-11-03.md`. Regression coverage:
+  request to Zijia for an exact key: `ZIJIA_SKU_LINKS_2026-11-03.md`. **Barcode first, then the name** (Brian, 2026-11-29: E-02
+  "Italian Coffee Tiramisu Eclair" here, "Italian Tiramisu Eclair" in the portal, never linked). Their library
+  carries the barcode but never the 商品编码, so the barcode is the only exact key: Product → Edit → AI Training's
+  "Barcode for Zijia's portal" box (`ZijiaPlannedBarcode`, `POST /products/{id}/zijia-barcode`, `update products`)
+  generates one (`{Ymd}NN`, skipping any code a product, application, our library copy or their live library
+  holds) or takes a typed one, kept in `products.zijia_planned_barcode` — NEVER `products.barcode`, which goes into
+  goodsList, where a code their library lacks rejects the whole sale. Staff type it as 商品条形码 in the portal; each
+  sync run first links every product (on a freezer or not) whose planned barcode their library lists
+  (`ZijiaBarcodeSync::linkPlanned`: our copy, then their live search; not over another product's barcode =
+  `planned_taken`), then runs the name rule for the rest, planned ones included. SKU Links and the 08:30 email say
+  "Waiting for Zijia to approve barcode …". Regression coverage: `tests/Feature/ZijiaPlannedBarcodeTest.php`. Regression coverage:
   `tests/Feature/ZijiaSkuLinksTest.php`. **Product approvals land on `POST /api/smart-freezer/zijia/sku/notify`**
   (`ZijiaSkuNotifyController`) in two shapes. (1) Their DOCUMENTED one — 算法服务接口文档 §7
   商品审批回调 (the doc is in Brian's WeChat files, `智佳算法服务接口文档 20260914.md`): plain

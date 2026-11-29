@@ -21,6 +21,41 @@
       </div>
     </div>
 
+    <!--
+      Barcode first in mark1 (ZijiaPlannedBarcode): the exact barcode staff type in Zijia's portal. Zijia's library
+      gives us the barcode but never the 商品编码, so this — not the name — is what links the product once approved.
+    -->
+    <div v-if="!productBarcode" class="mt-3 rounded border border-sky-300 bg-sky-50 p-3 text-sm">
+      <div class="font-medium text-sky-900">{{ $t('Barcode for Zijia\'s portal') }}</div>
+      <p class="mt-0.5 text-xs text-sky-800">
+        {{ $t('Adding this product in Zijia\'s portal? Type this exact barcode as 商品条形码. Once Zijia approves it, ConnectVend links the product within 30 minutes, even if the name there is different.') }}
+      </p>
+      <div v-if="plannedBarcode && !editingPlanned" class="mt-2 flex flex-wrap items-center gap-2">
+        <span class="rounded border border-sky-400 bg-white px-2 py-1 font-mono text-base font-semibold text-gray-900 select-all">{{ plannedBarcode }}</span>
+        <button type="button" class="rounded border border-sky-300 bg-white px-2 py-1 text-xs text-sky-800 hover:bg-sky-100" @click="copyPlanned">
+          {{ copied ? $t('Copied') : $t('Copy') }}
+        </button>
+        <span class="text-xs text-gray-600">{{ $t('Waiting for Zijia to approve it (set :time).', { time: data.planned_barcode_at || '' }) }}</span>
+        <template v-if="canEdit">
+          <button type="button" class="text-xs text-sky-700 underline disabled:opacity-50" :disabled="busy || dirty" @click="startEditPlanned">{{ $t('Change') }}</button>
+          <button type="button" class="text-xs text-red-700 underline disabled:opacity-50" :disabled="busy || dirty" @click="clearPlanned">{{ $t('Clear') }}</button>
+        </template>
+      </div>
+      <div v-else-if="canEdit" class="mt-2 flex flex-wrap items-center gap-2">
+        <Button v-if="!editingPlanned" type="button" class="bg-sky-700 hover:bg-sky-800 text-white disabled:opacity-50 disabled:cursor-not-allowed" :disabled="busy || dirty" @click="generatePlanned">
+          {{ $t('Generate barcode') }}
+        </Button>
+        <span v-if="!editingPlanned" class="text-xs text-gray-600">{{ $t('or') }}</span>
+        <input v-model="plannedInput" type="text" :disabled="busy || dirty" :placeholder="$t('type one (e.g. the pack\'s EAN-13)')" class="block w-56 rounded-md border-gray-300 text-sm font-mono" />
+        <button type="button" class="rounded border border-sky-300 bg-white px-2 py-1 text-xs text-sky-800 hover:bg-sky-100 disabled:opacity-50" :disabled="busy || dirty || !plannedInput.trim()" @click="savePlanned">
+          {{ $t('Save') }}
+        </button>
+        <button v-if="editingPlanned" type="button" class="text-xs text-gray-600 underline" @click="editingPlanned = false">{{ $t('Cancel') }}</button>
+      </div>
+      <p v-if="dirty && canEdit" class="mt-1 text-xs text-amber-700">{{ $t('Save the AI training draft below first.') }}</p>
+      <p v-if="err('planned_barcode')" class="mt-1 text-xs text-red-600">{{ err('planned_barcode') }}</p>
+    </div>
+
     <div v-if="!data.configured" class="mt-3 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
       {{ $t('Zijia\'s algorithm service is not configured on this server, so nothing can be submitted.') }}
     </div>
@@ -341,6 +376,36 @@ function save() {
 }
 function startNew() {
   post(`/products/${props.productId}/ai-training`, { start_new: 1 });
+}
+
+// Barcode for Zijia's portal (ZijiaPlannedBarcode).
+const plannedBarcode = computed(() => props.data.planned_barcode || '');
+const plannedInput = ref('');
+const editingPlanned = ref(false);
+const copied = ref(false);
+watch(() => props.data.planned_barcode, () => { editingPlanned.value = false; plannedInput.value = ''; });
+function generatePlanned() {
+  post(`/products/${props.productId}/zijia-barcode`, { action: 'generate' });
+}
+function savePlanned() {
+  post(`/products/${props.productId}/zijia-barcode`, { action: 'set', code: plannedInput.value.trim() });
+}
+function clearPlanned() {
+  if (!confirm(t('Clear the barcode :barcode? If it was already typed in Zijia\'s portal, the product will then only be linked by its name.', { barcode: plannedBarcode.value }))) return;
+  post(`/products/${props.productId}/zijia-barcode`, { action: 'set', code: '' });
+}
+function startEditPlanned() {
+  plannedInput.value = plannedBarcode.value;
+  editingPlanned.value = true;
+}
+async function copyPlanned() {
+  try {
+    await navigator.clipboard.writeText(plannedBarcode.value);
+    copied.value = true;
+    setTimeout(() => { copied.value = false; }, 1500);
+  } catch (e) {
+    // Clipboard blocked (http, old browser): the code is select-all, so a person can copy it by hand.
+  }
 }
 function submit() {
   if (!confirm(t('Submit ":name" (barcode :barcode) to Zijia for AI modelling?', { name: form.value.sku_name, barcode: form.value.product_code }))) return;

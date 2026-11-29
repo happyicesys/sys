@@ -103,6 +103,8 @@ class Product extends Model
         'is_parent_sku' => 'boolean',
         'is_parent_sku_since' => 'datetime',
         'is_supermarket_fee' => 'boolean',
+        // Set by ZijiaPlannedBarcode only (never mass-assigned).
+        'zijia_planned_barcode_at' => 'datetime',
     ];
 
     // relationships
