@@ -876,8 +876,19 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::post('/{id}/ai-training/submit', [\App\Http\Controllers\SmartFreezer\ZijiaAiTrainingController::class, 'submit'])
             ->middleware('can:update products')->whereNumber('id');
         // Look-alike groups: packs a freezer camera cannot tell apart; the planogram editor warns when they sit close.
-        Route::post('/{id}/lookalike-group', [\App\Http\Controllers\SmartFreezer\LookalikeGroupController::class, 'assign'])
-            ->middleware('can:update products')->whereNumber('id');
+        // Products → Look-alike Groups tab (LookalikeGroupController).
+        Route::get('/lookalike-groups', [\App\Http\Controllers\SmartFreezer\LookalikeGroupController::class, 'index'])
+            ->middleware('can:read products')->name('products.lookalike-groups');
+        Route::get('/lookalike-groups/search', [\App\Http\Controllers\SmartFreezer\LookalikeGroupController::class, 'search'])
+            ->middleware('can:update products');
+        Route::post('/lookalike-groups', [\App\Http\Controllers\SmartFreezer\LookalikeGroupController::class, 'store'])
+            ->middleware('can:update products');
+        Route::post('/lookalike-groups/{groupId}/members', [\App\Http\Controllers\SmartFreezer\LookalikeGroupController::class, 'addMembers'])
+            ->middleware('can:update products')->whereNumber('groupId');
+        Route::delete('/lookalike-groups/{groupId}/members/{productId}', [\App\Http\Controllers\SmartFreezer\LookalikeGroupController::class, 'removeMember'])
+            ->middleware('can:update products')->whereNumber('groupId')->whereNumber('productId');
+        Route::delete('/lookalike-groups/{groupId}', [\App\Http\Controllers\SmartFreezer\LookalikeGroupController::class, 'destroy'])
+            ->middleware('can:update products')->whereNumber('groupId');
         Route::post('/lookalike-groups/{groupId}/rename', [\App\Http\Controllers\SmartFreezer\LookalikeGroupController::class, 'rename'])
             ->middleware('can:update products')->whereNumber('groupId');
         Route::post('/lookalike-groups/suggest', [\App\Http\Controllers\SmartFreezer\LookalikeGroupController::class, 'suggest'])

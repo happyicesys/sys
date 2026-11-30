@@ -4,7 +4,6 @@ namespace App\Services\SmartFreezer;
 
 use Anthropic\Client;
 use App\Models\Product;
-use App\Models\ZijiaSkuApplication;
 use GuzzleHttp\Client as GuzzleClient;
 use Illuminate\Support\Facades\Http;
 use Imagick;
@@ -14,7 +13,7 @@ use RuntimeException;
 use Throwable;
 
 /**
- * "Suggest with Claude" on the Products page's Look-alike Group column (Brian, 2026-11-29: SKUs are added rarely,
+ * "Suggest with Claude" on Products → Look-alike Groups (Brian, 2026-11-29: SKUs are added rarely,
  * so no model of our own is trained for this). One Claude call sees one photo per freezer product — the top-down
  * shot from its Zijia training application, else the pack shot — shrunk the way the freezer camera sees a pack, and
  * proposes groups of products that camera would confuse. Advice only: nothing is saved until a person presses Apply.
@@ -45,23 +44,8 @@ class LookalikeSuggester
      */
     public function candidates(): array
     {
-        $apps = ZijiaSkuApplication::query()
-            ->whereIn('status', [ZijiaSkuApplication::STATUS_APPROVED, ZijiaSkuApplication::STATUS_SUBMITTED, ZijiaSkuApplication::STATUS_DRAFT])
-            ->orderByRaw("CASE WHEN status = 'approved' THEN 0 ELSE 1 END")
-            ->orderByDesc('id')
-            ->get(['id', 'product_id', 'status', 'package_image_url', 'model_pics']);
-
-        $photoByProduct = [];
-        foreach ($apps as $app) {
-            if (isset($photoByProduct[$app->product_id])) {
-                continue;
-            }
-            // The 'high' model photos are Zijia's top-down shots, the nearest thing to the freezer camera's view.
-            $url = ($app->model_pics['high'][0] ?? null) ?: $app->package_image_url;
-            if (is_string($url) && $url !== '') {
-                $photoByProduct[$app->product_id] = $url;
-            }
-        }
+        // The 'high' model photos are Zijia's top-down shots, the nearest thing to the freezer camera's view.
+        $photoByProduct = $this->groups->trainingPhotos();
 
         $products = Product::withoutGlobalScopes()
             ->whereIn('id', array_keys($photoByProduct))

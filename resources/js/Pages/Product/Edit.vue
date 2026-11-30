@@ -746,6 +746,18 @@
             </div>
           </form>
         </div>
+        <!-- Look-alike group: read only here, managed on Products → Look-alike Groups. -->
+        <div v-if="product && product.id" class="mt-4 flex flex-wrap items-center gap-2 rounded-md border bg-white px-3 py-2 text-sm">
+          <span class="font-semibold text-gray-700">{{ $t('Look-alike group') }}:</span>
+          <template v-if="lookalikeGroup">
+            <span class="rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-medium text-indigo-800">{{ lookalikeGroup.name }}</span>
+            <span v-if="lookalikeGroup.others.length" class="text-gray-600">
+              {{ $t('with :codes', { codes: lookalikeGroup.others.map(p => p.code).join(', ') }) }}
+            </span>
+          </template>
+          <span v-else class="text-gray-500">{{ $t('None') }}</span>
+          <Link href="/products/lookalike-groups" class="ml-auto text-sm font-medium text-indigo-600 hover:underline">{{ $t('Manage look-alike groups') }}</Link>
+        </div>
         <ZijiaAiTraining
           v-if="aiTraining && product && product.id"
           :product-id="product.id"
@@ -798,6 +810,7 @@ const props = defineProps({
     flavourOptions: Object,
     aiTraining: Object,
     welcomeSketch: Object,
+    lookalikeGroup: { type: Object, default: null },
   })
 
 // Blind SKU: flavour-binding data (product-level).

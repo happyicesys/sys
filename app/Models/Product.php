@@ -192,6 +192,12 @@ class Product extends Model
         return $this->hasOne(ProductWelcomeSketch::class);
     }
 
+    /** Look-alike group (Products → Look-alike Groups); written only by App\Services\SmartFreezer\LookalikeGroups. */
+    public function lookalikeGroup()
+    {
+        return $this->belongsTo(ProductLookalikeGroup::class, 'lookalike_group_id');
+    }
+
     public function thumbnail()
     {
         return $this->morphOne(Attachment::class, 'modelable')->ofMany('type', 'min');

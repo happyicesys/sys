@@ -1259,11 +1259,17 @@ the same on their camera). Both AIs name a product by the basket the hand went i
 read as either. `App\Services\SmartFreezer\LookalikeGroups` is the one rule and the only writer of
 `product_lookalike_groups` + `products.lookalike_group_id` (not fillable: the product form can never write it).
 - **Groups, not pairs** (Brian: more than two SKUs can look alike). A product sits in at most one group; an emptied
-  group is deleted. Set on Products → Look-alike Group column (JSON, saved at once, `update products`).
+  group is deleted. **Managed on its own tab, Products → Look-alike Groups** (`/products/lookalike-groups`, Brian
+  2026-11-30: the group is what staff manage): one card per group with every member's top-down AI training photo
+  side by side (`trainingPhotos`, else the product photo), new group (name + ≥ 2 products), add by search (a product
+  already in another group moves, after the page asks), take out, rename, delete; view `read products`, change
+  `update products`, JSON answering the fresh list. Each card also lists the active freezer mappings where members sit
+  too close (`LookalikeGroupOverview`, viewer's mapping + machine scopes). The Products column and Product → Edit only
+  SHOW the group and link to the tab: one place edits it.
 - **Warn, never block.** The freezer basket editor (`SmartFreezerLayout.vue`, same rule in JS) shows a red banner for
   two members in one basket, amber for baskets sharing an edge (1-2-3 down the left, 4-5-6 down the right, so 1↔4,
   2↔5, 3↔6), "Looks like …" tags on the cells, and asks before such a Bind. Ops may have no other place.
-- **Suggest with Claude** (Brian: SKUs are added rarely, so no model of our own is trained for this).
+- **Suggest with Claude** (on the tab; Brian: SKUs are added rarely, so no model of our own is trained for this).
   `LookalikeSuggester` sends one photo per active product with a Zijia training application (its first `high`
   top-down photo, else the pack shot), shrunk to 256 px as the camera sees it, plus the saved groups; Claude
   (`smart_freezer.lookalike`, Opus 5.5, server-side fallback) answers groups as JSON. Queued (`SuggestLookalikeGroups`,

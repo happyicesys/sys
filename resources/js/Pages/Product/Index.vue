@@ -10,6 +10,7 @@
     </template>
 
     <div class="m-2 sm:mx-5 sm:my-3 px-1 sm:px-2 lg:px-3">
+      <ProductTabs current="products" class="-mx-3 sm:-mx-6 lg:-mx-8" />
       <div class="-mx-3 sm:-mx-6 lg:-mx-8 bg-white rounded-md border my-3 px-3 md:px-3 py-3 ">
         <div class="flex justify-end items-center gap-2 mb-4">
           <HistoryButton type="Product" />
@@ -138,11 +139,6 @@
           </div>
         </div>
       </div>
-
-      <LookalikeSuggestPanel
-        v-if="permissions.includes('update products') && permissions.includes('admin-access products')"
-        @groups-changed="(g) => (groupOptions = g)"
-      />
 
       <div class="mt-6 flex flex-col">
        <div class="-my-2 -mx-3 sm:-mx-6 lg:-mx-8">
@@ -299,12 +295,7 @@
                         <AiPhotoCell :cell="product.ai_photos?.freezer" kind="freezer" />
                       </TableData>
                       <TableData :currentIndex="productIndex" :totalLength="products.length" inputClass="text-left">
-                        <LookalikeGroupCell
-                          :product="product"
-                          :groups="groupOptions"
-                          :canEdit="permissions.includes('update products')"
-                          @groups-changed="(g) => (groupOptions = g)"
-                        />
+                        <LookalikeGroupCell :product="product" :groups="lookalikeGroups" />
                       </TableData>
                       <TableData :currentIndex="productIndex" :totalLength="products.length" inputClass="text-center">
                         <div class="flex flex-col space-y-0.5 text-sm whitespace-nowrap" v-if="product.chiller_slot_qty || product.shelf_life_days">
@@ -444,7 +435,7 @@
 <script setup>
 import AiPhotoCell from '@/Components/Product/AiPhotoCell.vue';
 import LookalikeGroupCell from '@/Components/Product/LookalikeGroupCell.vue';
-import LookalikeSuggestPanel from '@/Components/Product/LookalikeSuggestPanel.vue';
+import ProductTabs from '@/Components/Product/ProductTabs.vue';
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue';
 import Button from '@/Components/Button.vue';
 import HistoryButton from '@/Components/HistoryButton.vue';
@@ -474,10 +465,6 @@ const props = defineProps({
   uoms: Object,
   lookalikeGroups: { type: Array, default: () => [] },
 })
-
-// Look-alike Group column: kept here so a save in one row updates every row's member list.
-const groupOptions = ref(props.lookalikeGroups)
-watch(() => props.lookalikeGroups, (g) => { groupOptions.value = g })
 
 const filters = ref({
   code: '',

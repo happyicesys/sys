@@ -25,8 +25,8 @@ use Tests\TestCase;
 
 /**
  * Look-alike groups (Brian, 2026-11-29): Zijia's modelling team warned that Kit Kat / Pistachio Kunafa eclair (and
- * Citron Yuzu / White Chocolate Velvet) look the same to a freezer camera. Products are grouped by hand on the
- * Products page; the freezer basket editor warns when two members share a basket or sit in neighbouring baskets.
+ * Citron Yuzu / White Chocolate Velvet) look the same to a freezer camera. Products are grouped on Products →
+ * Look-alike Groups; the freezer basket editor warns when two members share a basket or sit in neighbouring baskets.
  */
 class ProductLookalikeGroupTest extends TestCase
 {
@@ -57,44 +57,100 @@ class ProductLookalikeGroupTest extends TestCase
         [$kitkat, $pistachio, $hazelnut] = $this->eclairs();
         $user = $this->editor();
 
-        $first = $this->actingAs($user)->postJson("/products/{$kitkat->id}/lookalike-group", ['new_name' => '  Eclair,   gold box '])
-            ->assertOk()->json();
-        $groupId = $first['group_id'];
+        $this->actingAs($user)->get('/products/lookalike-groups')->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Product/LookalikeGroups')->where('groups', [])->where('canEdit', true));
+
+        // A group needs two products.
+        $this->actingAs($user)->postJson('/products/lookalike-groups', ['name' => 'Eclair', 'product_ids' => [$kitkat->id]])
+            ->assertStatus(422);
+
+        $answer = $this->actingAs($user)->postJson('/products/lookalike-groups', [
+            'name' => '  Eclair,   gold box ', 'product_ids' => [$kitkat->id, $pistachio->id],
+        ])->assertOk()->json();
+        $groupId = $answer['groups'][0]['id'];
         $this->assertSame('Eclair, gold box', ProductLookalikeGroup::find($groupId)->name);
 
-        $this->actingAs($user)->postJson("/products/{$pistachio->id}/lookalike-group", ['group_id' => $groupId])->assertOk();
-        $answer = $this->actingAs($user)->postJson("/products/{$hazelnut->id}/lookalike-group", ['group_id' => $groupId])->assertOk()->json();
+        $answer = $this->actingAs($user)->postJson("/products/lookalike-groups/{$groupId}/members", ['product_ids' => [$hazelnut->id]])
+            ->assertOk()->json();
         $this->assertSame(['E-05', 'E-06', 'E-07'], array_column($answer['groups'][0]['products'], 'code'));
 
         // A taken name is refused, never merged silently.
-        $this->actingAs($user)->postJson("/products/{$hazelnut->id}/lookalike-group", ['new_name' => 'Eclair, gold box'])
+        $other = Product::create(['code' => 'E-09', 'name' => 'White Chocolate Velvet Eclair', 'is_active' => true]);
+        $yuzu = Product::create(['code' => 'E-10', 'name' => 'Citron Yuzu Eclair', 'is_active' => true]);
+        $this->actingAs($user)->postJson('/products/lookalike-groups', ['name' => 'Eclair, gold box', 'product_ids' => [$other->id, $yuzu->id]])
             ->assertStatus(422);
 
-        foreach ([$kitkat, $pistachio, $hazelnut] as $p) {
-            $this->actingAs($user)->postJson("/products/{$p->id}/lookalike-group", ['group_id' => null])->assertOk();
-        }
+        // The search shows where a product sits now, so the page can ask before a move.
+        $hit = $this->actingAs($user)->getJson('/products/lookalike-groups/search?q=Kit')->assertOk()->json('products.0');
+        $this->assertSame(['E-06', 'Eclair, gold box'], [$hit['code'], $hit['group_name']]);
+
+        // Product → Edit shows it read only.
+        $this->actingAs($user)->get("/products/{$kitkat->id}/edit")->assertOk()
+            ->assertInertia(fn ($page) => $page->where('lookalikeGroup.name', 'Eclair, gold box')->has('lookalikeGroup.others', 2));
+
+        // Moving a member into another group; the last member out deletes the group.
+        $this->actingAs($user)->postJson('/products/lookalike-groups', ['name' => 'Velvet', 'product_ids' => [$other->id, $yuzu->id]])->assertOk();
+        $velvet = ProductLookalikeGroup::where('name', 'Velvet')->first();
+        $this->actingAs($user)->postJson("/products/lookalike-groups/{$velvet->id}/members", ['product_ids' => [$hazelnut->id]])->assertOk();
+        $this->assertSame($velvet->id, $hazelnut->fresh()->lookalike_group_id);
+
+        $this->actingAs($user)->deleteJson("/products/lookalike-groups/{$groupId}/members/{$kitkat->id}")->assertOk();
+        $this->actingAs($user)->deleteJson("/products/lookalike-groups/{$groupId}/members/{$pistachio->id}")->assertOk();
+        $this->assertNull(ProductLookalikeGroup::find($groupId));
+
+        $this->actingAs($user)->deleteJson("/products/lookalike-groups/{$velvet->id}")->assertOk()->assertJsonPath('groups', []);
         $this->assertSame(0, ProductLookalikeGroup::count());
-        $this->assertNull($kitkat->fresh()->lookalike_group_id);
+        $this->assertNull($yuzu->fresh()->lookalike_group_id);
     }
 
     public function test_only_update_products_may_group(): void
     {
-        [$kitkat] = $this->eclairs();
+        [$kitkat, $pistachio] = $this->eclairs();
         $reader = User::factory()->create();
         Permission::findOrCreate('read products', 'web');
         $reader->givePermissionTo('read products');
 
-        $this->actingAs($reader)->postJson("/products/{$kitkat->id}/lookalike-group", ['new_name' => 'Eclair'])->assertForbidden();
+        $this->actingAs($reader)->get('/products/lookalike-groups')->assertOk()
+            ->assertInertia(fn ($page) => $page->where('canEdit', false)->where('canSuggest', false));
+        $this->actingAs($reader)->postJson('/products/lookalike-groups', ['name' => 'Eclair', 'product_ids' => [$kitkat->id, $pistachio->id]])
+            ->assertForbidden();
         $this->assertSame(0, ProductLookalikeGroup::count());
+    }
+
+    public function test_the_tab_lists_freezer_mappings_where_members_sit_too_close(): void
+    {
+        [$kitkat, $pistachio, $hazelnut] = $this->eclairs();
+        $groups = app(LookalikeGroups::class);
+        $groups->create('Eclair', [$kitkat->id, $pistachio->id, $hazelnut->id], null);
+        $this->withPhoto($kitkat);
+
+        $bad = ProductMapping::create(['name' => 'SF eclairs', 'is_active' => true, 'is_smart' => true, 'machine_type' => 'smart_freezer']);
+        ProductMappingItem::create(['product_mapping_id' => $bad->id, 'channel_code' => '11', 'product_id' => $kitkat->id]);
+        ProductMappingItem::create(['product_mapping_id' => $bad->id, 'channel_code' => '12', 'product_id' => $pistachio->id]);
+        $near = ProductMapping::create(['name' => 'SF apart', 'is_active' => true, 'is_smart' => true, 'machine_type' => 'smart_freezer']);
+        ProductMappingItem::create(['product_mapping_id' => $near->id, 'channel_code' => '21', 'product_id' => $kitkat->id]);
+        ProductMappingItem::create(['product_mapping_id' => $near->id, 'channel_code' => '51', 'product_id' => $hazelnut->id]);
+        $fine = ProductMapping::create(['name' => 'SF fine', 'is_active' => true, 'is_smart' => true, 'machine_type' => 'smart_freezer']);
+        ProductMappingItem::create(['product_mapping_id' => $fine->id, 'channel_code' => '11', 'product_id' => $kitkat->id]);
+        ProductMappingItem::create(['product_mapping_id' => $fine->id, 'channel_code' => '61', 'product_id' => $pistachio->id]);
+        $retired = ProductMapping::create(['name' => 'SF old', 'is_active' => false, 'is_smart' => true, 'machine_type' => 'smart_freezer']);
+        ProductMappingItem::create(['product_mapping_id' => $retired->id, 'channel_code' => '11', 'product_id' => $kitkat->id]);
+        ProductMappingItem::create(['product_mapping_id' => $retired->id, 'channel_code' => '12', 'product_id' => $pistachio->id]);
+
+        $group = $this->actingAs($this->editor())->get('/products/lookalike-groups')->assertOk()->viewData('page')['props']['groups'][0];
+
+        $this->assertSame('https://space.test/'.$kitkat->id.'/top.png', $group['products'][1]['photo_url'], 'the top-down training photo');
+        $this->assertSame([['SF eclairs', 'same_basket'], ['SF apart', 'next_basket']],
+            array_map(fn ($c) => [$c['mapping_name'], $c['worst']], $group['clashes']));
+        $this->assertSame(['level' => 'same_basket', 'a' => ['code' => '11', 'product' => 'E-06'], 'b' => ['code' => '12', 'product' => 'E-07']],
+            $group['clashes'][0]['pairs'][0]);
     }
 
     public function test_conflicts_red_in_one_basket_amber_next_door_nothing_far_away(): void
     {
         [$kitkat, $pistachio, $hazelnut] = $this->eclairs();
         $groups = app(LookalikeGroups::class);
-        $group = $groups->assign($kitkat, null, 'Eclair', null);
-        $groups->assign($pistachio, $group->id, null, null);
-        $groups->assign($hazelnut, $group->id, null, null);
+        $groups->create('Eclair', [$kitkat->id, $pistachio->id, $hazelnut->id], null);
         $other = Product::create(['code' => 'U-01', 'name' => 'Cornetto', 'is_active' => true]);
 
         // 1-2-3 down the left, 4-5-6 down the right.
@@ -124,8 +180,7 @@ class ProductLookalikeGroupTest extends TestCase
     {
         [$kitkat, $pistachio] = $this->eclairs();
         $groups = app(LookalikeGroups::class);
-        $group = $groups->assign($kitkat, null, 'Eclair', null);
-        $groups->assign($pistachio, $group->id, null, null);
+        $groups->create('Eclair', [$kitkat->id, $pistachio->id], null);
         $user = $this->editor();
 
         $freezer = ProductMapping::create(['name' => 'SF eclairs', 'is_active' => true, 'is_smart' => true, 'machine_type' => 'smart_freezer']);
@@ -182,8 +237,7 @@ class ProductLookalikeGroupTest extends TestCase
             $this->withPhoto($p);
         }
         $groups = app(LookalikeGroups::class);
-        $saved = $groups->assign($kitkat, null, 'Eclair, gold box', null);
-        $groups->assign($pistachio, $saved->id, null, null);
+        $saved = $groups->create('Eclair, gold box', [$kitkat->id, $pistachio->id], null);
 
         [$suggester, $history] = $this->claude(['groups' => [
             // Repeats the saved group: dropped.

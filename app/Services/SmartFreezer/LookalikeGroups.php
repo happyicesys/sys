@@ -4,6 +4,7 @@ namespace App\Services\SmartFreezer;
 
 use App\Models\Product;
 use App\Models\ProductLookalikeGroup;
+use App\Models\ZijiaSkuApplication;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -60,6 +61,58 @@ class LookalikeGroups
     }
 
     /**
+     * Product → Edit's read-only line: the product's group and the other members the viewer may see, or null.
+     *
+     * @return array{id: int, name: string, others: list<array{id: int, code: string, name: string}>}|null
+     */
+    public function forProduct(Product $product): ?array
+    {
+        $group = $product->lookalike_group_id ? ProductLookalikeGroup::find($product->lookalike_group_id) : null;
+        if (! $group) {
+            return null;
+        }
+        $others = Product::where('lookalike_group_id', $group->id)->where('id', '!=', $product->id)
+            ->orderBy('code')->get(['id', 'code', 'name']);
+
+        return [
+            'id' => $group->id,
+            'name' => $group->name,
+            'others' => $others->map(fn ($p) => ['id' => $p->id, 'code' => $p->code, 'name' => $p->name])->values()->all(),
+        ];
+    }
+
+    /**
+     * product id => the photo that shows the pack as the freezer camera sees it: the first top-down ('high') photo of
+     * its Zijia training application (approved first, else the newest draft / submitted one), else that
+     * application's pack shot. Products with no application are left out.
+     *
+     * @param  list<int>|null  $productIds  null = every product with an application
+     * @return array<int, string>
+     */
+    public function trainingPhotos(?array $productIds = null): array
+    {
+        $apps = ZijiaSkuApplication::query()
+            ->when($productIds !== null, fn ($q) => $q->whereIn('product_id', $productIds))
+            ->whereIn('status', [ZijiaSkuApplication::STATUS_APPROVED, ZijiaSkuApplication::STATUS_SUBMITTED, ZijiaSkuApplication::STATUS_DRAFT])
+            ->orderByRaw("CASE WHEN status = 'approved' THEN 0 ELSE 1 END")
+            ->orderByDesc('id')
+            ->get(['id', 'product_id', 'status', 'package_image_url', 'model_pics']);
+
+        $out = [];
+        foreach ($apps as $app) {
+            if (isset($out[$app->product_id])) {
+                continue;
+            }
+            $url = ($app->model_pics['high'][0] ?? null) ?: $app->package_image_url;
+            if (is_string($url) && $url !== '') {
+                $out[$app->product_id] = $url;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * product id => group id, for every product in a group. Small (a few dozen rows), so the planogram editor gets
      * all of it and can warn before a Bind as well as after.
      *
@@ -75,41 +128,96 @@ class LookalikeGroups
     }
 
     /**
-     * Put a product in a group (an existing id, or a new name), or take it out (both null).
+     * A new group of the given products (the Look-alike Groups tab). Products are found through the product scopes,
+     * so a person can only group what they may see; one already in another group moves (the page asks first).
      *
-     * @throws \DomainException a new name that another group already has, or an unknown group
+     * @param  list<int>  $productIds
+     *
+     * @throws \DomainException a taken name, or fewer than two products
      */
-    public function assign(Product $product, ?int $groupId, ?string $newName, ?int $userId): ?ProductLookalikeGroup
+    public function create(string $name, array $productIds, ?int $userId): ProductLookalikeGroup
     {
-        $newName = $newName !== null ? trim(preg_replace('/\s+/u', ' ', $newName)) : null;
+        $name = self::cleanName($name);
 
-        return DB::transaction(function () use ($product, $groupId, $newName, $userId) {
-            $old = $product->lookalike_group_id;
-
-            if ($newName !== null && $newName !== '') {
-                if (ProductLookalikeGroup::where('name', $newName)->exists()) {
-                    throw new \DomainException(__('A look-alike group named ":name" already exists. Pick it from the list.', ['name' => $newName]));
-                }
-                $group = ProductLookalikeGroup::create(['name' => $newName, 'created_by' => $userId]);
-            } elseif ($groupId !== null) {
-                $group = ProductLookalikeGroup::find($groupId);
-                if (! $group) {
-                    throw new \DomainException(__('That look-alike group no longer exists.'));
-                }
-            } else {
-                $group = null;
+        return DB::transaction(function () use ($name, $productIds, $userId) {
+            if ($name === '' || ProductLookalikeGroup::where('name', $name)->exists()) {
+                throw new \DomainException(__('A look-alike group named ":name" already exists. Pick another name.', ['name' => $name]));
             }
-
-            // Saved through the model so the audit log (user_logs) records the change like any product field.
-            $product->lookalike_group_id = $group?->id;
-            $product->save();
-
-            if ($old && $old !== $group?->id) {
-                $this->dropIfEmpty((int) $old);
+            $products = Product::whereIn('id', $productIds)->get();
+            if ($products->count() < 2) {
+                throw new \DomainException(__('A look-alike group needs at least two products you can see.'));
             }
+            $group = ProductLookalikeGroup::create(['name' => $name, 'created_by' => $userId]);
+            $this->moveInto($group, $products);
 
             return $group;
         });
+    }
+
+    /**
+     * Add products to a group; one already in another group moves.
+     *
+     * @param  list<int>  $productIds
+     */
+    public function addMembers(ProductLookalikeGroup $group, array $productIds): void
+    {
+        DB::transaction(function () use ($group, $productIds) {
+            $products = Product::whereIn('id', $productIds)->get();
+            if ($products->isEmpty()) {
+                throw new \DomainException(__('None of those products can be added.'));
+            }
+            $this->moveInto($group, $products);
+        });
+    }
+
+    /** Take one product out; a group left with no member is deleted. */
+    public function removeMember(ProductLookalikeGroup $group, Product $product): void
+    {
+        if ((int) $product->lookalike_group_id !== $group->id) {
+            return;
+        }
+        DB::transaction(function () use ($group, $product) {
+            // Saved through the model so the audit log (user_logs) records the change like any product field.
+            $product->lookalike_group_id = null;
+            $product->save();
+            $this->dropIfEmpty($group->id);
+        });
+    }
+
+    /**
+     * Delete a group: every member the viewer may see leaves it. A member of another operator the viewer cannot see
+     * keeps the group alive for that operator.
+     */
+    public function delete(ProductLookalikeGroup $group): void
+    {
+        DB::transaction(function () use ($group) {
+            foreach (Product::where('lookalike_group_id', $group->id)->get() as $product) {
+                $product->lookalike_group_id = null;
+                $product->save();
+            }
+            $this->dropIfEmpty($group->id);
+        });
+    }
+
+    /** @param  \Illuminate\Support\Collection<int, Product>  $products */
+    private function moveInto(ProductLookalikeGroup $group, $products): void
+    {
+        foreach ($products as $product) {
+            $old = $product->lookalike_group_id;
+            if ((int) $old === $group->id) {
+                continue;
+            }
+            $product->lookalike_group_id = $group->id;
+            $product->save();
+            if ($old) {
+                $this->dropIfEmpty((int) $old);
+            }
+        }
+    }
+
+    private static function cleanName(string $name): string
+    {
+        return trim((string) preg_replace('/\s+/u', ' ', $name));
     }
 
     /**
@@ -129,7 +237,7 @@ class LookalikeGroups
 
             $group = $existingGroupId ? ProductLookalikeGroup::find($existingGroupId) : null;
             if (! $group) {
-                $base = trim(preg_replace('/\s+/u', ' ', $name)) ?: __('Look-alike');
+                $base = self::cleanName($name) ?: __('Look-alike');
                 $candidate = $base;
                 for ($n = 2; ProductLookalikeGroup::where('name', $candidate)->exists(); $n++) {
                     $candidate = "{$base} ({$n})";
@@ -137,17 +245,7 @@ class LookalikeGroups
                 $group = ProductLookalikeGroup::create(['name' => $candidate, 'created_by' => $userId]);
             }
 
-            foreach ($products as $product) {
-                $old = $product->lookalike_group_id;
-                if ($old === $group->id) {
-                    continue;
-                }
-                $product->lookalike_group_id = $group->id;
-                $product->save();
-                if ($old) {
-                    $this->dropIfEmpty((int) $old);
-                }
-            }
+            $this->moveInto($group, $products);
 
             return $group;
         });
@@ -156,9 +254,9 @@ class LookalikeGroups
     /** Rename a group; names stay unique. */
     public function rename(ProductLookalikeGroup $group, string $name): void
     {
-        $name = trim(preg_replace('/\s+/u', ' ', $name));
+        $name = self::cleanName($name);
         if ($name === '' || ProductLookalikeGroup::where('name', $name)->where('id', '!=', $group->id)->exists()) {
-            throw new \DomainException(__('A look-alike group named ":name" already exists. Pick it from the list.', ['name' => $name]));
+            throw new \DomainException(__('A look-alike group named ":name" already exists. Pick another name.', ['name' => $name]));
         }
         $group->update(['name' => $name]);
     }
