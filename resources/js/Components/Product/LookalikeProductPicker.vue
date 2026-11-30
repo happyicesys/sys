@@ -1,5 +1,5 @@
 <script setup>
-// Search box for Products → Look-alike Groups: find an active product by code or name and pick it. Each hit shows
+// Search box for Products → Look-alike Groups: find a product (inactive ones too, active first) by code or name. Each hit shows
 // its photo and the group it is in now, so a person sees a move before making it.
 import axios from 'axios';
 import { onBeforeUnmount, ref, watch } from 'vue';
@@ -72,7 +72,7 @@ onBeforeUnmount(() => clearTimeout(timer));
       class="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-md border bg-white shadow-lg"
     >
       <div v-if="loading && !hits.length" class="px-3 py-2 text-xs text-gray-500">{{ $t('Searching…') }}</div>
-      <div v-else-if="!hits.length" class="px-3 py-2 text-xs text-gray-500">{{ $t('No active product matches.') }}</div>
+      <div v-else-if="!hits.length" class="px-3 py-2 text-xs text-gray-500">{{ $t('No product matches.') }}</div>
       <button
         v-for="p in hits"
         :key="p.id"
@@ -84,7 +84,10 @@ onBeforeUnmount(() => clearTimeout(timer));
         <img v-if="p.photo_url || p.thumbnail_url" :src="p.photo_url || p.thumbnail_url" class="h-9 w-9 flex-none rounded bg-gray-50 object-contain" alt="" loading="lazy" />
         <span v-else class="h-9 w-9 flex-none rounded bg-gray-100"></span>
         <span class="min-w-0 flex-1">
-          <span class="block truncate text-sm"><span class="font-semibold">{{ p.code }}</span> {{ p.name }}</span>
+          <span class="block truncate text-sm">
+            <span class="font-semibold">{{ p.code }}</span> {{ p.name }}
+            <span v-if="!p.is_active" class="ml-1 rounded bg-gray-100 px-1 text-[10px] text-gray-600">{{ $t('Inactive') }}</span>
+          </span>
           <span v-if="excludeIds.includes(p.id)" class="text-[11px] text-gray-500">{{ $t('Already in this group') }}</span>
           <span v-else-if="p.group_name" class="text-[11px] text-amber-700">{{ $t('Now in ":group"', { group: p.group_name }) }}</span>
         </span>

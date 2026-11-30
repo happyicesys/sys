@@ -49,7 +49,9 @@ class LookalikeGroupOverview
     }
 
     /**
-     * Products to add, by code or name: active ones the viewer may see, each with its photo and current group.
+     * Products to add, by code or name, that the viewer may see, each with its photo and current group. Inactive ones
+     * too, active first: a new SKU is trained with Zijia and should be grouped before it goes live (2026-11-30, the
+     * Zijia-flagged eclairs E-05 … E-10 were all still inactive).
      *
      * @return list<array<string, mixed>>
      */
@@ -62,9 +64,9 @@ class LookalikeGroupOverview
         $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
 
         $products = Product::query()
-            ->where('is_active', true)
             ->where(fn ($q) => $q->where('code', 'like', $like)->orWhere('name', 'like', $like))
             ->with(['thumbnail', 'lookalikeGroup:id,name'])
+            ->orderByDesc('is_active')
             ->orderBy('code')
             ->limit($limit)
             ->get(['id', 'code', 'name', 'is_active', 'lookalike_group_id']);

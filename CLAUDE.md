@@ -1262,7 +1262,8 @@ read as either. `App\Services\SmartFreezer\LookalikeGroups` is the one rule and 
   group is deleted. **Managed on its own tab, Products → Look-alike Groups** (`/products/lookalike-groups`, Brian
   2026-11-30: the group is what staff manage): one card per group with every member's top-down AI training photo
   side by side (`trainingPhotos`, else the product photo), new group (name + ≥ 2 products), add by search (a product
-  already in another group moves, after the page asks), take out, rename, delete; view `read products`, change
+  already in another group moves, after the page asks; inactive SKUs are offered too, active first, and Suggest
+  compares them: a new SKU is trained with Zijia and grouped before it goes live — the flagged eclairs were inactive), take out, rename, delete; view `read products`, change
   `update products`, JSON answering the fresh list. Each card also lists the active freezer mappings where members sit
   too close (`LookalikeGroupOverview`, viewer's mapping + machine scopes). The Products column and Product → Edit only
   SHOW the group and link to the tab: one place edits it.

@@ -84,6 +84,11 @@ class ProductLookalikeGroupTest extends TestCase
         $hit = $this->actingAs($user)->getJson('/products/lookalike-groups/search?q=Kit')->assertOk()->json('products.0');
         $this->assertSame(['E-06', 'Eclair, gold box'], [$hit['code'], $hit['group_name']]);
 
+        // An inactive SKU is found too (a new one is grouped before it goes live), after the active ones.
+        Product::create(['code' => 'E-11', 'name' => 'Kit Kat Eclair, new box', 'is_active' => false]);
+        $hits = $this->actingAs($user)->getJson('/products/lookalike-groups/search?q=Kit')->assertOk()->json('products');
+        $this->assertSame([['E-06', true], ['E-11', false]], array_map(fn ($h) => [$h['code'], $h['is_active']], $hits));
+
         // Product → Edit shows it read only.
         $this->actingAs($user)->get("/products/{$kitkat->id}/edit")->assertOk()
             ->assertInertia(fn ($page) => $page->where('lookalikeGroup.name', 'Eclair, gold box')->has('lookalikeGroup.others', 2));
@@ -236,6 +241,8 @@ class ProductLookalikeGroupTest extends TestCase
         foreach ([$kitkat, $pistachio, $hazelnut] as $p) {
             $this->withPhoto($p);
         }
+        // Hazelnut is not live yet: a new SKU is still compared (Zijia had flagged inactive eclairs).
+        $hazelnut->update(['is_active' => false]);
         $groups = app(LookalikeGroups::class);
         $saved = $groups->create('Eclair, gold box', [$kitkat->id, $pistachio->id], null);
 

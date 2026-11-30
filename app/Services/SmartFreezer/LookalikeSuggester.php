@@ -37,8 +37,8 @@ class LookalikeSuggester
     }
 
     /**
-     * Products that can stand in a freezer and have a photo: active, with a Zijia training application holding a
-     * photo (approved first, else the newest). [{product, url}], at most smart_freezer.lookalike.max_products.
+     * Products that can stand in a freezer and have a photo: a Zijia training application holding a photo (approved
+     * first, else the newest), active or not. [{product, url}], at most smart_freezer.lookalike.max_products.
      *
      * @return list<array{product: Product, url: string}>
      */
@@ -47,9 +47,11 @@ class LookalikeSuggester
         // The 'high' model photos are Zijia's top-down shots, the nearest thing to the freezer camera's view.
         $photoByProduct = $this->groups->trainingPhotos();
 
+        // Inactive products too, active first under the cap: a new SKU is trained with Zijia before it goes live, and
+        // that is when it should be grouped (2026-11-30: the flagged eclairs were all inactive).
         $products = Product::withoutGlobalScopes()
             ->whereIn('id', array_keys($photoByProduct))
-            ->where('is_active', true)
+            ->orderByDesc('is_active')
             ->orderBy('code')
             ->limit((int) config('smart_freezer.lookalike.max_products', 80))
             ->get(['id', 'code', 'name', 'lookalike_group_id']);
