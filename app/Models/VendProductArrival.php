@@ -16,6 +16,9 @@ class VendProductArrival extends Model
 
     public const SOURCE_RETURNED = 'returned';
 
+    /** NEW from a mapping switch made before launch (menu:backfill-new-skus, 2026-11-30). */
+    public const SOURCE_BACKFILL = 'backfill';
+
     protected $fillable = [
         'vend_id',
         'product_id',

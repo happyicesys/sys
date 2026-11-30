@@ -1212,7 +1212,7 @@ it moves to another mapping, or a SKU is added to its own — and stays NEW unti
 Brian 2026-11-16, replacing the first 60 days). New to the machine, not to the company: one mapping can badge a SKU on a
 machine that just switched and not on one that carried it before launch. `App\Services\Menu\NewSkuBadge` is the one rule
 and the only writer of `vend_product_arrivals` (one row per vend + product: `arrived_at`, `left_at`, `source` seed /
-mapping / returned):
+mapping / returned / backfill):
 - **Recorded on every menu read** (`/thumbnails`, `/menu` call `newUntilByProduct`, which syncs first, so a board that
   re-reads right after a mapping change already sees it) and by the hourly `menu:track-new-skus` scan. A sync writes
   only on a change: a SKU first seen, gone from the mapping (`left_at`), or back.
@@ -1222,7 +1222,13 @@ mapping / returned):
 - **A machine seen for the first time takes its mapping as the baseline** (`seed`): a new installation does not badge
   every tile. Only a CHANGE after that is new.
 - **Deploy day, no backfill** (Brian, 2026-11-16): the migration seeds every pair on every machine as old, so nothing
-  lights up; only changes from launch on are new.
+  lights up; only changes from launch on are new. **Revised 2026-11-30** (Brian, on 2101 + 2299 showing no NEW: their
+  October switches predate launch): `menu:backfill-new-skus [--since=2026-10-01] [--vend=] [--apply]`
+  (`App\Services\Menu\NewSkuBackfill`) replays each machine's mapping switches from `user_logs` (Vend
+  `product_mapping_id` [old, new], from `since` − 60 days) with the live rules and turns a still-on SEED row NEW
+  (`source` backfill, `arrived_at` = the switch) when the SKU arrived at a switch on/after `since`. Only seed rows
+  change; a machine's first bind ([null, X]) is its baseline. It cannot see a scheduled upcoming-mapping switch (not in
+  `user_logs`) or an in-place mapping edit (items are rewritten, so old mappings are read as they are today).
 - **Wire**: a NEW row gets `new_until` = `NO_EXPIRY` (2099-12-31T23:59:59+08:00) — the apps draw while now is before it,
   so a later expiry rule needs no app change. Every other row is byte-identical. Big board 328+ and freezer 58+ draw a
   red photo frame + "★ NEW" tag; older apps ignore the key; the small board has no product grid (no change there). A
@@ -1230,7 +1236,7 @@ mapping / returned):
 - **A freezer learns of a mapping edit from `SmartFreezerCatalogPush`**, which selects freezers by `machine_type`
   (2026-11-16). It used to select model "Smart Vend", which no freezer has (all are "SCF 338"), so a planogram edit
   reached a freezer only at its next reconnect or reboot (bench 2009). `PushMappingMenuSync` stays vending-only.
-Regression coverage: `tests/Feature/NewSkuBadgeTest.php`.
+Regression coverage: `tests/Feature/NewSkuBadgeTest.php`, `tests/Feature/NewSkuBackfillTest.php`.
 
 ## Freezer stock cap: the kiosk never sells more than mark1 counts
 
