@@ -162,7 +162,12 @@
                   @changed="applyRestockPhotos"
                 />
               </div>
-              <div v-if="!stockTakePending" class="rounded-md border p-2" :class="restockPhotos.after.length ? 'border-green-200 bg-green-50' : (opsJobItem.status >= 3 ? 'border-red-300 bg-red-50' : 'border-gray-200')">
+              <!-- Driver tasks item, Picked: the after photo comes after Stock In (Daniel's mock-up 4.2 e–f). -->
+              <div v-if="afterPhotoWaitsForStockIn" class="rounded-md border border-dashed border-gray-200 bg-gray-50 p-2 text-gray-400">
+                <div class="text-sm font-semibold">{{ $t('2. After restock photo') }} <span class="text-xs font-normal">补货后照片</span></div>
+                <div class="text-xs">{{ $t('Appears after Stock In') }}</div>
+              </div>
+              <div v-else-if="!stockTakePending" class="rounded-md border p-2" :class="restockPhotos.after.length ? 'border-green-200 bg-green-50' : (opsJobItem.status >= 3 ? 'border-red-300 bg-red-50' : 'border-gray-200')">
                 <div class="text-sm font-semibold text-gray-900">{{ $t('2. After restock photo') }} <span class="text-xs font-normal text-gray-600">补货后照片</span></div>
                 <div class="text-xs mb-1" :class="opsJobItem.status >= 3 ? 'text-red-700' : 'text-gray-500'" v-if="!restockPhotos.after.length">
                   {{ opsJobItem.status >= 3 ? $t('Missing — take it now.') : $t('Take it after the stock is in.') }}
@@ -190,7 +195,7 @@
                 · {{ $t('Chk Expired/defect :count', { count: taskSummary.checkExpired }) }}
                 <span class="text-xs text-sky-700">{{ $t('(set by Planner; the driver sees these SKUs first on site)') }}</span>
               </div>
-              <div v-if="stockTakePending && !showStockTakeStep" class="mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              <div v-if="stockTakePending && stockTakeLock" class="mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
                 {{ $t('The office marked SKUs to count or check. Take the before photo, then Open Door: the stock-take comes first, then Stock In.') }}
                 <button v-if="!needsBeforePhoto" type="button" class="ml-1 underline text-amber-800 hover:text-amber-950" @click.prevent="manualStockTakeStart = true">
                   {{ $t('Door already open? Start the stock-take') }}
@@ -201,7 +206,8 @@
                 :item-id="opsJobItem.id"
                 :lines="tickedChannels"
                 :undecided-sales="freezerStockTake.undecided_sales || 0"
-                @confirmed="reloadItem"
+                :locked="stockTakeLock"
+                @confirmed="onStockTakeConfirmed"
                 @reload="reloadItem"
               />
               <div v-if="stockTakeConfirmed" class="mb-3 rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-900 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -283,7 +289,7 @@
                 </table>
               </details>
             </div>
-            <div class="px-2 border-b mb-2 border-gray-100 text-left" v-show="!stockTakeFocus">
+            <div class="px-2 border-b mb-2 border-gray-100 text-left" v-show="!stockTakeCounting">
             <dl class="divide-y divide-gray-100">
               <div class="px-4 py-2 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0" v-if="opsJobItem.vend && opsJobItem.vend.vendPrefix">
                 <dt class="text-sm font-medium leading-6 text-gray-900">
@@ -550,7 +556,7 @@
             </Button>
           </div>
 
-          <div class="flex flex-col" v-show="!stockTakeFocus">
+          <div ref="stockInSection" class="flex flex-col scroll-mt-4" v-show="!stockTakeFocus">
             <div class="-my-2 -mx-4 overflow-x-auto sm:-mx-3 lg:-mx-5">
               <div class="inline-block min-w-full py-2 align-middle md:px-3 lg:px-6">
                 <div class="overflow-scroll max-h-[600px] md:max-h-[800px] shadow ring-1 ring-black ring-opacity-5 md:rounded-lg">
@@ -686,9 +692,9 @@
                                   {{ formatPrice(channel.ref_price) }}
                                 </p>
                             </div>
-                            <div v-if="showsTaskColumn && !channel.is_upcoming_product" class="mt-1 rounded bg-sky-50 p-1.5 text-left">
-                              <div class="text-[10px] font-semibold uppercase text-sky-800">{{ $t('Driver tasks') }}</div>
-                              <DriverTaskBoxes :channel="channel" :editable="canEditTasks" @toggle="onTaskToggled" />
+                            <div v-if="showsTaskColumn && !channel.is_upcoming_product" class="mt-1 rounded bg-sky-50 px-2 pt-1.5 text-left">
+                              <div class="text-[11px] font-semibold uppercase text-sky-800">{{ $t('Driver tasks') }}</div>
+                              <DriverTaskBoxes :channel="channel" :editable="canEditTasks" :last="freezerStockTake?.last_done?.[channel.ops_job_item_channel_id]" @toggle="onTaskToggled" />
                             </div>
                             <div v-if="showsResultColumns && channel.stocktake_total_adjustment != null" class="mt-1 rounded bg-gray-50 p-1.5 text-[11px] text-gray-700 text-left space-y-0.5">
                               <div>{{ $t('Count diff') }}: <b :class="adjClass(channel.stocktake_count_diff)">{{ channel.stocktake_count_diff == null ? '—' : signed(channel.stocktake_count_diff) }}</b></div>
@@ -1140,7 +1146,7 @@
                           </div>
                         </td>
                         <td class="py-4 px-3 text-sm text-left bg-sky-50/40" v-if="showsTaskColumn">
-                          <DriverTaskBoxes v-if="!channel.is_upcoming_product" :channel="channel" :editable="canEditTasks" @toggle="onTaskToggled" />
+                          <DriverTaskBoxes v-if="!channel.is_upcoming_product" :channel="channel" :editable="canEditTasks" :last="freezerStockTake?.last_done?.[channel.ops_job_item_channel_id]" @toggle="onTaskToggled" />
                         </td>
                         <td class="py-4 text-sm font-semibold text-center" :class="[(channel.product && channel.product.is_available) ? 'text-gray-800' : 'text-gray-400']">
                           <span v-if="channel.product">
@@ -1667,7 +1673,7 @@
                 </Button>
               </Link>
               <!-- Step c (stock-take) shows only the stock-take: every other action waits until it is confirmed. -->
-              <template v-if="!stockTakeFocus">
+              <template v-if="!stockTakeCounting">
               <Button
                   type="button"
                   class=" px-2 py-2 mt-2 ml-1 text-md  flex space-x-1 bg-red-500 hover:bg-red-700 text-white w-full md:w-fit"
@@ -1812,9 +1818,8 @@
                   type="button"
                   class=" px-2 py-2 mt-2 ml-1 text-md  flex space-x-1 bg-green-400 hover:bg-green-500 text-gray-800 w-full md:w-fit disabled:opacity-50 disabled:cursor-wait"
                   @click="onConfirmClicked()"
-                  :disabled="statusSubmitting || stockTakePending"
-                  :title="stockTakePending ? $t('Confirm the stock-take first') : ''"
-                  v-if="opsJobItem.status == 2"
+                  :disabled="statusSubmitting"
+                  v-if="opsJobItem.status == 2 && !stockTakePending"
               >
               <span class="flex space-x-1 items-center">
                   <CheckCircleIcon class="w-4 h-4"></CheckCircleIcon>
@@ -1915,7 +1920,7 @@ const props = defineProps({
   // Chiller channels whose SKU is not loaded on the machine in CityBox: the driver
   // can fill them, but their AI will not recognise them (Brian, 2026-09-21).
   cityboxUnrecognisable: { type: Array, default: () => [] },
-  // Smart Freezer Driver tasks (OpsJobController::freezerStockTakeProp): { can_plan, applies, door_opened, undecided_sales }; null otherwise.
+  // Smart Freezer Driver tasks (OpsJobController::freezerStockTakeProp): { can_plan, applies, door_opened, undecided_sales, last_done }; null otherwise.
   freezerStockTake: { type: Object, default: null },
 })
 const channels = ref([])
@@ -2035,16 +2040,29 @@ const stockTakeConfirmed = computed(() => !!opsJobItem.value?.stocktake_confirme
 // Ticked SKUs on a Picked item and no stock-take yet: Stock In waits (the server refuses it too).
 const stockTakePending = computed(() => driverTasksApply.value && opsJobItem.value.status == 2 && tickedChannels.value.length > 0 && !stockTakeConfirmed.value)
 const manualStockTakeStart = ref(false)
-// Step c starts once the restock door opened (or the driver says it is open: an offline freezer opened by hand).
-const showStockTakeStep = computed(() => stockTakePending.value && !needsBeforePhoto.value && (!!props.freezerStockTake?.door_opened || manualStockTakeStart.value))
-// While step c is on screen it is the only section (Brian, 2026-11-29): the rest shows once it is confirmed.
-const stockTakeFocus = computed(() => showStockTakeStep.value)
+// Brian, 2026-12-01: with ticks, the stock-take list replaces the Stock In table from the moment the item is
+// Picked (it used to appear only after Open Door, the Stock In table showing until then). Its boxes stay shut
+// until the before photo is in and the restock door opened (or the driver says it is open: an offline freezer
+// opened by hand). With no tick the page is unchanged.
+const showStockTakeStep = computed(() => stockTakePending.value)
+const stockTakeLock = computed(() => {
+  if (!stockTakePending.value) return null
+  if (needsBeforePhoto.value) return t('Take the before photo, then Open Door')
+  if (!props.freezerStockTake?.door_opened && !manualStockTakeStart.value) return t('Open Door first')
+  return null
+})
+// The driver is counting: step c is the only thing on screen (Brian, 2026-11-29).
+const stockTakeCounting = computed(() => showStockTakeStep.value && !stockTakeLock.value)
+// Stock In parts (table, capped-qty buttons, attachments) wait until the stock-take is confirmed.
+const stockTakeFocus = computed(() => stockTakePending.value)
 // R1: a Pending freezer item shows no photo boxes.
 const hidesRestockPhotos = computed(() => !!opsJobItem.value?.is_smart_freezer && opsJobItem.value.status == 1)
 const showsTaskColumn = computed(() => driverTasksApply.value && opsJobItem.value.status == 1)
 const canEditTasks = computed(() => showsTaskColumn.value && !!props.freezerStockTake?.can_plan)
 const showsTaskSummary = computed(() => driverTasksApply.value && tickedChannels.value.length > 0
   && (opsJobItem.value.status == 1 || stockTakePending.value) && !showStockTakeStep.value)
+// After a confirmed stock-take the after-photo box waits, greyed, until Stock In (no-tick items unchanged).
+const afterPhotoWaitsForStockIn = computed(() => driverTasksApply.value && opsJobItem.value.status == 2 && stockTakeConfirmed.value)
 const showsResultColumns = computed(() => !!opsJobItem.value?.is_smart_freezer && stockTakeConfirmed.value)
 // Columns added before Needed Qty, for the colspans of the totals and blind-flavour rows.
 const leadExtraCols = computed(() => (showsTaskColumn.value ? 1 : 0) + (showsResultColumns.value ? 3 : 0))
@@ -2070,21 +2088,43 @@ function signed(n) { const v = Number(n) || 0; return v > 0 ? '+' + v : String(v
 function adjClass(n) { return n == null || Number(n) === 0 ? 'text-gray-800' : (Number(n) < 0 ? 'text-red-600' : 'text-emerald-700') }
 
 // Two checkboxes per SKU, saved at once (not with Save & Freeze); read-only for pickers and drivers.
+// `last` = { stock_take_at, stock_take_days, check_expired_at, check_expired_days } from FreezerStockTake::lastDone:
+// when each task was last confirmed for this SKU in this basket, as a small date chip after the label (amber from
+// 30 days); nothing when never (first Stock In, or the basket changed SKU since). One line per task: keep it compact.
+function lastDoneAgo(days) {
+  if (days === 0) return t('Today')
+  if (days === 1) return t('Yesterday')
+  return tc(':count day ago|:count days ago', days)
+}
 const DriverTaskBoxes = defineComponent({
-  props: { channel: Object, editable: Boolean },
+  props: { channel: Object, editable: Boolean, last: { type: Object, default: null } },
   emits: ['toggle'],
   setup(p, { emit }) {
-    const box = (field, label) => h('label', { class: 'flex items-center gap-1.5 whitespace-nowrap ' + (p.editable ? 'cursor-pointer' : 'cursor-default') }, [
-      h('input', {
-        type: 'checkbox',
-        class: 'rounded border-gray-300 text-sky-600 focus:ring-sky-500 disabled:opacity-60',
-        checked: !!p.channel[field],
-        disabled: !p.editable,
-        onChange: e => emit('toggle', p.channel, field, e.target.checked),
-      }),
-      h('span', { class: 'text-xs text-gray-800' }, label),
+    const box = (field, label, key) => {
+      const at = p.last?.[key + '_at']
+      const days = p.last?.[key + '_days']
+      const stale = days != null && days >= 30
+      return h('label', { class: 'flex min-h-[2.75rem] flex-wrap items-center gap-x-2 gap-y-0.5 md:min-h-0 md:flex-nowrap md:gap-x-1.5 ' + (p.editable ? 'cursor-pointer' : 'cursor-default') }, [
+        h('input', {
+          type: 'checkbox',
+          class: 'h-5 w-5 rounded border-gray-300 text-sky-600 focus:ring-sky-500 disabled:opacity-60 md:h-4 md:w-4',
+          checked: !!p.channel[field],
+          disabled: !p.editable,
+          onChange: e => emit('toggle', p.channel, field, e.target.checked),
+        }),
+        h('span', { class: 'whitespace-nowrap text-sm text-gray-800 md:text-xs' }, label),
+        at
+          ? h('span', {
+              class: 'whitespace-nowrap rounded px-1 text-[11px] leading-4 tabular-nums ' + (stale ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-500'),
+              title: t('Last confirmed for this SKU in this basket') + (days != null ? ' · ' + lastDoneAgo(days) : ''),
+            }, at)
+          : null,
+      ])
+    }
+    return () => h('div', { class: 'flex flex-col md:gap-1' }, [
+      box('task_stock_take', t('Stock-take'), 'stock_take'),
+      box('task_check_expired', t('Chk Expired/defect'), 'check_expired'),
     ])
-    return () => h('div', { class: 'flex flex-col gap-1.5' }, [box('task_stock_take', t('Stock-take')), box('task_check_expired', t('Chk Expired/defect'))])
   },
 })
 
@@ -2107,6 +2147,20 @@ function reloadItem() {
     preserveState: true,
     preserveScroll: true,
     onSuccess: () => loadingData(),
+  })
+}
+
+// After Confirm the driver's next step is Stock In: reload, then bring the Stock In table into view.
+const stockInSection = ref(null)
+function onStockTakeConfirmed() {
+  router.reload({
+    only: ['opsJobItem', 'freezerStockTake'],
+    preserveState: true,
+    preserveScroll: true,
+    onSuccess: () => {
+      loadingData()
+      nextTick(() => stockInSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    },
   })
 }
 

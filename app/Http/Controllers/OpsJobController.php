@@ -1795,7 +1795,7 @@ class OpsJobController extends Controller
         ]);
     }
 
-    /** @return array{can_plan: bool, applies: bool, door_opened: ?array, undecided_sales: int}|null */
+    /** @return array{can_plan: bool, applies: bool, door_opened: ?array, undecided_sales: int, last_done: array}|null */
     private function freezerStockTakeProp(int $itemId): ?array
     {
         $item = OpsJobItem::with('vend:id,machine_type')->find($itemId);
@@ -1808,6 +1808,8 @@ class OpsJobController extends Controller
             'applies' => \App\Services\Freezer\FreezerStockTake::applies($item),
             'door_opened' => \App\Services\Freezer\FreezerStockTake::doorOpened($item),
             'undecided_sales' => (string) $item->status === OpsJob::STATUS_PICKED ? \App\Services\Freezer\FreezerStockTake::undecidedSales($item) : 0,
+            // When each SKU's stock-take / expiry check was last confirmed, keyed by line id (blank = never).
+            'last_done' => \App\Services\Freezer\FreezerStockTake::lastDone($item),
         ];
     }
 

@@ -298,6 +298,77 @@ class FreezerStockTakeTest extends TestCase
             ->assertStatus(422);
     }
 
+    /** A later visit's item with the same four lines (no ticks), for the "last done" dates. */
+    private function nextVisit(array $productAt = []): OpsJobItem
+    {
+        $item = OpsJobItem::create(['ops_job_id' => $this->job->id, 'vend_id' => $this->vend->id, 'customer_id' => $this->item->customer_id,
+            'status' => OpsJob::STATUS_PENDING]);
+        foreach ($this->lines as $code => $line) {
+            OpsJobItemChannel::create(['ops_job_id' => $this->job->id, 'ops_job_item_id' => $item->id,
+                'vend_channel_id' => $line->vend_channel_id, 'vend_channel_code' => $line->vend_channel_code, 'vend_code' => $this->vend->code,
+                'product_id' => $productAt[$line->vend_channel_code] ?? $line->product_id, 'qty' => 5, 'capacity' => 10]);
+        }
+
+        return $item;
+    }
+
+    /** @return array<string, array<string, mixed>> by product code */
+    private function lastDoneByCode(OpsJobItem $item): array
+    {
+        $done = \App\Services\Freezer\FreezerStockTake::lastDone($item);
+        $out = [];
+        foreach ($item->opsJobItemChannels()->with('product:id,code')->get() as $line) {
+            if (isset($done[$line->id])) {
+                $out[$line->product->code] = $done[$line->id];
+            }
+        }
+
+        return $out;
+    }
+
+    public function test_each_tick_shows_when_its_task_was_last_confirmed_for_that_sku_in_that_basket(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-28 14:53:00'));
+        $this->assertSame([], \App\Services\Freezer\FreezerStockTake::lastDone($this->item), 'never counted: blank');
+
+        $this->tick();
+        $this->pick();
+        $this->confirm()->assertOk();
+        $this->item->forceFill(['status' => OpsJob::STATUS_DELIVERED, 'completed_at' => now()])->save();
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-01 09:00:00'));
+        $next = $this->nextVisit();
+        $at = '261128 14:53';
+        $this->assertSame([
+            'CC-01' => ['stock_take_at' => $at, 'stock_take_days' => 3, 'check_expired_at' => $at, 'check_expired_days' => 3],
+            'E-01' => ['stock_take_at' => null, 'stock_take_days' => null, 'check_expired_at' => $at, 'check_expired_days' => 3],
+            'A003' => ['stock_take_at' => $at, 'stock_take_days' => 3, 'check_expired_at' => null, 'check_expired_days' => null],
+        ], $this->lastDoneByCode($next), 'U-81 was never ticked: blank');
+
+        // The page carries them, keyed by line id.
+        $line = $next->opsJobItemChannels()->where('vend_channel_code', 11)->first();
+        $this->actingAs($this->planner)->get("/ops-jobs/items/{$next->id}/edit")
+            ->assertInertia(fn ($page) => $page->where("freezerStockTake.last_done.{$line->id}.stock_take_at", '261128 14:53'));
+
+        // Basket 11 held another SKU on a completed visit since: CC-01's dates start over there.
+        $other = Product::create(['code' => 'X-99', 'name' => 'X-99']);
+        $between = $this->nextVisit([11 => $other->id]);
+        $between->forceFill(['status' => OpsJob::STATUS_DELIVERED, 'completed_at' => now()])->save();
+        $this->assertArrayNotHasKey('CC-01', $this->lastDoneByCode($this->nextVisit()));
+        $this->assertArrayHasKey('E-01', $this->lastDoneByCode($this->nextVisit()));
+    }
+
+    public function test_an_undone_stock_take_is_not_a_last_done_date(): void
+    {
+        $this->tick();
+        $this->pick();
+        $this->confirm()->assertOk();
+        $this->assertArrayHasKey('CC-01', $this->lastDoneByCode($this->item));
+
+        $this->actingAs($this->planner)->postJson("/ops-jobs/items/{$this->item->id}/stock-take/undo")->assertOk();
+        $this->assertSame([], $this->lastDoneByCode($this->item));
+    }
+
     public function test_the_edit_page_carries_the_driver_tasks(): void
     {
         $this->tick();

@@ -296,6 +296,93 @@ class FreezerStockTake
             ->count();
     }
 
+    /**
+     * When each SKU of the item last had each task done (Brian, 2026-12-01), shown beside its ticks so the
+     * office sees how long ago a basket was counted. Derived, never stored: a task is done when a stock-take
+     * that carried its tick was CONFIRMED (an undo clears the confirm, so it no longer counts), on this
+     * freezer, at this basket code, for this SKU. It starts over when the basket held another SKU:
+     *  - a completed visit (Stock In) whose line at that code named a different product, or
+     *  - the SKU arriving on the machine again (`vend_product_arrivals`, a seed row is not an arrival).
+     * Nothing found = null (a SKU never counted since it came to the basket, or the first Stock In).
+     *
+     * @return array<int, array{stock_take_at: ?string, stock_take_days: ?int, check_expired_at: ?string, check_expired_days: ?int}> keyed by ops_job_item_channel id
+     */
+    public static function lastDone(OpsJobItem $item): array
+    {
+        if (! $item->vend_id) {
+            return [];
+        }
+        $lines = $item->opsJobItemChannels()->where('is_upcoming_product', false)
+            ->get(['id', 'vend_channel_code', 'product_id']);
+        if ($lines->isEmpty()) {
+            return [];
+        }
+
+        $done = DB::table('ops_job_item_channels as c')
+            ->join('ops_job_items as i', 'i.id', '=', 'c.ops_job_item_id')
+            ->where('i.vend_id', $item->vend_id)
+            ->whereNotNull('i.stocktake_confirmed_at')
+            ->whereNotNull('c.stocktake_system_qty')
+            ->where('c.is_upcoming_product', false)
+            ->groupBy('c.vend_channel_code', 'c.product_id')
+            ->selectRaw('c.vend_channel_code AS code, c.product_id,
+                MAX(CASE WHEN c.task_stock_take = 1 THEN i.stocktake_confirmed_at END) AS stock_take_at,
+                MAX(CASE WHEN c.task_check_expired = 1 THEN i.stocktake_confirmed_at END) AS check_expired_at')
+            ->get();
+        if ($done->isEmpty()) {
+            return [];
+        }
+
+        // Latest completed visit per (code, product): another product at the code since = the basket changed SKU.
+        $visits = DB::table('ops_job_item_channels as c')
+            ->join('ops_job_items as i', 'i.id', '=', 'c.ops_job_item_id')
+            ->where('i.vend_id', $item->vend_id)
+            ->whereNotNull('i.completed_at')
+            ->whereIn('c.vend_channel_code', $lines->pluck('vend_channel_code')->unique()->all())
+            ->groupBy('c.vend_channel_code', 'c.product_id')
+            ->selectRaw('c.vend_channel_code AS code, c.product_id, MAX(i.completed_at) AS at')
+            ->get()
+            ->groupBy('code');
+        $arrivals = DB::table('vend_product_arrivals')
+            ->where('vend_id', $item->vend_id)
+            ->where('source', '!=', 'seed')
+            ->whereIn('product_id', $lines->pluck('product_id')->filter()->unique()->all())
+            ->pluck('arrived_at', 'product_id');
+
+        $doneByKey = $done->keyBy(fn ($r) => $r->code.':'.$r->product_id);
+        $format = fn (?string $at) => $at ? Carbon::parse($at)->format('ymd H:i') : null;
+        // Whole calendar days since (0 = today): the page's hover text and its 30-day amber.
+        $today = Carbon::today();
+        $days = fn (?string $at) => $at ? (int) Carbon::parse($at)->startOfDay()->diffInDays($today) : null;
+
+        $out = [];
+        foreach ($lines as $line) {
+            $row = $doneByKey->get($line->vend_channel_code.':'.$line->product_id);
+            if (! $row) {
+                continue;
+            }
+            $resetAt = collect($visits->get($line->vend_channel_code, []))
+                ->filter(fn ($v) => (int) $v->product_id !== (int) $line->product_id)
+                ->max('at');
+            $arrived = $arrivals->get($line->product_id);
+            if ($arrived && (! $resetAt || $arrived > $resetAt)) {
+                $resetAt = $arrived;
+            }
+            $after = fn (?string $at) => $at && (! $resetAt || $at > $resetAt) ? $at : null;
+
+            $stockTake = $after($row->stock_take_at);
+            $checked = $after($row->check_expired_at);
+            if ($stockTake || $checked) {
+                $out[$line->id] = [
+                    'stock_take_at' => $format($stockTake), 'stock_take_days' => $days($stockTake),
+                    'check_expired_at' => $format($checked), 'check_expired_days' => $days($checked),
+                ];
+            }
+        }
+
+        return $out;
+    }
+
     private function wholeNumber(mixed $value, string $what): int
     {
         if ($value === null || $value === '' || ! is_numeric($value) || (int) $value != $value) {

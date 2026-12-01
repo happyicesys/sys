@@ -1304,14 +1304,26 @@ Action only; vending machines and chillers are untouched, and setting a Stock Ac
 - **Pending:** a Planner (`update ops-job-driver-tasks`: superadmin, admin, supervisor, operator_admin,
   operator_supervisor) ticks per SKU on the item page, saved at once; pickers and drivers see them read-only. A Pending
   freezer item shows no photo boxes. Ticks change no pick figure.
-- **Picked, after Open Door** (an `ok` ops-job `unlock` on that freezer since `picked_at`, or the driver's "Door already
-  open?" link): only the ticked SKUs show, every other section hides until Confirm. Stock-Take Qty is prefilled with the
+- **Picked, with ticks: the stock-take list replaces the Stock In table at once** (Brian, 2026-12-01, changing the
+  spec's "before Open Door nothing changes"): Stock In table, capped-qty buttons, attachments and the Stock In button
+  stay hidden until Confirm; with no tick the page is unchanged. Its boxes stay shut ("Take the before photo, then Open
+  Door" / "Open Door first") until Open Door (an `ok` ops-job `unlock` on that freezer since `picked_at`, or the
+  driver's "Door already open?" link); until then Site details, Back and Undo Picked still show, after it only the
+  ticked SKUs do. Stock-Take Qty is prefilled with the
   live qty; Removed starts at "?" and must be chosen. Confirm (assigned driver or `update operations`) sets each SKU to
   counted − removed in `vend_channels.qty` (the freezer's ledger: it reads `/menu` `stock`, nudged at once), refusing if
   the qty moved since the page loaded. Nothing goes back to the warehouse (no ProductMovement); each change is a
   `vend_channel_qty_adjustments` row (`ops_job_stock_take`) and each non-zero part a loss row (COUNT_DIFF signed,
   EXPIRED_DEFECT negative). Stock In and Undo Picked are refused server-side until confirm / until undo.
 - **Undo** (Planner, item still Picked) reverses exactly what moved, marks loss rows `reversed_at`, keeps the ticks.
+- **Last done, beside each tick** (Brian, 2026-12-01): a small date chip after the label ("261129 12:44", amber from 30 days, "n days ago" on hover) = the latest CONFIRMED stock-take that carried
+  that tick, on this freezer, at this basket code, for this SKU (`FreezerStockTake::lastDone`, derived, nothing
+  stored; an undone stock-take does not count). Blank when never. It starts over when the basket held another SKU on
+  a completed visit, or the SKU arrived on the machine again (`vend_product_arrivals`, seed rows excluded).
+- **Phone layout** (Brian, 2026-12-01 mobile audit): tick rows 44 px, step c as one card per SKU (photo, − / + count,
+  44 px controls, 16 px text so iOS does not zoom), Confirm fixed to the bottom of the screen (the page's scroll
+  containers defeat `position: sticky`), after confirm the page scrolls to the Stock In table, and the after-photo box
+  waits greyed ("Appears after Stock In") on a Picked item whose stock-take is confirmed. Desktop keeps the table.
 - Stock In then adds the refill on the new count as always, and its line `qty` snapshot is the counted figure, so
   `freezer:rebuild-stock` starts from it. A T05 hold decided after the count moves the ledger again; the page only warns.
 Regression coverage: `tests/Feature/FreezerStockTakeTest.php` (the spec's worked example).
