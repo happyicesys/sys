@@ -17,6 +17,7 @@ use App\Models\SmartFreezerRecognition;
 use App\Models\Vend;
 use App\Models\VendTransaction;
 use App\Services\CardTerminal\CardPaymentService;
+use App\Services\Freezer\FreezerRecognitionStock;
 use App\Services\Freezer\FreezerSaleCorrection;
 use App\Services\HappyHour\HappyHourPricing;
 use App\Services\NoteNotificationService;
@@ -39,6 +40,8 @@ use App\Services\SmartFreezer\RecognitionVerdict;
 use App\Services\SmartFreezer\Zijia\RecognitionResult;
 use App\Services\SmartFreezer\Zijia\ZijiaSkuLinks;
 use App\Services\SmartFreezer\ZijiaVideoCopier;
+use App\Services\Stock\ChannelQtyAdjuster;
+use App\Services\Stock\QtyAdjustRefused;
 use App\Support\FreezerTestSale;
 use App\Support\Sales\CampaignLabelFilter;
 use App\Support\VendCode;
@@ -83,7 +86,7 @@ class FreezerRecognitionController extends Controller
     public function __construct()
     {
         $this->middleware(['permission:read ai-recognition']);
-        $this->middleware(['permission:charge ai-recognition'])->only('charge', 'correctionEditor', 'correct');
+        $this->middleware(['permission:charge ai-recognition'])->only('charge', 'correctionEditor', 'correct', 'stockPanel', 'setStock');
         $this->middleware(['permission:update ai-recognition'])->only('claudeModel', 'ownAiCheckEditor', 'ownAiCheck');
     }
 
@@ -633,17 +636,27 @@ class FreezerRecognitionController extends Controller
         return response()->json(['editor' => $corrections->editor($recognition)]);
     }
 
-    /** A person says what left the cabinet (FreezerSaleCorrection). Every figure is worked out here. */
-    public function correct(Request $request, SmartFreezerRecognition $recognition, FreezerSaleCorrection $corrections): JsonResponse
+    /**
+     * A person says what left the cabinet (FreezerSaleCorrection). Every figure is worked out here.
+     * `stock` (optional): baskets the person set in the pop-up's stock section, applied AFTER the
+     * count so the count's own stock move cannot undo them (FreezerRecognitionStock).
+     */
+    public function correct(Request $request, SmartFreezerRecognition $recognition, FreezerSaleCorrection $corrections, FreezerRecognitionStock $stock): JsonResponse
     {
         $data = $request->validate([
             'taken' => ['present', 'array'],
             'taken.*' => ['integer', 'min:0', 'max:50'],
             'amount_cents' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'stock' => ['sometimes', 'array', 'max:100'],
+            'stock.*.channel_id' => ['required', 'integer', 'distinct'],
+            'stock.*.qty' => ['required', 'integer', 'min:0', 'max:'.ChannelQtyAdjuster::MAX_QTY],
+            'stock.*.expected_qty' => ['required', 'integer', 'min:0'],
         ]);
         $this->assertVisible($recognition);
+        $baskets = array_values($data['stock'] ?? []);
 
         try {
+            $stock->assertUnmoved($recognition, $baskets);
             $done = $corrections->correct($recognition, $data['taken'], (int) $data['amount_cents'], $request->user());
         } catch (DomainException $e) {
             return response()->json(['message' => $e->getMessage(), 'editor' => $corrections->editor($recognition)], 422);
@@ -656,20 +669,65 @@ class FreezerRecognitionController extends Controller
         $held = $done['mode'] === FreezerSaleCorrection::MODE_HOLD;
         $failed = $held && ! in_array($intent->state, [CardPaymentIntent::STATE_CAPTURED, CardPaymentIntent::STATE_VOIDED], true);
 
+        // A charge that did not go through recorded no count, so the baskets wait with it.
+        $stockDone = $failed ? ['set' => [], 'failed' => []] : $stock->applyAfterCount($recognition, $baskets, $request->user());
+
         return response()->json([
             'ok' => ! $failed,
             'mode' => $done['mode'],
             'intent_id' => $intent?->id,
             'to_refund_cents' => $done['to_refund_cents'],
             'owed_cents' => $done['owed_cents'],
-            'message' => match (true) {
+            'stock_set' => count($stockDone['set']),
+            'stock_failed' => $stockDone['failed'],
+            'message' => $this->withStockNote(match (true) {
                 $failed && isset($intent->ai_decision['uncertain']) => __('The charge of :amount may have gone through — it is not resent. Check Payrallel\'s portal.', ['amount' => $amount]),
                 $failed => __('Payrallel refused the charge of :amount (:reason). mark1 keeps the amount and retries every 10 minutes.', ['amount' => $amount, 'reason' => $intent->last_error ?? __('no reason given')]),
                 $held && $intent->state === CardPaymentIntent::STATE_VOIDED => __('Hold released — nothing charged.'),
                 $held => __('Charged :amount on the T05.', ['amount' => number_format($intent->captured_cents / 100, 2)]),
                 default => __('Saved. Sale items and stock now follow this count.'),
-            },
+            }, $stockDone),
         ], $failed ? 422 : 200);
+    }
+
+    /** @param array{set: list<\App\Models\VendChannelQtyAdjustment>, failed: list<string>} $stockDone */
+    private function withStockNote(string $message, array $stockDone): string
+    {
+        if ($stockDone['set'] !== []) {
+            $message .= ' '.trans_choice('Stock set for :count basket.|Stock set for :count baskets.', count($stockDone['set']), ['count' => count($stockDone['set'])]);
+        }
+        if ($stockDone['failed'] !== []) {
+            $message .= ' '.__('Stock not set: :reasons', ['reasons' => implode(' ', $stockDone['failed'])]);
+        }
+
+        return $message;
+    }
+
+    /** The machine's baskets for the pop-up's stock section. */
+    public function stockPanel(SmartFreezerRecognition $recognition, FreezerRecognitionStock $stock): JsonResponse
+    {
+        $this->assertVisible($recognition);
+
+        return response()->json($stock->panel($recognition));
+    }
+
+    /** One basket set on its own (no count saved with it), as Setting/Edit's Stock Qty does. */
+    public function setStock(Request $request, SmartFreezerRecognition $recognition, FreezerRecognitionStock $stock): JsonResponse
+    {
+        $data = $request->validate([
+            'channel_id' => ['required', 'integer'],
+            'qty' => ['required', 'integer', 'min:0', 'max:'.ChannelQtyAdjuster::MAX_QTY],
+            'expected_qty' => ['required', 'integer', 'min:0'],
+        ]);
+        $this->assertVisible($recognition);
+
+        try {
+            $stock->setOne($recognition, (int) $data['channel_id'], (int) $data['qty'], (int) $data['expected_qty'], $request->user());
+        } catch (QtyAdjustRefused $e) {
+            return response()->json(['message' => __($e->getMessage()), ...$stock->panel($recognition)], 422);
+        }
+
+        return response()->json(['message' => __('Stock saved.'), ...$stock->panel($recognition)]);
     }
 
     /** Viewer ceiling, as on the list: an operator-restricted viewer acts on its own freezers only. */

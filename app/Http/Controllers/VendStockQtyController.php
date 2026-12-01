@@ -79,6 +79,7 @@ class VendStockQtyController extends Controller
             'from' => $a->qty_before,
             'to' => $a->qty_after,
             'supplier_to' => $a->supplier_qty_after,
+            'source' => $a->source,
         ];
     }
 }

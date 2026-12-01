@@ -66,7 +66,7 @@ class ChannelQtyAdjuster
         return null;
     }
 
-    public function adjust(Vend $vend, int $channelId, int $qty, int $expectedQty, User $by): VendChannelQtyAdjustment
+    public function adjust(Vend $vend, int $channelId, int $qty, int $expectedQty, User $by, string $source = VendChannelQtyAdjustment::SOURCE_SETTING_EDIT): VendChannelQtyAdjustment
     {
         if (($reason = $this->refusal($vend)) !== null) {
             throw new QtyAdjustRefused($reason);
@@ -83,21 +83,54 @@ class ChannelQtyAdjuster
 
         return $vend->isSmartChiller()
             ? $this->adjustChiller($vend, $channel, $qty, $expectedQty, $by)
-            : $this->adjustLedger($vend, $channel, $qty, $expectedQty, $by);
+            : $this->adjustLedger($vend, $channel, $qty, $expectedQty, $by, $source);
     }
 
-    private function adjustLedger(Vend $vend, VendChannel $channel, int $qty, int $expectedQty, User $by): VendChannelQtyAdjustment
+    /**
+     * A Smart Freezer basket set right after a person's Adjust Qty count (AI Recognition, Brian
+     * 2026-12-01). The count moves the ledger by its difference first — a customer who paid for an
+     * item the empty basket no longer held puts that unit BACK — so the figure the person saw is
+     * checked BEFORE the count (FreezerRecognitionStock::assertUnmoved) and set here without a second
+     * check. Freezers only. Null when the row already holds the figure.
+     */
+    public function setAfterCount(Vend $vend, int $channelId, int $qty, User $by, string $source): ?VendChannelQtyAdjustment
     {
-        $log = DB::transaction(function () use ($vend, $channel, $qty, $expectedQty, $by) {
+        if (! $vend->isSmartFreezer()) {
+            throw new QtyAdjustRefused('Only a Smart Freezer basket is set this way.');
+        }
+        if ($qty < 0 || $qty > self::MAX_QTY) {
+            throw new QtyAdjustRefused('Qty must be between 0 and '.self::MAX_QTY.'.');
+        }
+        $channel = VendChannel::where('vend_id', $vend->id)->whereKey($channelId)
+            ->where('is_active', true)->whereNotNull('product_id')->first();
+        if ($channel === null) {
+            throw new QtyAdjustRefused('This product is no longer on the machine. Reload the page.');
+        }
+
+        return $this->adjustLedger($vend, $channel, $qty, null, $by, $source);
+    }
+
+    private function adjustLedger(Vend $vend, VendChannel $channel, int $qty, ?int $expectedQty, User $by, string $source = VendChannelQtyAdjustment::SOURCE_SETTING_EDIT): ?VendChannelQtyAdjustment
+    {
+        $log = DB::transaction(function () use ($vend, $channel, $qty, $expectedQty, $by, $source) {
             $row = VendChannel::whereKey($channel->id)->lockForUpdate()->first();
             $before = (int) $row->qty;
-            $this->assertUnmoved($before, $expectedQty, 'The system');
-            $this->assertChanged($before, $qty);
+            if ($expectedQty === null) {
+                if ($before === $qty) {
+                    return null;
+                }
+            } else {
+                $this->assertUnmoved($before, $expectedQty, 'The system');
+                $this->assertChanged($before, $qty);
+            }
 
             $row->update(['qty' => $qty]);
 
-            return $this->record($vend, $row, $before, $qty, null, null, $by);
+            return $this->record($vend, $row, $before, $qty, null, null, $by, $source);
         });
+        if ($log === null) {
+            return null;
+        }
 
         SaveVendChannelsJson::dispatch($vend->id)->onQueue('default');
         // A freezer that caps carts by stock re-reads it (FreezerStockLedger::capsStock).
@@ -237,7 +270,7 @@ class ChannelQtyAdjuster
             ->all();
     }
 
-    private function record(Vend $vend, VendChannel $channel, int $before, int $after, ?int $supplierAfter, ?string $msgId, User $by): VendChannelQtyAdjustment
+    private function record(Vend $vend, VendChannel $channel, int $before, int $after, ?int $supplierAfter, ?string $msgId, User $by, string $source = VendChannelQtyAdjustment::SOURCE_SETTING_EDIT): VendChannelQtyAdjustment
     {
         return VendChannelQtyAdjustment::create([
             'vend_id' => $vend->id,
@@ -248,7 +281,7 @@ class ChannelQtyAdjuster
             'qty_after' => $after,
             'supplier_qty_after' => $supplierAfter,
             'supplier_msg_id' => $msgId,
-            'source' => VendChannelQtyAdjustment::SOURCE_SETTING_EDIT,
+            'source' => $source,
             'user_id' => $by->id,
         ]);
     }

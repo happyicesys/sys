@@ -11,6 +11,7 @@ use App\Models\SmartFreezerRecognition;
 use App\Models\User;
 use App\Models\Vend;
 use App\Models\VendChannel;
+use App\Models\VendChannelQtyAdjustment;
 use App\Models\VendTransaction;
 use App\Models\VendTransactionItem;
 use App\Services\CardTerminal\CardPaymentService;
@@ -638,5 +639,91 @@ class FreezerSaleCorrectionTest extends TestCase
         $this->correct($recognition, [$this->cone->id => 1], 200)
             ->assertStatus(422)->assertJsonFragment(['message' => __('This session has no freezer sale matched to it yet.')]);
         $this->assertNull($recognition->fresh()->vend_transaction_id);
+    }
+
+    // ── Machine stock from the same pop-up (Brian, 2026-12-01) ──────────────────────────────────
+
+    private function channelOf(Product $product): VendChannel
+    {
+        return VendChannel::where('vend_id', $this->vend->id)->where('product_id', $product->id)->first();
+    }
+
+    public function test_the_pop_up_lists_the_freezers_baskets_with_their_stock(): void
+    {
+        $recognition = $this->recognition($this->sale(txnSrc: 0));
+
+        $panel = $this->actingAs($this->admin)->getJson("/ai-recognition/{$recognition->id}/stock")->assertOk();
+
+        $this->assertNull($panel->json('refusal'));
+        $this->assertSame('50001', $panel->json('vend_label'));
+        $baskets = collect($panel->json('baskets'))->keyBy('product_id');
+        $this->assertSame(10, $baskets[$this->cone->id]['qty']);
+        $this->assertSame('Cone', $baskets[$this->cone->id]['name']);
+        $this->assertSame($this->channelOf($this->cone)->id, $baskets[$this->cone->id]['channel_id']);
+    }
+
+    // The case that asked for it: paid for 2 Cones, the basket was empty, the customer took none. The
+    // count of 0 Cones puts 2 back; the basket set to 0 in the same Confirm must still end at 0.
+    public function test_a_basket_set_with_the_count_ends_at_the_persons_figure_after_the_counts_own_move(): void
+    {
+        $sale = $this->sale(txnSrc: 0);
+        $cone = $this->channelOf($this->cone);
+
+        $this->actingAs($this->admin)->postJson("/ai-recognition/{$this->recognition($sale)->id}/correction", [
+            'taken' => [$this->bar->id => 1], 'amount_cents' => 300,
+            'stock' => [['channel_id' => $cone->id, 'qty' => 0, 'expected_qty' => 10]],
+        ])->assertOk()->assertJsonPath('stock_set', 1)->assertJsonPath('stock_failed', []);
+
+        $this->assertSame([$this->bar->id => 1], $this->rows($sale->fresh()));
+        $this->assertSame(0, $this->qty($this->cone), 'not 12: the basket takes the figure after the count put 2 back');
+        $this->assertSame(10, $this->qty($this->bar));
+        $log = VendChannelQtyAdjustment::where('vend_channel_id', $cone->id)->sole();
+        $this->assertSame([12, 0, VendChannelQtyAdjustment::SOURCE_AI_RECOGNITION, $this->admin->id], [$log->qty_before, $log->qty_after, $log->source, $log->user_id]);
+    }
+
+    public function test_a_basket_that_moved_since_the_page_loaded_stops_the_count_too(): void
+    {
+        $sale = $this->sale(txnSrc: 0);
+        $cone = $this->channelOf($this->cone);
+
+        $this->actingAs($this->admin)->postJson("/ai-recognition/{$this->recognition($sale)->id}/correction", [
+            'taken' => [$this->bar->id => 1], 'amount_cents' => 300,
+            'stock' => [['channel_id' => $cone->id, 'qty' => 0, 'expected_qty' => 9]],
+        ])->assertStatus(422);
+
+        $this->assertSame([$this->cone->id => 2, $this->bar->id => 1], $this->rows($sale->fresh()), 'the count was not saved');
+        $this->assertSame(10, $this->qty($this->cone));
+        $this->assertSame(0, VendChannelQtyAdjustment::count());
+    }
+
+    public function test_a_basket_is_set_on_its_own_with_the_figure_checked(): void
+    {
+        $recognition = $this->recognition($this->sale(txnSrc: 0));
+        $bar = $this->channelOf($this->bar);
+
+        $this->actingAs($this->admin)->postJson("/ai-recognition/{$recognition->id}/stock", ['channel_id' => $bar->id, 'qty' => 0, 'expected_qty' => 7])
+            ->assertStatus(422);
+        $this->assertSame(10, $this->qty($this->bar));
+
+        $this->actingAs($this->admin)->postJson("/ai-recognition/{$recognition->id}/stock", ['channel_id' => $bar->id, 'qty' => 0, 'expected_qty' => 10])
+            ->assertOk()->assertJsonPath('baskets.1.qty', 0);
+        $this->assertSame(0, $this->qty($this->bar));
+        $this->assertSame(VendChannelQtyAdjustment::SOURCE_AI_RECOGNITION, VendChannelQtyAdjustment::sole()->source);
+        $this->assertSame([], (array) ($recognition->fresh()->vendTransaction?->meta_json['correction'] ?? []), 'no count was saved');
+    }
+
+    public function test_the_stock_section_needs_the_charge_permission_and_the_operator(): void
+    {
+        $recognition = $this->recognition($this->sale(txnSrc: 0));
+        $reader = User::factory()->create(['operator_id' => 1]);
+        $reader->givePermissionTo('read ai-recognition');
+        $other = User::factory()->create(['operator_id' => 2]);
+        $other->givePermissionTo(['read ai-recognition', 'charge ai-recognition']);
+        $body = ['channel_id' => $this->channelOf($this->cone)->id, 'qty' => 0, 'expected_qty' => 10];
+
+        $this->actingAs($reader)->getJson("/ai-recognition/{$recognition->id}/stock")->assertForbidden();
+        $this->actingAs($reader)->postJson("/ai-recognition/{$recognition->id}/stock", $body)->assertForbidden();
+        $this->actingAs($other)->postJson("/ai-recognition/{$recognition->id}/stock", $body)->assertNotFound();
+        $this->assertSame(10, $this->qty($this->cone));
     }
 }

@@ -76,6 +76,60 @@
         </div>
       </div>
 
+
+      <!-- Brian, 2026-12-01: the video shows the basket is already empty, so the stock is wrong too. Set it here. -->
+      <div class="mt-3 rounded-lg border border-gray-200">
+        <button type="button" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-gray-50" :aria-expanded="stockOpen" @click="toggleStock">
+          <ArchiveBoxIcon class="h-5 w-5 flex-none text-gray-400" aria-hidden="true" />
+          <span class="min-w-0 flex-1">
+            <span class="block font-medium text-gray-900">{{ stock?.vend_label ? $t('Machine stock · :machine', { machine: stock.vend_label }) : $t('Machine stock') }}</span>
+            <span class="block text-xs text-gray-500">{{ $t('Basket empty or the count wrong? Set what is really in each basket.') }}</span>
+          </span>
+          <span v-if="stockChanges.length" class="flex-none rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{{ tc(':count basket to set|:count baskets to set', stockChanges.length) }}</span>
+          <ChevronDownIcon class="h-5 w-5 flex-none text-gray-400 transition-transform" :class="stockOpen ? 'rotate-180' : ''" aria-hidden="true" />
+        </button>
+        <div v-if="stockOpen" class="border-t border-gray-200 px-3 pb-3 pt-2">
+          <div v-if="stockLoading && !stock" class="py-2 text-gray-500">{{ $t('Loading…') }}</div>
+          <p v-else-if="stock?.refusal" class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">{{ stock.refusal }}</p>
+          <template v-else-if="stock">
+            <p v-if="stockMessage" class="mb-2 rounded-lg border px-3 py-2" :class="stockMessageOk ? 'border-green-300 bg-green-50 text-green-800' : 'border-red-300 bg-red-50 text-red-800'">{{ stockMessage }}</p>
+            <ul class="max-h-80 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200">
+              <li v-for="basket in basketsShown" :key="basket.channel_id" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-2" :class="isChanged(basket) ? 'bg-amber-50' : 'bg-white'">
+                <span class="w-10 flex-none text-center font-mono text-xs font-semibold text-gray-600" v-tooltip="$t('Basket')">{{ basket.label }}</span>
+                <img v-if="basket.photo" :src="basket.photo" :alt="basket.name" loading="lazy" class="h-10 w-10 flex-none rounded border border-gray-200 bg-white object-contain p-0.5" />
+                <span v-else class="flex h-10 w-10 flex-none items-center justify-center rounded border border-gray-200 bg-gray-50 text-gray-300"><PhotoIcon class="h-5 w-5" aria-hidden="true" /></span>
+                <span class="min-w-[9rem] flex-1">
+                  <span class="block font-medium text-gray-900">{{ basket.name }}</span>
+                  <span class="block text-xs text-gray-500">
+                    <span v-if="basket.code" class="font-mono">{{ basket.code }}</span>
+                    <span v-if="inSale(basket)" class="ml-1 rounded bg-indigo-100 px-1 font-semibold text-indigo-700">{{ $t('In this sale') }}</span>
+                    <span v-if="basket.history.length" class="ml-1" v-tooltip="basket.history.map(stockQtyLine).join('\n')">· {{ $t('last set by :name', { name: basket.history[0].who || $t('unknown') }) }}</span>
+                  </span>
+                </span>
+                <span class="flex flex-none items-center gap-2">
+                  <span class="text-xs text-gray-500 whitespace-nowrap">{{ $t('In system') }} <b class="text-gray-800">{{ basket.qty }}</b></span>
+                  <span class="text-gray-400">→</span>
+                  <span class="flex items-center overflow-hidden rounded-lg border border-gray-300 bg-white shadow-sm">
+                    <button type="button" class="h-8 w-8 text-base font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-30" :disabled="stockLocked || target(basket) <= 0" :aria-label="$t('Less')" @click="setTarget(basket, target(basket) - 1)">−</button>
+                    <span class="w-9 border-x border-gray-200 text-center font-bold leading-8" :class="isChanged(basket) ? 'text-amber-700' : 'text-gray-900'">{{ target(basket) }}</span>
+                    <button type="button" class="h-8 w-8 text-base font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-30" :disabled="stockLocked || target(basket) >= stock.max_qty" :aria-label="$t('More')" @click="setTarget(basket, target(basket) + 1)">+</button>
+                  </span>
+                  <button type="button" class="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:border-red-300 hover:text-red-700 disabled:opacity-30" :disabled="stockLocked || target(basket) === 0" @click="setTarget(basket, 0)">{{ $t('Empty') }}</button>
+                  <button v-if="isChanged(basket)" type="button" class="text-xs text-gray-500 hover:underline" :disabled="stockLocked" @click="setTarget(basket, basket.qty)">{{ $t('Undo') }}</button>
+                </span>
+              </li>
+            </ul>
+            <button v-if="basketsHidden" type="button" class="mt-1 text-xs text-indigo-600 hover:underline" @click="allBaskets = true">{{ tc('Show the other basket|Show the other :count baskets', basketsHidden) }}</button>
+            <p v-if="!frozen" class="mt-2 text-xs text-gray-600">{{ $t('Saved with the count when you press Confirm, after the count\'s own stock change, so each basket ends at the figure you set.') }}</p>
+            <div class="mt-2 flex justify-end">
+              <button type="button" class="rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-40"
+                :class="frozen ? 'border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'"
+                :disabled="stockLocked || !stockChanges.length" @click="saveStockOnly">{{ stockSending ? $t('Saving…') : (frozen ? $t('Save stock') : $t('Save stock only')) }}</button>
+            </div>
+          </template>
+        </div>
+      </div>
+
       <template v-if="!editor.blocked_reason">
         <p class="mt-3 flex items-start gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
           <InformationCircleIcon class="mt-0.5 h-4 w-4 flex-none text-indigo-500" aria-hidden="true" /><span>{{ outcome }}</span>
@@ -87,6 +141,9 @@
         </div>
         <div v-else class="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-3">
           <p class="font-semibold text-amber-900">{{ confirmText }}</p>
+          <ul v-if="stockChanges.length" class="mt-1 list-inside list-disc text-xs text-amber-900">
+            <li v-for="change in stockChanges" :key="change.channel_id">{{ $t('Then basket :basket · :name: stock :from → :to', { basket: change.label, name: change.name, from: change.from, to: change.qty }) }}</li>
+          </ul>
           <div class="mt-2 flex justify-end gap-2">
             <button type="button" class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm hover:bg-gray-50" :disabled="sending" @click="confirming = false">{{ $t('Back') }}</button>
             <button type="button" class="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50" :disabled="sending" @click="save">{{ sending ? $t('Sending…') : $t('Confirm') }}</button>
@@ -101,8 +158,9 @@
 <script setup>
 import axios from 'axios';
 import { computed, onMounted, ref } from 'vue';
-import { InformationCircleIcon, PhotoIcon, PlusIcon } from '@heroicons/vue/20/solid';
-import { t, tk } from '@/i18n';
+import { ArchiveBoxIcon, ChevronDownIcon, InformationCircleIcon, PhotoIcon, PlusIcon } from '@heroicons/vue/20/solid';
+import { t, tc, tk } from '@/i18n';
+import { stockQtyLine } from '@/composables/useStockQty';
 
 const props = defineProps({
   recognitionId: { type: Number, required: true },
@@ -176,17 +234,123 @@ function add(line) {
   picking.value = false;
 }
 
+// ── Machine stock (FreezerRecognitionStock) ─────────────────────────────────────────────────────────
+const stock = ref(null);
+const stockOpen = ref(false);
+const stockLoading = ref(false);
+const stockSending = ref(false);
+const stockMessage = ref('');
+const stockMessageOk = ref(true);
+const allBaskets = ref(false);
+// channel id => the figure the person set (only rows that differ from the system).
+const targets = ref({});
+// channel id => a figure saved on its own in this pop-up: re-set after a count, whose own stock move would undo it.
+const savedHere = ref({});
+
+// Locked while the Confirm box is open: what it lists is what gets saved.
+const stockLocked = computed(() => stockSending.value || confirming.value);
+const stockUrl = () => `/ai-recognition/${props.recognitionId}/stock`;
+const saleProducts = computed(() => new Set(lines.value.filter(inPlay).map((line) => line.product_id)));
+const inSale = (basket) => saleProducts.value.has(basket.product_id);
+const target = (basket) => targets.value[basket.channel_id] ?? basket.qty;
+const isChanged = (basket) => target(basket) !== basket.qty;
+// This sale's products first; the rest of the machine on request.
+const basketsSorted = computed(() => {
+  const all = stock.value?.baskets || [];
+  return [...all.filter(inSale), ...all.filter((basket) => !inSale(basket))];
+});
+const basketsShown = computed(() => (allBaskets.value || !basketsSorted.value.some(inSale))
+  ? basketsSorted.value
+  : basketsSorted.value.filter((basket) => inSale(basket) || isChanged(basket)));
+const basketsHidden = computed(() => basketsSorted.value.length - basketsShown.value.length);
+const stockChanges = computed(() => (stock.value?.baskets || []).filter(isChanged).map((basket) => ({
+  channel_id: basket.channel_id, label: basket.label, name: basket.name, from: basket.qty, qty: target(basket),
+})));
+
+function setTarget(basket, qty) {
+  const next = { ...targets.value };
+  if (qty === basket.qty) delete next[basket.channel_id];
+  else next[basket.channel_id] = Math.max(0, Math.min(stock.value.max_qty, qty));
+  targets.value = next;
+}
+
+async function loadStock(keepTargets = false) {
+  stockLoading.value = true;
+  const before = stock.value?.baskets || [];
+  try {
+    const { data } = await axios.get(stockUrl());
+    applyStock(data, keepTargets ? before : null);
+  } catch (e) {
+    stockMessageOk.value = false;
+    stockMessage.value = e.response?.data?.message || t(tk('Could not load stock qty'));
+  } finally {
+    stockLoading.value = false;
+  }
+}
+
+// Keep a figure the person set only while its basket still holds what they saw.
+function applyStock(data, before) {
+  const seen = Object.fromEntries((before || []).map((basket) => [basket.channel_id, basket.qty]));
+  stock.value = data;
+  const next = {};
+  if (before) {
+    (data.baskets || []).forEach((basket) => {
+      const wanted = targets.value[basket.channel_id];
+      if (wanted !== undefined && seen[basket.channel_id] === basket.qty && wanted !== basket.qty) next[basket.channel_id] = wanted;
+    });
+  }
+  targets.value = next;
+}
+
+function toggleStock() {
+  stockOpen.value = !stockOpen.value;
+  if (stockOpen.value && !stock.value) loadStock();
+}
+
+function stockPayload() {
+  if (!stock.value) return [];
+  const byChannel = {};
+  Object.entries(savedHere.value).forEach(([id, qty]) => { byChannel[id] = { channel_id: Number(id), qty, expected_qty: qty }; });
+  (stock.value.baskets || []).filter(isChanged).forEach((basket) => {
+    byChannel[basket.channel_id] = { channel_id: basket.channel_id, qty: target(basket), expected_qty: basket.qty };
+  });
+  return Object.values(byChannel);
+}
+
+async function saveStockOnly() {
+  stockSending.value = true;
+  stockMessage.value = '';
+  let saved = 0;
+  try {
+    for (const change of stockChanges.value) {
+      const { data } = await axios.post(stockUrl(), { channel_id: change.channel_id, qty: change.qty, expected_qty: change.from });
+      savedHere.value = { ...savedHere.value, [change.channel_id]: change.qty };
+      saved++;
+      applyStock(data, stock.value.baskets);
+    }
+    stockMessageOk.value = true;
+    stockMessage.value = tc('Stock saved for :count basket.|Stock saved for :count baskets.', saved);
+  } catch (e) {
+    stockMessageOk.value = false;
+    stockMessage.value = e.response?.data?.message || t(tk('The request did not complete. Reload the page and check this sale before trying again.'));
+    if (e.response?.data?.baskets) applyStock(e.response.data, stock.value.baskets);
+  } finally {
+    stockSending.value = false;
+  }
+}
+
 async function save() {
   sending.value = true;
   message.value = '';
   const taken = {};
   lines.value.forEach((line) => { taken[line.product_id] = line.taken; });
   try {
-    const { data } = await axios.post(url(), { taken, amount_cents: total.value });
+    const { data } = await axios.post(url(), { taken, amount_cents: total.value, stock: stockPayload() });
     emit('saved', data);
   } catch (e) {
     if (e.response?.data?.editor) load(e.response.data.editor);
     message.value = e.response?.data?.message || t(tk('The request did not complete. Reload the page and check this sale before trying again.'));
+    if (stock.value) loadStock(true);
   } finally {
     sending.value = false;
     confirming.value = false;

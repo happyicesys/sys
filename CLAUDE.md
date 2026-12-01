@@ -1258,6 +1258,14 @@ Brian, 2026-11-21 (50001 #222: mark1's ledger held 1 Samanco, the kiosk sold 2, 
 - **Our AI** (freezer-ai) reads `stock_short` from its export and never auto-accepts such a sale ("paid for more than was
   in stock").
 Regression coverage: `tests/Feature/FreezerStockLedgerTest.php`.
+- **Staff set a basket from AI Recognition's Adjust Qty pop-up** (Brian, 2026-12-01: the video shows the customer give up
+  because the basket is already empty). The pop-up's "Machine stock" section (`FreezerRecognitionStock`, permission
+  `charge ai-recognition`) writes through `ChannelQtyAdjuster` like Setting/Edit's Stock Qty, source `ai_recognition`.
+  **A basket set together with a count is applied AFTER the count**: the count moves the ledger by its difference, and
+  the usual case (paid 1, took nothing) puts that unit BACK, so a basket zeroed first would end at 1. The figure the
+  person saw is checked before the count (a moved basket refuses the whole save, nothing charged), then each basket takes
+  it. A basket saved on its own ("Save stock only") is re-sent with a later count from the same pop-up for the same
+  reason. A charge that failed applies no basket. Regression coverage: `tests/Feature/FreezerSaleCorrectionTest.php`.
 
 ## Look-alike groups: packs a freezer camera cannot tell apart
 

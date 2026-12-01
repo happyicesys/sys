@@ -36,8 +36,9 @@ export function useStockQty(vendId) {
     return { channels, refusal, isChiller, loading, load };
 }
 
-/** One hand overwrite as "brian · 260930 11:03 pm (3 → 7)". */
+/** One hand overwrite as "brian · 260930 11:03 pm (3 → 7)", "· AI Recognition" when set from its Adjust Qty pop-up. */
 export function stockQtyLine(entry) {
     const at = entry.at ? moment(entry.at).format('YYMMDD hh:mm a') : '';
-    return (entry.who || t('unknown')) + ' · ' + at + ' (' + entry.from + ' → ' + entry.to + ')';
+    const where = entry.source === 'ai_recognition' ? ' · ' + t('AI Recognition') : '';
+    return (entry.who || t('unknown')) + ' · ' + at + ' (' + entry.from + ' → ' + entry.to + ')' + where;
 }

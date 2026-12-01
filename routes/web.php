@@ -1561,6 +1561,11 @@ Route::middleware(['auth', 'cors'])->controller(\App\Http\Controllers\SmartFreez
     Route::get('/', 'correctionEditor');
     Route::post('/', 'correct')->name('.save');
 });
+// The freezer's baskets from the same pop-up: staff who see the basket is empty set its stock (FreezerRecognitionStock).
+Route::middleware(['auth', 'cors'])->controller(\App\Http\Controllers\SmartFreezer\FreezerRecognitionController::class)->prefix('ai-recognition/{recognition}/stock')->name('ai-recognition.stock')->group(function () {
+    Route::get('/', 'stockPanel');
+    Route::post('/', 'setStock')->name('.save');
+});
 // A person checks HappyIce AI's count (right, or the right count + a note); the office Macs train on it. Moves nothing.
 Route::middleware(['auth', 'cors'])->controller(\App\Http\Controllers\SmartFreezer\FreezerRecognitionController::class)->prefix('ai-recognition/{recognition}/happyice-check')->name('ai-recognition.happyice-check')->group(function () {
     Route::get('/', 'ownAiCheckEditor');

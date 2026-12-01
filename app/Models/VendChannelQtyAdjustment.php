@@ -13,6 +13,9 @@ class VendChannelQtyAdjustment extends Model
     /** A confirmed (or undone) Smart Freezer stock-take on an ops-job item (FreezerStockTake). */
     public const SOURCE_OPS_JOB_STOCK_TAKE = 'ops_job_stock_take';
 
+    /** A Smart Freezer basket set on AI Recognition's Adjust Qty pop-up (FreezerRecognitionStock). */
+    public const SOURCE_AI_RECOGNITION = 'ai_recognition';
+
     protected $fillable = [
         'vend_id',
         'vend_channel_id',
