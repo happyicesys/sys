@@ -116,15 +116,15 @@ class NewSkuBackfillTest extends TestCase
         $this->assertSame(VendProductArrival::SOURCE_SEED, $this->row($vend, 'X')->source);
     }
 
-    public function test_back_within_60_days_keeps_old_and_back_after_longer_is_new(): void
+    public function test_back_within_3_days_keeps_old_and_back_after_longer_is_new(): void
     {
         $withXY = $this->mapping(['A', 'X', 'Y']);
         $withX = $this->mapping(['A', 'X']);
         $onlyA = $this->mapping(['A']);
         $vend = $this->vend(2500, $withXY);
-        // Y leaves 08-05 and returns 10-20 (76 days): NEW. X leaves 09-10 and returns 10-20 (40 days): old.
-        $this->switched($vend, $withXY, $withX, '2026-08-05 10:00:00');
-        $this->switched($vend, $withX, $onlyA, '2026-09-10 10:00:00');
+        // Y leaves 10-02 and returns 10-20 (18 days): NEW. X leaves 10-18 and returns 10-20 (2 days): old.
+        $this->switched($vend, $withXY, $withX, '2026-10-02 10:00:00');
+        $this->switched($vend, $withX, $onlyA, '2026-10-18 10:00:00');
         $this->switched($vend, $onlyA, $withXY, '2026-10-20 10:00:00');
         $this->launch($vend);
 

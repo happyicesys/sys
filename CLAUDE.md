@@ -1216,8 +1216,9 @@ mapping / returned / backfill):
 - **Recorded on every menu read** (`/thumbnails`, `/menu` call `newUntilByProduct`, which syncs first, so a board that
   re-reads right after a mapping change already sees it) and by the hourly `menu:track-new-skus` scan. A sync writes
   only on a change: a SKU first seen, gone from the mapping (`left_at`), or back.
-- **Back within `RETURN_AFTER_DAYS` (60) keeps what it had** (old stays old, NEW stays NEW); back after a longer absence
-  arrives again as NEW (`returned`). Absence is only what was SEEN to leave (`left_at`), so a machine nobody read for
+- **Back within `RETURN_AFTER_DAYS` (3) keeps what it had** (old stays old, NEW stays NEW); back after a longer absence
+  arrives again as NEW (`returned`). Brian, 2026-12-01: 3 days (was 60), only to absorb noise — a SKU swapped out and
+  straight back. Absence is only what was SEEN to leave (`left_at`), so a machine nobody read for
   months never turns new again.
 - **A machine seen for the first time takes its mapping as the baseline** (`seed`): a new installation does not badge
   every tile. Only a CHANGE after that is new.
@@ -1225,7 +1226,7 @@ mapping / returned / backfill):
   lights up; only changes from launch on are new. **Revised 2026-11-30** (Brian, on 2101 + 2299 showing no NEW: their
   October switches predate launch): `menu:backfill-new-skus [--since=2026-10-01] [--vend=] [--apply]`
   (`App\Services\Menu\NewSkuBackfill`) replays each machine's mapping switches from `user_logs` (Vend
-  `product_mapping_id` [old, new], from `since` − 60 days) with the live rules and turns a still-on SEED row NEW
+  `product_mapping_id` [old, new], from `since` − `RETURN_AFTER_DAYS`) with the live rules and turns a still-on SEED row NEW
   (`source` backfill, `arrived_at` = the switch) when the SKU arrived at a switch on/after `since`. Only seed rows
   change; a machine's first bind ([null, X]) is its baseline. It cannot see a scheduled upcoming-mapping switch (not in
   `user_logs`) or an in-place mapping edit (items are rewritten, so old mappings are read as they are today).

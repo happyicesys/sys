@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\Log;
  * NO expiry (Brian, 2026-11-16): it stays NEW until it leaves that machine's mapping.
  *
  * A SKU that left the machine and comes back within RETURN_AFTER_DAYS keeps what it had (old
- * stays old, new stays new); one that was gone for longer arrives again as NEW.
+ * stays old, new stays new); one that was gone for longer arrives again as NEW. The window only
+ * absorbs noise — a SKU swapped out and straight back (Brian, 2026-12-01: 3 days, was 60).
  *
  * The apps (big board 328+, freezer 58+) get `new_until` (ISO-8601) on each menu row while
  * the SKU is new and draw the badge until that time; with no expiry it is always NO_EXPIRY.
@@ -28,7 +29,7 @@ use Illuminate\Support\Facades\Log;
 final class NewSkuBadge
 {
     /** A SKU away from the machine for longer than this arrives again as NEW. */
-    public const RETURN_AFTER_DAYS = 60;
+    public const RETURN_AFTER_DAYS = 3;
 
     /** `new_until` while a SKU is new: the apps draw until this moment, so it is far away. */
     public const NO_EXPIRY = '2099-12-31 23:59:59';

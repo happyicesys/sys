@@ -19,7 +19,7 @@ use Tests\TestCase;
  * Menu NEW badge (Brian, 2026-11-15; no expiry 2026-11-16): a SKU is NEW on a machine once it appears in
  * THAT machine's product mapping after launch, until it leaves it — new to the machine, not to the company. Pinned: the `new_until`
  * key on /thumbnails and /menu rows (absent on every other row), per-machine dates on a shared
- * mapping, no expiry (until the SKU leaves), the "back within 60 days keeps what it had" rule, the deploy-day seed and a
+ * mapping, no expiry (until the SKU leaves), the "back within 3 days keeps what it had" rule, the deploy-day seed and a
  * menu still served when the table is missing.
  */
 class NewSkuBadgeTest extends TestCase
@@ -145,7 +145,7 @@ class NewSkuBadgeTest extends TestCase
         $this->assertSame(2, VendProductArrival::where('vend_id', $vend->id)->where('source', 'seed')->count());
     }
 
-    public function test_back_within_60_days_is_not_new_but_after_longer_it_arrives_again(): void
+    public function test_back_within_3_days_is_not_new_but_after_longer_it_arrives_again(): void
     {
         $vend = $this->makeVend(2031);
         $row = VendProductArrival::create([
@@ -156,16 +156,16 @@ class NewSkuBadgeTest extends TestCase
         NewSkuBadge::sync($vend);
         $this->assertTrue($row->fresh()->left_at->eq(now()), 'the departure is seen');
 
-        $this->travel(40)->days();
+        $this->travel(2)->days();
         ProductMappingItem::create(['product_mapping_id' => $this->mapping->id, 'channel_code' => '11', 'product_id' => $this->old->id]);
         NewSkuBadge::sync($vend);
         $this->assertNull($row->fresh()->left_at);
-        $this->assertSame(VendProductArrival::SOURCE_SEED, $row->fresh()->source, 'gone 40 days: still old');
+        $this->assertSame(VendProductArrival::SOURCE_SEED, $row->fresh()->source, 'gone 2 days: still old');
         $this->assertArrayNotHasKey('new_until', $this->thumbnails($vend)['11']);
 
         ProductMappingItem::where('product_id', $this->old->id)->delete();
         NewSkuBadge::sync($vend);
-        $this->travel(61)->days();
+        $this->travel(4)->days();
         ProductMappingItem::create(['product_mapping_id' => $this->mapping->id, 'channel_code' => '11', 'product_id' => $this->old->id]);
         NewSkuBadge::sync($vend);
         $this->assertTrue($row->fresh()->arrived_at->eq(now()));
