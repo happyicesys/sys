@@ -42,6 +42,14 @@ class OpsJobItemChannelResource extends JsonResource
             'vend_code' => $this->vend_code,
             'vmc_before_qty' => $this->vmc_before_qty,
             'vmc_after_qty' => $this->vmc_after_qty,
+            // Smart Freezer Driver tasks (FreezerStockTake). Count diff / total adjustment are derived.
+            'task_stock_take' => (bool) $this->task_stock_take,
+            'task_check_expired' => (bool) $this->task_check_expired,
+            'stocktake_system_qty' => $this->stocktake_system_qty,
+            'stocktake_counted_qty' => $this->stocktake_counted_qty,
+            'stocktake_removed_qty' => $this->stocktake_removed_qty,
+            'stocktake_count_diff' => $this->resource->stockTakeCountDiff(),
+            'stocktake_total_adjustment' => $this->resource->stockTakeTotalAdjustment(),
             'virtual_is_error' => $this->virtual_is_error,
             // Blind SKU: suggested per-flavour To-Pick split (parent housings only).
             'blind_children' => $this->blind_children ?? null,

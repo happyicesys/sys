@@ -359,6 +359,15 @@ class RolePermissionSyncSeeder extends Seeder
             ],
 
             [
+                'ops-job-driver-tasks',
+                ['update'],
+                // 2026-11-29 (Daniel's spec v8, Brian): the Planner ticks Stock-take / Chk Expired/defect per
+                // SKU on a Pending Smart Freezer job item, and undoes a confirmed stock-take. Office roles only:
+                // pickers and drivers see the ticks read-only (the driver CONFIRMS on 'update operations').
+                ['superadmin', 'admin', 'supervisor', 'operator_admin', 'operator_supervisor'],
+            ],
+
+            [
                 'operation-jobs',
                 ['read', 'export', 'create', 'update', 'delete', 'admin-access'],
                 // 2026-08-13 sheet: + sup_driver (Daily Jobs > Jobs, row 17).

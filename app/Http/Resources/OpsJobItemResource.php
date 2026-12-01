@@ -71,6 +71,9 @@ class OpsJobItemResource extends JsonResource
             'remarks_updated_by' => $this->remarks_updated_by,
             'remarksUpdatedBy' => UserResource::make($this->whenLoaded('remarksUpdatedBy')),
             'sequence' => $this->sequence,
+            // Smart Freezer Driver tasks: when / who confirmed the on-site stock-take.
+            'stocktake_confirmed_at' => $this->stocktake_confirmed_at?->format('j M H:i'),
+            'stocktake_confirmed_by_name' => $this->relationLoaded('stocktakeConfirmedBy') ? $this->stocktakeConfirmedBy?->name : null,
             'status_at' => isset($this->status_at) ? Carbon::parse($this->status_at)->format('ymd h:i a (D)') : '',
             'statusBy' => UserResource::make($this->whenLoaded('statusBy')),
             'status' => $this->status,

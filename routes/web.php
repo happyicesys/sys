@@ -635,6 +635,10 @@ Route::middleware(['auth', 'cors'])->group(function () {
         // Smart Freezer driver door on an item — same driver-level rule, inside the controller.
         Route::post('/items/{id}/freezer-open-door', [\App\Http\Controllers\SmartFreezer\FreezerOpsJobItemController::class, 'openDoor'])->name('ops-job-items.freezer-open-door');
         Route::get('/items/{id}/freezer-open-door/{cmdId}', [\App\Http\Controllers\SmartFreezer\FreezerOpsJobItemController::class, 'doorStatus'])->name('ops-job-items.freezer-door-status');
+        // Smart Freezer Driver tasks (Daniel's spec v8): office ticks while Pending, driver stock-take after Open Door.
+        Route::post('/items/{id}/driver-tasks', [\App\Http\Controllers\SmartFreezer\FreezerStockTakeController::class, 'setTasks'])->name('ops-job-items.driver-tasks');
+        Route::post('/items/{id}/stock-take', [\App\Http\Controllers\SmartFreezer\FreezerStockTakeController::class, 'confirm'])->name('ops-job-items.stock-take');
+        Route::post('/items/{id}/stock-take/undo', [\App\Http\Controllers\SmartFreezer\FreezerStockTakeController::class, 'undo'])->name('ops-job-items.stock-take.undo');
         Route::get('/summary', [OpsJobController::class, 'summary'])->name('ops-jobs.summary');
         Route::get('/', [OpsJobController::class, 'index'])->name('ops-jobs');
         Route::get('/create', [OpsJobController::class, 'create']);

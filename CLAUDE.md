@@ -1287,6 +1287,27 @@ read as either. `App\Services\SmartFreezer\LookalikeGroups` is the one rule and 
 - The group list follows the viewer's product scope (`ProductOwners`): a group with none of their products is hidden.
 Regression coverage: `tests/Feature/ProductLookalikeGroupTest.php`.
 
+## Smart Freezer job item: Driver tasks (stock-take + expired/defect)
+
+Daniel's spec v8 (2026-11-28, `docs/smart-freezer-job/`), Brian's answers 2026-11-29. `App\Services\Freezer\FreezerStockTake`
+is the only writer of the task ticks (`ops_job_item_channels.task_stock_take` / `task_check_expired`), the
+`stocktake_*` columns, `ops_job_items.stocktake_confirmed_*` and `stock_loss_records`. Smart Freezer items with NO Stock
+Action only; vending machines and chillers are untouched, and setting a Stock Action (item or job) clears the ticks.
+- **Pending:** a Planner (`update ops-job-driver-tasks`: superadmin, admin, supervisor, operator_admin,
+  operator_supervisor) ticks per SKU on the item page, saved at once; pickers and drivers see them read-only. A Pending
+  freezer item shows no photo boxes. Ticks change no pick figure.
+- **Picked, after Open Door** (an `ok` ops-job `unlock` on that freezer since `picked_at`, or the driver's "Door already
+  open?" link): only the ticked SKUs show, every other section hides until Confirm. Stock-Take Qty is prefilled with the
+  live qty; Removed starts at "?" and must be chosen. Confirm (assigned driver or `update operations`) sets each SKU to
+  counted − removed in `vend_channels.qty` (the freezer's ledger: it reads `/menu` `stock`, nudged at once), refusing if
+  the qty moved since the page loaded. Nothing goes back to the warehouse (no ProductMovement); each change is a
+  `vend_channel_qty_adjustments` row (`ops_job_stock_take`) and each non-zero part a loss row (COUNT_DIFF signed,
+  EXPIRED_DEFECT negative). Stock In and Undo Picked are refused server-side until confirm / until undo.
+- **Undo** (Planner, item still Picked) reverses exactly what moved, marks loss rows `reversed_at`, keeps the ticks.
+- Stock In then adds the refill on the new count as always, and its line `qty` snapshot is the counted figure, so
+  `freezer:rebuild-stock` starts from it. A T05 hold decided after the count moves the ledger again; the page only warns.
+Regression coverage: `tests/Feature/FreezerStockTakeTest.php` (the spec's worked example).
+
 ## Emptied mappings deactivate themselves 3 days after the last machine left
 
 Brian, 2026-11-21: ops deactivated old mappings by hand once every machine had moved to the upcoming one.

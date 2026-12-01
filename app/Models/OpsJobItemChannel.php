@@ -26,6 +26,13 @@ class OpsJobItemChannel extends Model
         'qty',
         'replaces_ops_job_item_channel_id',
         'saved_picked_qty',
+        // Smart Freezer Driver tasks (FreezerStockTake is the only writer).
+        'task_stock_take',
+        'task_check_expired',
+        'stocktake_system_qty',
+        'stocktake_counted_qty',
+        'stocktake_removed_qty',
+        'stocktake_applied_qty',
         'vend_channel_id',
         'vend_channel_code',
         'vend_code',
@@ -35,7 +42,35 @@ class OpsJobItemChannel extends Model
 
     protected $casts = [
         'error_settled_at' => 'datetime',
+        'task_stock_take' => 'boolean',
+        'task_check_expired' => 'boolean',
     ];
+
+    /** Ticked for a Smart Freezer driver task (stock-take and/or expired / defect check). */
+    public function hasDriverTask(): bool
+    {
+        return (bool) $this->task_stock_take || (bool) $this->task_check_expired;
+    }
+
+    /** Counted − system qty; null when the SKU was not ticked for stock-take or not confirmed. */
+    public function stockTakeCountDiff(): ?int
+    {
+        if ($this->stocktake_counted_qty === null || $this->stocktake_system_qty === null) {
+            return null;
+        }
+
+        return (int) $this->stocktake_counted_qty - (int) $this->stocktake_system_qty;
+    }
+
+    /** Count diff − removed; null until the stock-take is confirmed for this SKU. */
+    public function stockTakeTotalAdjustment(): ?int
+    {
+        if ($this->stocktake_system_qty === null) {
+            return null;
+        }
+
+        return (int) ($this->stockTakeCountDiff() ?? 0) - (int) ($this->stocktake_removed_qty ?? 0);
+    }
 
     // relationships
     public function opsJob()

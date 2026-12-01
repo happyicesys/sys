@@ -701,7 +701,15 @@ class OpsJobController extends Controller
     public function confirmItem(Request $request, $id)
     {
         // What the person pressed is the status the page was on, i.e. the status this request read.
-        $seen = (string) $this->scopedOpsJobItem($id)->status;
+        $scoped = $this->scopedOpsJobItem($id);
+        $seen = (string) $scoped->status;
+
+        // Smart Freezer Driver tasks: Stock In waits for the confirmed stock-take (spec v8 R13/R14).
+        if (\App\Services\Freezer\FreezerStockTake::blocksStockIn($scoped)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'stock_take' => __('Confirm the stock-take first: the office marked SKUs to count or check.'),
+            ]);
+        }
 
         // A double tap on a slow link (or a retry) sends this twice. The branch is one transaction
         // that claims the item under a row lock, AT the status this request saw (audit STK-01): the
@@ -1692,6 +1700,7 @@ class OpsJobController extends Controller
                 'undoFlaggedBy:id,name',
                 'undoPickedBy:id,name',
                 'undoVerifiedBy:id,name',
+                'stocktakeConfirmedBy:id,name',
                 'vendChannelRecord',
                 'verifiedBy',
             ])
@@ -1780,7 +1789,26 @@ class OpsJobController extends Controller
                 : (SellingPrice::TYPE_MAPPINGS[$referencePriceType] ?? ('RP'.$referencePriceType)),
             'referencePrices' => $referencePrices,
             'upcomingSkuCapacities' => $this->upcomingSkuCapacities($opsJobItem),
+            // Smart Freezer Driver tasks (spec v8): who may tick / undo, whether the restock door has
+            // opened, and card holds still undecided. A closure: the page reloads it alone after Open Door.
+            'freezerStockTake' => fn () => $this->freezerStockTakeProp($opsJobItem->id),
         ]);
+    }
+
+    /** @return array{can_plan: bool, applies: bool, door_opened: ?array, undecided_sales: int}|null */
+    private function freezerStockTakeProp(int $itemId): ?array
+    {
+        $item = OpsJobItem::with('vend:id,machine_type')->find($itemId);
+        if (! $item || ! $item->vend || ! $item->vend->isSmartFreezer()) {
+            return null;
+        }
+
+        return [
+            'can_plan' => \App\Services\Freezer\FreezerStockTake::canPlan(auth()->user()),
+            'applies' => \App\Services\Freezer\FreezerStockTake::applies($item),
+            'door_opened' => \App\Services\Freezer\FreezerStockTake::doorOpened($item),
+            'undecided_sales' => (string) $item->status === OpsJob::STATUS_PICKED ? \App\Services\Freezer\FreezerStockTake::undecidedSales($item) : 0,
+        ];
     }
 
     /**
@@ -2236,7 +2264,15 @@ class OpsJobController extends Controller
 
     public function undoItemStatus($id)
     {
-        $seen = (string) $this->scopedOpsJobItem($id)->status;
+        $scoped = $this->scopedOpsJobItem($id);
+        $seen = (string) $scoped->status;
+
+        // Undo Picked rewrites each line's qty to the picking snapshot: undo the stock-take first.
+        if (\App\Services\Freezer\FreezerStockTake::blocksUndoPicked($scoped)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'stock_take' => __('Undo the stock-take first, then Undo Picked.'),
+            ]);
+        }
 
         // Same claim as confirmItem: a double-tapped Undo Stock In takes a freezer's refill back
         // out once, and never turns into an Undo Picked.
@@ -2522,6 +2558,11 @@ class OpsJobController extends Controller
             'stock_action_type' => $stockActionType,
         ]);
 
+        // Driver tasks are for a plain freezer visit only (Brian, 2026-11-29): a Stock Action clears the ticks.
+        if ($stockActionType) {
+            \App\Services\Freezer\FreezerStockTake::clearTasks($opsJobItem);
+        }
+
         if ($stockActionType === 'implement_new_mapping') {
             $this->applyNewMappingToItem($opsJobItem);
         } elseif (in_array($stockActionType, OpsJobItem::AUTO_PICK_STOCK_ACTIONS, true)) {
@@ -2632,6 +2673,9 @@ class OpsJobController extends Controller
             }
 
             $item->update(['stock_action_type' => $request->stock_action_type]);
+            if ($request->stock_action_type) {
+                \App\Services\Freezer\FreezerStockTake::clearTasks($item);
+            }
             if ($request->stock_action_type === 'implement_new_mapping') {
                 $this->applyNewMappingToItem($item);
             } elseif (in_array($request->stock_action_type, OpsJobItem::AUTO_PICK_STOCK_ACTIONS, true)) {

@@ -85,9 +85,13 @@ class OpsJobItem extends Model
         'vend_channel_record_id',
         'verified_at',
         'verified_by',
+        // Smart Freezer Driver tasks (FreezerStockTake is the only writer).
+        'stocktake_confirmed_at',
+        'stocktake_confirmed_by',
     ];
 
     protected $casts = [
+        'stocktake_confirmed_at' => 'datetime',
         'completed_at' => 'datetime',
         'cancelled_at' => 'datetime',
         'cms_transaction_at' => 'datetime',
@@ -239,6 +243,16 @@ class OpsJobItem extends Model
     public function verifiedBy()
     {
         return $this->belongsTo(User::class, 'verified_by');
+    }
+
+    public function stocktakeConfirmedBy()
+    {
+        return $this->belongsTo(User::class, 'stocktake_confirmed_by');
+    }
+
+    public function stockLossRecords()
+    {
+        return $this->hasMany(StockLossRecord::class);
     }
 
     /* ----------------------------------------------------------------------

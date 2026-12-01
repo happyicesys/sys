@@ -10,6 +10,9 @@ class VendChannelQtyAdjustment extends Model
 {
     public const SOURCE_SETTING_EDIT = 'setting_edit';
 
+    /** A confirmed (or undone) Smart Freezer stock-take on an ops-job item (FreezerStockTake). */
+    public const SOURCE_OPS_JOB_STOCK_TAKE = 'ops_job_stock_take';
+
     protected $fillable = [
         'vend_id',
         'vend_channel_id',
