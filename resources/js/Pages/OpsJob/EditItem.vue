@@ -524,7 +524,8 @@
               </div>
             </dl>
           </div>
-          <div class="flex md:justify-between mb-2 px-4 py-3" v-show="!stockTakeFocus">
+          <!-- Phone: one full-width button per row (Brian, 2026-12-02); md up: one row as before. -->
+          <div class="flex flex-col gap-2 md:flex-row md:justify-between md:gap-0 mb-2 px-4 py-3" v-show="!stockTakeFocus">
             <!--
               Left-aligned button cluster — groups the bulk-edit
               shortcuts (Bypass/Abide Capped Qty + Zero-up To Pick Qty)
@@ -532,10 +533,10 @@
               the outer flex justify-between, which still keeps "Save
               Remarks" anchored to the right.
             -->
-            <div class="flex">
+            <div class="flex flex-col gap-2 md:flex-row md:gap-0">
               <Button
                   type="button"
-                  class="px-2 py-2 ml-1 text-xs md:text-md flex space-x-1 bg-yellow-500 hover:bg-yellow-600 text-black w-full md:w-fit"
+                  class="px-2 py-2 md:ml-1 min-h-[44px] md:min-h-0 justify-center md:justify-start text-sm md:text-md flex space-x-1 bg-yellow-500 hover:bg-yellow-600 text-black w-full md:w-fit"
                   @click.prevent="onIsIgnoreLimitClicked()"
                   v-if="!opsJobItem.is_ignore_limit"
               >
@@ -548,7 +549,7 @@
               </Button>
               <Button
                   type="button"
-                  class="px-2 py-2 ml-1 text-xs md:text-md flex space-x-1 bg-yellow-500 hover:bg-yellow-600 text-black w-full md:w-fit"
+                  class="px-2 py-2 md:ml-1 min-h-[44px] md:min-h-0 justify-center md:justify-start text-sm md:text-md flex space-x-1 bg-yellow-500 hover:bg-yellow-600 text-black w-full md:w-fit"
                   @click.prevent="onIsIgnoreLimitClicked()"
                   v-if="opsJobItem.is_ignore_limit"
               >
@@ -573,7 +574,7 @@
               -->
               <Button
                   type="button"
-                  class="px-2 py-2 ml-1 text-xs md:text-md flex space-x-1 bg-slate-500 hover:bg-slate-600 text-white w-full md:w-fit"
+                  class="px-2 py-2 md:ml-1 min-h-[44px] md:min-h-0 justify-center md:justify-start text-sm md:text-md flex space-x-1 bg-slate-500 hover:bg-slate-600 text-white w-full md:w-fit"
                   @click.prevent="onZeroUpPickQtyClicked()"
                   v-if="opsJobItem.status == 1"
               >
@@ -587,7 +588,7 @@
             </div>
             <Button
                 type="button"
-                class="px-2 py-2 ml-1 text-xs md:text-md flex space-x-1 bg-green-500 hover:bg-green-600 text-white w-full md:w-fit"
+                class="px-2 py-2 md:ml-1 min-h-[44px] md:min-h-0 justify-center md:justify-start text-sm md:text-md flex space-x-1 bg-green-500 hover:bg-green-600 text-white w-full md:w-fit"
                 @click.prevent="onSaveRemarksClicked()"
             >
               <span class="flex space-x-1 items-center">
