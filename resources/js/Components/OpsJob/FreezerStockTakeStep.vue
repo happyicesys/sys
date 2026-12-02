@@ -5,7 +5,8 @@
     office marked, from the moment the item is Picked (Brian, 2026-12-01: the Stock In table never shows
     before the stock-take). Until the before photo and Open Door, `locked` names the missing step and every
     box stays shut. Once open the driver counts them (Stock-Take Qty, prefilled with the system qty) and
-    chooses how many expired / defective units came out (Removed, "?" until chosen, 0 allowed). A SKU ticked only
+    chooses how many expired / defective units came out (Removed, starting at 0 — Brian, 2026-12-02: no "?" to
+    choose first). A SKU ticked only
     for the check shows the count too, prefilled: Removed is capped by it, so a basket the system reads low
     (CC-02 at 0, 2026-12-02) is counted up first.
     Confirm stock-take sets each SKU to counted − removed in ConnectVend; the freezer reads that count.
@@ -13,7 +14,7 @@
   -->
   <div class="mb-3 space-y-3">
     <div class="rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
-      <b>{{ $t('Step c · Stock-take & Chk Expired/defect') }}</b>
+      <b>{{ $t('Step c · Stock-take & New in first · Remove Expired/Defect') }}</b>
       — {{ $tc(':count SKU to count or check.|:count SKUs to count or check.', lines.length) }}
       {{ $t('Count the stock and remove expired / defect items. Then put new stock in first, old stock on top.') }}
       <div v-if="locked" class="mt-1 font-semibold text-sky-800">
@@ -69,8 +70,7 @@
             <select v-if="line.task_check_expired"
               class="h-11 w-20 rounded-md pl-2 pr-6 text-center text-base font-semibold"
               :class="removedClass(line)" :disabled="!!locked"
-              :value="removed[line.id] == null ? '' : removed[line.id]" @change="onRemovedChange(line, $event.target.value)">
-              <option value="">?</option>
+              :value="removedOf(line)" @change="onRemovedChange(line, $event.target.value)">
               <option v-for="n in removedOptions(line)" :key="n" :value="n">{{ n }}</option>
             </select>
             <div v-else class="flex h-11 w-20 items-center justify-center text-gray-400">—</div>
@@ -127,8 +127,7 @@
               <select v-if="line.task_check_expired"
                 class="w-20 rounded-md pl-1.5 pr-5 text-center font-semibold"
                 :class="removedClass(line)" :disabled="!!locked"
-                :value="removed[line.id] == null ? '' : removed[line.id]" @change="onRemovedChange(line, $event.target.value)">
-                <option value="">?</option>
+                :value="removedOf(line)" @change="onRemovedChange(line, $event.target.value)">
                 <option v-for="n in removedOptions(line)" :key="n" :value="n">{{ n }}</option>
               </select>
               <span v-else class="text-gray-400">—</span>
@@ -220,7 +219,7 @@ function onCountInput(line, value) {
   countEntries[line.id] = value === '' ? '' : Number(value)
   // Removed can never be more than what is in the freezer: a lower count resets a larger choice.
   const max = countedNumber(line)
-  if (max != null && removed[line.id] != null && removed[line.id] > max) removed[line.id] = null
+  if (max != null && removedOf(line) > max) removed[line.id] = max
 }
 
 // The phone's − / + buttons: one unit at a time from what the box shows now, never below 0.
@@ -230,7 +229,7 @@ function step(line, delta) {
 }
 
 function onRemovedChange(line, value) {
-  removed[line.id] = value === '' ? null : Number(value)
+  removed[line.id] = Number(value) || 0
 }
 
 function checkOnlyHint(line) {
@@ -249,16 +248,20 @@ function removedOptions(line) {
   return Array.from({ length: Math.max(0, max) + 1 }, (_, i) => i)
 }
 
+// Removed starts at 0 (Brian, 2026-12-02): the driver changes it only when something came out.
+function removedOf(line) {
+  return removed[line.id] ?? 0
+}
+
 function removedClass(line) {
   if (props.locked) return 'border-gray-300 bg-gray-100 text-gray-400'
-  return removed[line.id] == null ? 'border-2 border-red-500 text-red-600' : 'border-gray-300 text-gray-900'
+  return removedOf(line) > 0 ? 'border-2 border-red-400 text-red-700' : 'border-gray-300 text-gray-900'
 }
 
 function adjustment(line) {
   const c = countedNumber(line)
   if (c == null) return null
-  if (line.task_check_expired && removed[line.id] == null) return null
-  return (c - Number(line.qty)) - (line.task_check_expired ? removed[line.id] : 0)
+  return (c - Number(line.qty)) - (line.task_check_expired ? removedOf(line) : 0)
 }
 
 function adjustmentText(line) {
@@ -279,9 +282,6 @@ const blocker = computed(() => {
     if (countedNumber(line) == null) {
       return t('Enter Stock-Take Qty for :sku', { sku: skuName(line) })
     }
-    if (line.task_check_expired && removed[line.id] == null) {
-      return t('Choose Removed qty for :sku (0 if none)', { sku: skuName(line) })
-    }
   }
   return null
 })
@@ -299,7 +299,7 @@ async function onConfirm() {
         id: line.id,
         system_qty: Number(line.qty),
         counted_qty: countedForSubmit(line),
-        removed_qty: line.task_check_expired ? removed[line.id] : null,
+        removed_qty: line.task_check_expired ? removedOf(line) : null,
       })),
     })
     toast.success(t('Stock-take confirmed'), { timeout: 3000 })
