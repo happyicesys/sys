@@ -1318,7 +1318,7 @@ freezer menu nudge for a chiller.
   ticked SKUs do. Stock-Take Qty is prefilled with the
   live qty; Removed starts at 0 (Brian, 2026-12-02: no "?" to pick first; the server still refuses an empty value). A SKU ticked only for Chk Expired/defect shows the count too
   (Brian, 2026-12-02, job 61159: CC-02 read 0 with expired packs in the basket, so Removed offered only 0), prefilled
-  and sent only when changed; Removed is capped by it and a changed count is a COUNT_DIFF row like any other. Confirm (assigned driver or `update operations`) sets each SKU to
+  and sent only when changed; a changed count is a COUNT_DIFF row like any other. Removed offers up to the count + 2 (Brian, 2026-12-02: "Allow 2 more qty from the current qty"); removing more than the count sends the count as the removed number (the packs were there), so the SKU ends at 0 — the server still refuses removed > counted. Confirm (assigned driver or `update operations`) sets each SKU to
   counted − removed in `vend_channels.qty` (the freezer's ledger: it reads `/menu` `stock`, nudged at once), refusing if
   the qty moved since the page loaded. Nothing goes back to the warehouse (no ProductMovement); each change is a
   `vend_channel_qty_adjustments` row (`ops_job_stock_take`) and each non-zero part a loss row (COUNT_DIFF signed,

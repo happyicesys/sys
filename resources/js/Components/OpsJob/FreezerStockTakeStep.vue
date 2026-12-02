@@ -7,8 +7,9 @@
     box stays shut. Once open the driver counts them (Stock-Take Qty, prefilled with the system qty) and
     chooses how many expired / defective units came out (Removed, starting at 0 — Brian, 2026-12-02: no "?" to
     choose first). A SKU ticked only
-    for the check shows the count too, prefilled: Removed is capped by it, so a basket the system reads low
-    (CC-02 at 0, 2026-12-02) is counted up first.
+    for the check shows the count too, prefilled. Removed offers up to 2 more than the count (Brian, 2026-12-02: CC-02
+    read 0 with expired packs in the basket); removing more than the count means those packs were there, so the
+    count is taken as the removed number (effectiveCount) and the SKU ends at 0.
     Confirm stock-take sets each SKU to counted − removed in ConnectVend; the freezer reads that count.
     The server (FreezerStockTake::confirm) re-checks every rule.
   -->
@@ -76,7 +77,8 @@
             <div v-else class="flex h-11 w-20 items-center justify-center text-gray-400">—</div>
           </div>
         </div>
-        <div v-if="!line.task_stock_take" class="mt-2 text-xs text-gray-500">{{ checkOnlyHint(line) }}</div>
+        <div v-if="raisedNote(line)" class="mt-2 rounded bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800">{{ raisedNote(line) }}</div>
+        <div v-else-if="!line.task_stock_take" class="mt-2 text-xs text-gray-500">{{ checkOnlyHint(line) }}</div>
       </div>
     </div>
 
@@ -121,7 +123,8 @@
               <input type="number" min="0" :max="MAX_QTY" step="1" inputmode="numeric"
                 class="w-20 rounded-md border-2 border-indigo-400 px-1 text-center font-semibold focus:border-indigo-600 focus:ring-indigo-600 disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-400"
                 :disabled="!!locked" :value="counted(line)" @input="onCountInput(line, $event.target.value)" />
-              <div v-if="!line.task_stock_take" class="mx-auto mt-1 max-w-[10rem] text-xs text-gray-500">{{ checkOnlyHint(line) }}</div>
+              <div v-if="raisedNote(line)" class="mx-auto mt-1 max-w-[10rem] rounded bg-amber-50 px-1 py-0.5 text-xs font-medium text-amber-800">{{ raisedNote(line) }}</div>
+              <div v-else-if="!line.task_stock_take" class="mx-auto mt-1 max-w-[10rem] text-xs text-gray-500">{{ checkOnlyHint(line) }}</div>
             </td>
             <td class="bg-red-50/40 px-2 py-3 text-center">
               <select v-if="line.task_check_expired"
@@ -217,9 +220,9 @@ function countedNumber(line) {
 
 function onCountInput(line, value) {
   countEntries[line.id] = value === '' ? '' : Number(value)
-  // Removed can never be more than what is in the freezer: a lower count resets a larger choice.
-  const max = countedNumber(line)
-  if (max != null && removedOf(line) > max) removed[line.id] = max
+  // Removed reaches at most REMOVED_EXTRA above the count: a lower count resets a larger choice.
+  const c = countedNumber(line)
+  if (c != null && removedOf(line) > c + REMOVED_EXTRA) removed[line.id] = c + REMOVED_EXTRA
 }
 
 // The phone's − / + buttons: one unit at a time from what the box shows now, never below 0.
@@ -233,18 +236,36 @@ function onRemovedChange(line, value) {
 }
 
 function checkOnlyHint(line) {
-  return t('Found a different number? Change the count first, then choose Removed.')
+  return t('Found a different number? Change the count, or choose Removed (up to 2 more than the count).')
+}
+
+// Removing more than the count means those packs were in the basket: the count is taken as the removed number,
+// so the SKU ends at 0 and the count diff shows the packs the system missed. The driver's own entry is kept, so
+// the Removed list does not grow with each choice.
+function effectiveCount(line) {
+  const c = countedNumber(line)
+  if (c == null) return null
+  return line.task_check_expired ? Math.max(c, removedOf(line)) : c
+}
+
+function raisedNote(line) {
+  const c = countedNumber(line)
+  const e = effectiveCount(line)
+  if (c == null || e === c) return null
+  return t('Count taken as :count: the removed packs were in the basket.', { count: e })
 }
 
 // What goes to the server as counted_qty: always for a Stock-take SKU; for a check-only SKU only when changed.
 function countedForSubmit(line) {
-  if (line.task_stock_take) return countedNumber(line)
-  const c = countedNumber(line)
+  const c = effectiveCount(line)
+  if (line.task_stock_take) return c
   return c !== Number(line.qty) ? c : null
 }
 
+// Brian, 2026-12-02: "Allow 2 more qty from the current qty" — Removed runs 0 … count + 2.
+const REMOVED_EXTRA = 2
 function removedOptions(line) {
-  const max = countedNumber(line) ?? Number(line.qty)
+  const max = (countedNumber(line) ?? Number(line.qty)) + REMOVED_EXTRA
   return Array.from({ length: Math.max(0, max) + 1 }, (_, i) => i)
 }
 
@@ -259,7 +280,7 @@ function removedClass(line) {
 }
 
 function adjustment(line) {
-  const c = countedNumber(line)
+  const c = effectiveCount(line)
   if (c == null) return null
   return (c - Number(line.qty)) - (line.task_check_expired ? removedOf(line) : 0)
 }
