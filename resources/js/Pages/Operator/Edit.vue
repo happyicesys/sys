@@ -417,6 +417,12 @@
               :can-edit="permissions.includes('update operators')"
             />
 
+            <OperatorFreezerPasscodeSection
+              v-if="form.id && props.hasSmartFreezer"
+              :operator-id="form.id"
+              :can-edit="permissions.includes('update operators')"
+            />
+
             <div class="sm:col-span-6 pt-2 pb-1 md:pt-5 md:pb-3" v-if="form.id">
                 <div class="relative">
                   <div class="absolute inset-0 flex items-center" aria-hidden="true">
@@ -830,6 +836,7 @@ import MultiSelect from '@/Components/MultiSelect.vue';
 import SearchVendCodeWithOperatorInput from '@/Components/SearchVendCodeWithOperatorInput.vue';
 import AccessBindingSection from '@/Components/AccessBindingSection.vue';
 import GatewayKeyCell from '@/Components/GatewayKeyCell.vue';
+import OperatorFreezerPasscodeSection from '@/Components/OperatorFreezerPasscodeSection.vue';
 import OperatorPaymentMenuSection from '@/Components/OperatorPaymentMenuSection.vue';
 import { ArrowUturnLeftIcon, BackspaceIcon, CheckCircleIcon, PauseCircleIcon, PlusCircleIcon, PlayIcon } from '@heroicons/vue/20/solid';
 import { ref, onMounted, computed, onBeforeUnmount, watch } from 'vue';
@@ -849,6 +856,7 @@ const props = defineProps({
     operatorPaymentGatewayTypes: [Array, Object],
     permissions: [Array, Object],
     operatorCanOverrideLogo: Boolean,
+    hasSmartFreezer: Boolean,
     paymentMenus: Array,
     paymentMenuMachines: Array,
     unbindedProducts: [Array, Object],

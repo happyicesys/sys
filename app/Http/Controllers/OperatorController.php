@@ -26,6 +26,7 @@ use App\Models\Scopes\ProductAccessProductScope;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\Vend;
+use App\Services\Freezer\FreezerPasscodes;
 use App\Services\Payment\OperatorPaymentMenu;
 use App\Support\ProductAccess;
 use App\Support\ProductOwners;
@@ -296,6 +297,7 @@ class OperatorController extends Controller
                 $operator
             ),
             'operatorCanOverrideLogo' => $operatorCanOverrideLogo,
+            'hasSmartFreezer' => $operator !== null && app(FreezerPasscodes::class)->operatorHasFreezer((int) $operator->id),
             'paymentMenus' => fn () => $operator ? app(OperatorPaymentMenu::class)->tableFor($operator) : [],
             'paymentMenuMachines' => fn () => $operator ? app(OperatorPaymentMenu::class)->machinesFor($operator) : [],
             'timezones' => $timezones,
@@ -435,6 +437,27 @@ class OperatorController extends Controller
         PushPaymentMenu::schedule($operator->id);
 
         return response()->json(['paymentMenuMachines' => $menu->machinesFor($operator)]);
+    }
+
+    /** Operator → Edit → Freezer Passcode: the codes and what each freezer holds (polled after a save). */
+    public function freezerPasscode($operatorId, FreezerPasscodes $passcodes)
+    {
+        $operator = $this->paymentMenuOperator($operatorId);
+        abort_unless($passcodes->operatorHasFreezer((int) $operator->id), 404);
+
+        return response()->json(['freezerPasscode' => $passcodes->forOperator($operator->id)])
+            ->header('Cache-Control', 'no-store');
+    }
+
+    /** A new code saves at once, away from the operator form, so no other screen's save can overwrite it. */
+    public function setFreezerPasscode(Request $request, $operatorId, FreezerPasscodes $passcodes)
+    {
+        $operator = $this->paymentMenuOperator($operatorId);
+        $validated = $request->validate(['code' => ['required', 'string']]);
+        $passcodes->set($operator, $validated['code'], $request->user());
+
+        return response()->json(['freezerPasscode' => $passcodes->forOperator($operator->id)])
+            ->header('Cache-Control', 'no-store');
     }
 
     private function paymentMenuOperator($operatorId): Operator

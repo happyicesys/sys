@@ -173,6 +173,17 @@ class AppServiceProvider extends ServiceProvider
             ));
         });
 
+        // A freezer follows its operator's technician-pad code: told to check once the move is committed (app 64+; it
+        // also checks by itself every 30 minutes, which covers writes that fire no event). Never fails the save.
+        \Illuminate\Support\Facades\Event::listen('eloquent.updated: '.\App\Models\Vend::class, function (\App\Models\Vend $vend) {
+            if (! $vend->wasChanged('operator_id') || ! $vend->isSmartFreezer()) {
+                return;
+            }
+            \Illuminate\Support\Facades\DB::afterCommit(
+                fn () => rescue(fn () => app(\App\Services\Freezer\FreezerPasscodes::class)->nudgeVend($vend))
+            );
+        });
+
         // App-wide user-action audit log (web CRUD only; cron/queue/machine excluded).
         // Re-enabled 2026-07-12: UserLogger::listen() now short-circuits in console
         // contexts (runningInConsole early-out), so it never registers inside artisan

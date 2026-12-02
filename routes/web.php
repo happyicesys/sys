@@ -610,6 +610,10 @@ Route::middleware(['auth', 'cors'])->group(function () {
             ->middleware('can:read operators');
         Route::post('/{id}/payment-menu/push', [OperatorController::class, 'pushPaymentMenu'])->name('operators.payment-menu.push')
             ->middleware('can:update operators');
+        Route::get('/{id}/freezer-passcode', [OperatorController::class, 'freezerPasscode'])->name('operators.freezer-passcode')
+            ->middleware('can:read operators');
+        Route::post('/{id}/freezer-passcode', [OperatorController::class, 'setFreezerPasscode'])->name('operators.freezer-passcode.set')
+            ->middleware('can:update operators');
         Route::post('/{id}/callbacks', [OperatorController::class, 'storeOperatorCallback'])->name('operators.store-callback');
         Route::delete('/callbacks/{id}', [OperatorController::class, 'deleteOperatorCallback'])->name('operators.delete-callback');
     });
@@ -635,6 +639,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
         // Smart Freezer driver door on an item — same driver-level rule, inside the controller.
         Route::post('/items/{id}/freezer-open-door', [\App\Http\Controllers\SmartFreezer\FreezerOpsJobItemController::class, 'openDoor'])->name('ops-job-items.freezer-open-door');
         Route::get('/items/{id}/freezer-open-door/{cmdId}', [\App\Http\Controllers\SmartFreezer\FreezerOpsJobItemController::class, 'doorStatus'])->name('ops-job-items.freezer-door-status');
+        Route::get('/items/{id}/freezer-passcode', [\App\Http\Controllers\SmartFreezer\FreezerOpsJobItemController::class, 'passcode'])->name('ops-job-items.freezer-passcode');
         // Smart Freezer Driver tasks (Daniel's spec v8): office ticks while Pending, driver stock-take after Open Door.
         Route::post('/items/{id}/driver-tasks', [\App\Http\Controllers\SmartFreezer\FreezerStockTakeController::class, 'setTasks'])->name('ops-job-items.driver-tasks');
         Route::post('/items/{id}/stock-take', [\App\Http\Controllers\SmartFreezer\FreezerStockTakeController::class, 'confirm'])->name('ops-job-items.stock-take');

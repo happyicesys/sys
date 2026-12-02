@@ -1267,6 +1267,27 @@ Regression coverage: `tests/Feature/FreezerStockLedgerTest.php`.
   it. A basket saved on its own ("Save stock only") is re-sent with a later count from the same pop-up for the same
   reason. A charge that failed applies no basket. Regression coverage: `tests/Feature/FreezerSaleCorrectionTest.php`.
 
+## Freezer passcode: the technician pad's code, per operator
+
+Brian, 2026-12-02: the 4-digit code behind a freezer's 9 corner taps is set per operator on **Operator → Edit → Freezer
+Passcode**, shown and accepted only for an operator with an active smart freezer (Brian, 2026-12-03; its own save, never the operator form, whose payload is mass-assigned from several screens).
+`App\Services\Freezer\FreezerPasscodes` is the only reader and writer of `freezer_passcodes` (every code ever set, newest =
+current, `code` encrypted AND hidden) and `freezer_passcode_states` (which version a freezer says it holds).
+
+- **The freezer asks** (app 64+, `POST /api/v1/vends/{code}/passcode`, `device.signed`, `{"held": version|null}`): the answer
+  carries the code only when the held version is not the current one. Its second check-in, after saving, is what counts as
+  received. The `FREEZERPASSCODE` frame is only a nudge: **never put a code on the broker**, which is plain.
+- **No code set answers `version: null` and never clears one**: a freezer keeps the last code it received, and one moved to
+  an operator with no code keeps the old one. An `operator_id` change on a freezer nudges it (AppServiceProvider).
+- **Show the held code, not just current + previous**: offline across two changes a freezer takes neither. Shown on Operator
+  → Edit and to the driver (Ops Job item → Freezer Passcode, fetched on the press, the Open Door access rule). A code must
+  never enter `OperatorResource`, which every role's dropdowns carry.
+- **The default passcode is 9134** (Brian, 2026-12-03; `FreezerPasscodes::DEFAULT_CODE`): built into every freezer app, it
+  opens a freezer that has not received an operator code and is shown as such. Never sent; it changes only with the app.
+- `version` is a ULID, not the row id, so a freezer moved between servers never mistakes another server's code for this one's.
+- Too easy (four equal digits, a straight run) is refused. Limit: freezers still share one signing key (no `private_key`), so
+  whoever has it can ask for a code. Regression coverage: `tests/Feature/FreezerPasscodeTest.php`.
+
 ## Look-alike groups: packs a freezer camera cannot tell apart
 
 Brian, 2026-11-29 (Zijia's modelling team: Kit Kat / Pistachio Kunafa eclair, Citron Yuzu / White Chocolate Velvet look

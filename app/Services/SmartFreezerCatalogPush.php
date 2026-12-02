@@ -139,22 +139,24 @@ class SmartFreezerCatalogPush
     }
 
     /**
-     * Queues one catalog-refresh nudge for one machine.
+     * Queues one nudge for one machine: "re-pull your menu" unless another content-free type is named
+     * (FreezerPasscodes sends its own).
      *
      * Never throws: a failure here must not roll back or 500 a save that has
      * already been committed.
      *
      * @return bool true when the job was queued
      */
-    public function pushToVend(Vend $vend): bool
+    public function pushToVend(Vend $vend, string $type = self::FRAME_TYPE): bool
     {
         try {
-            PublishMqtt::dispatch('CM'.$vend->code, $this->frameFor($vend))->onQueue('high');
+            PublishMqtt::dispatch('CM'.$vend->code, $this->frameFor($vend, $type))->onQueue('high');
 
             return true;
         } catch (\Throwable $e) {
-            Log::warning('SmartFreezerCatalogPush: failed to queue catalog nudge', [
+            Log::warning('SmartFreezerCatalogPush: failed to queue nudge', [
                 'vend_code' => $vend->code,
+                'type' => $type,
                 'error' => $e->getMessage(),
             ]);
 
@@ -168,10 +170,10 @@ class SmartFreezerCatalogPush
      * Byte-for-byte the same construction as VendController::syncVendChannels() so
      * the device cannot tell an automatic nudge from a manual one.
      */
-    private function frameFor(Vend $vend): string
+    private function frameFor(Vend $vend, string $type): string
     {
         $content = base64_encode(json_encode([
-            'Type' => self::FRAME_TYPE,
+            'Type' => $type,
             'time' => Carbon::now()->timestamp,
             'action' => '',
             'mid' => $vend->code,

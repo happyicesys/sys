@@ -58,6 +58,11 @@ Route::prefix('v1')->group(function () {
         ->where(['sessionRef' => 'SF-[0-9]+-[0-9]+-[0-9]+', 'camera' => '[0-9]'])
         ->middleware(['throttle:device-card', 'device.signed']);
 
+    // Device -> mark1: which technician-pad code the freezer holds, answered with the one it should hold (app 64+).
+    // Signed by the machine, held version in the body (the signature covers the body, not a query string).
+    Route::post('/vends/{code}/passcode', \App\Http\Controllers\Api\V1\FreezerPasscodeController::class)
+        ->middleware(['throttle:device-card', 'device.signed']);
+
     // Device -> mark1: a smart freezer's PayNow order paid but never fulfilled (door never opened) —
     // FreezerUnfulfilledRefund checks the claim and refunds through Omise. Signed by the machine.
     Route::post('/vends/{code}/orders/{orderId}/unfulfilled', [\App\Http\Controllers\Api\V1\FreezerOrderController::class, 'unfulfilled'])
