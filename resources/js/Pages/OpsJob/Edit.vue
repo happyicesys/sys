@@ -571,16 +571,8 @@
                             <div class="flex flex-col space-y-1 max-w-40">
                               <div class="flex flex-col space-y-1">
                                 <div class="flex space-x-1">
-                                  <div
-                                      class="inline-flex justify-center items-center rounded px-1 py-0.5 text-xs font-medium border w-fit"
-                                      :class="row.status == 2 && row.stocktake_confirmed_at ? 'bg-violet-500 text-white' : statusClass(row.status)"
-                                  >
-                                      <div class="flex flex-col">
-                                          <span class="font-semibold grow-0">
-                                            <template v-if="row.status_step">{{ row.status_step }} · </template>{{ row.status_name }}
-                                          </span>
-                                      </div>
-                                  </div>
+                                  <!-- Current status › next, as on the item page (Brian, 2026-12-02). -->
+                                  <ItemStatusSteps :item="row" :has-stock-take="!!row.has_stock_take_step" stacked />
                                   <span class="rounded-full p-1 shadow-sm focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 h-fit"
                                   :class="[(row.attachments && row.attachments.length) || row.restock_photos?.after?.length ? 'bg-green-500 text-white' : 'bg-red-500 text-white']"
                                   v-if="row.status >= 3"
@@ -1333,6 +1325,7 @@ import StopRow from '@/Pages/OpsJob/Stops/StopRow.vue';
 import { isStopRow } from '@/Pages/OpsJob/Stops/stopTypes';
 import Modal from '@/Components/Modal.vue';
 import Channel from '@/Pages/OpsJob/Channel.vue';
+import ItemStatusSteps from '@/Components/OpsJob/ItemStatusSteps.vue';
 import ChangeDriver from '@/Pages/OpsJob/ChangeDriver.vue';
 import MapMarker from '@/Components/MapMarker.vue';
 import MultiSelect from '@/Components/MultiSelect.vue';

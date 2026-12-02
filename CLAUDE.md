@@ -1358,9 +1358,11 @@ Brian, 2026-12-02: the item page header shows two pills instead of the old statu
 dashed, in Brian's wording (Pending → "To Pick goods", Picked → "To Stock Take" or "To Stock In", Stock In → "To
 Verify"; Verified has none). **Just those two** — Brian turned down a full timeline with descriptions the same day.
 **Each status keeps one number** everywhere: 1 Pending, 2 Picked, 3 Stock Take, 4 Stock In, 5 Verified
-(`OpsJob::itemStatusStep`, `OpsJobItemResource.status_step`, the job page badges "2 · Picked"); a vending item goes
+(`OpsJob::itemStatusStep`, `OpsJobItemResource.status_step`, the job page's Channel pop-up badge "2 · Picked"); a vending item goes
 1 → 2 → 4 → 5. Only a Smart Freezer or CityBox chiller item with driver tasks (no Stock Action) has Stock Take. Flagged / Cancelled show
-one red pill. A new status goes in that component's `STATUS` table and `currentKey`, and in `itemStatusStep`.
+one red pill. The job page's item list shows the same pills stacked (`stacked`, current over next; its row carries
+`has_stock_take_step`, and its explicit item column list must keep `stocktake_confirmed_at` or a confirmed count reads
+"Picked" there). A new status goes in that component's `STATUS` table and `currentKey`, and in `itemStatusStep`.
 
 ## Emptied mappings deactivate themselves 3 days after the last machine left
 

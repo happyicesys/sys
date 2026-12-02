@@ -1321,6 +1321,8 @@ class OpsJobController extends Controller
                         'verified_at',
                         'verified_by',
                         'stock_action_type',
+                        // The status pills read it: a confirmed driver stock-take shows "3 Stock Take" (Brian, 2026-12-02).
+                        'stocktake_confirmed_at',
                         // Stored columns aliased to the names the resource/frontend expect.
                         // Previously these were computed via 6 correlated self-join subqueries of the form
                         // SELECT SUM(col) FROM ops_job_items WHERE id = X — which always returned exactly

@@ -503,6 +503,11 @@ class FreezerStockTakeTest extends TestCase
 
         $this->confirm()->assertOk();
         $this->assertSame(OpsJob::STATUS_PICKED, (string) $this->item->fresh()->status);
+        // The job page's list too (it loads items with its own column list).
+        $this->actingAs($this->planner)->get("/ops-jobs/{$this->job->id}/edit")
+            ->assertInertia(fn ($page) => $page->where('opsJob.data.opsJobItems.0.status_step', 3)
+                ->where('opsJob.data.opsJobItems.0.status_name', 'Stock Take')
+                ->where('opsJob.data.opsJobItems.0.has_stock_take_step', true));
         $statusName()->assertInertia(fn ($page) => $page->where('opsJobItem.data.status_name', 'Stock Take')
             ->where('opsJobItem.data.status_step', 3));
 

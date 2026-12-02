@@ -79,6 +79,11 @@ class OpsJobItemResource extends JsonResource
             'status' => $this->status,
             'status_name' => OpsJob::itemStatusName($this->status, $this->stocktake_confirmed_at),
             'status_step' => OpsJob::itemStatusStep($this->status, $this->stocktake_confirmed_at),
+            // The status pills' Stock Take step (ItemStatusSteps.vue): a Smart Freezer / CityBox item with no Stock
+            // Action and a ticked SKU. Only where the lines and vend are loaded (the job page); false otherwise.
+            'has_stock_take_step' => $this->relationLoaded('opsJobItemChannels') && $this->relationLoaded('vend') && $this->vend
+                && $this->vend->isSkuStocked() && ! $this->stock_action_type
+                && $this->opsJobItemChannels->contains(fn ($c) => ! $c->is_upcoming_product && $c->hasDriverTask()),
             'stock_action_type' => $pick('stock_action_type', $this->stock_action_type),
             'refillable_amount' => isset($this->refillable_amount) ? $this->refillable_amount / 100 : 0,
             'refillable_count' => isset($this->refillable_count) ? $this->refillable_count : 0,

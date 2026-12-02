@@ -6,7 +6,7 @@
     driver tasks has Stock Take between Picked and Stock In (shown, never stored: the database holds Picked until Stock In).
     Flagged / Cancelled show alone, in red.
   -->
-  <div class="inline-flex flex-nowrap items-center gap-1 whitespace-nowrap text-[11px] sm:gap-1.5 sm:text-xs" :aria-label="$t('Status')">
+  <div class="inline-flex whitespace-nowrap text-[11px] sm:text-xs" :class="stacked ? 'flex-col items-start gap-0.5' : 'flex-nowrap items-center gap-1 sm:gap-1.5'" :aria-label="$t('Status')">
     <span v-if="offTrack" class="inline-flex items-center gap-1.5 rounded-full bg-red-500 px-2.5 py-1 font-semibold text-white shadow-sm">
       {{ $t(offTrack) }}
     </span>
@@ -16,7 +16,7 @@
         {{ $t(current.label) }}
       </span>
       <template v-if="next">
-        <svg class="h-3 w-3 shrink-0 text-slate-400 sm:h-3.5 sm:w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+        <svg class="h-3 w-3 shrink-0 text-slate-400 sm:h-3.5 sm:w-3.5" :class="stacked ? 'ml-1.5 rotate-90' : ''" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
           <path fill-rule="evenodd" d="M7.3 4.3a1 1 0 011.4 0l5 5a1 1 0 010 1.4l-5 5a1 1 0 01-1.4-1.4L11.6 10 7.3 5.7a1 1 0 010-1.4z" clip-rule="evenodd" />
         </svg>
         <span class="inline-flex items-center gap-1 rounded-full border border-dashed border-slate-400 bg-white py-[2px] pl-[2px] pr-2 font-semibold text-slate-700 sm:gap-1.5 sm:pr-2.5">
@@ -38,6 +38,8 @@ const props = defineProps({
   // A Smart Freezer or CityBox chiller item with driver tasks ticked (and no Stock Action): Stock Take is a status
   // of its own. Vending machines never have it (Brian, 2026-12-02).
   hasStockTake: { type: Boolean, default: false },
+  // Current over next, for a narrow table cell (the job page's item list).
+  stacked: { type: Boolean, default: false },
 })
 
 // Each status keeps ONE number wherever it is shown (Brian, 2026-12-02): 1 Pending, 2 Picked, 3 Stock Take,
