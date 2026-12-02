@@ -639,6 +639,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::post('/items/{id}/driver-tasks', [\App\Http\Controllers\SmartFreezer\FreezerStockTakeController::class, 'setTasks'])->name('ops-job-items.driver-tasks');
         Route::post('/items/{id}/stock-take', [\App\Http\Controllers\SmartFreezer\FreezerStockTakeController::class, 'confirm'])->name('ops-job-items.stock-take');
         Route::post('/items/{id}/stock-take/undo', [\App\Http\Controllers\SmartFreezer\FreezerStockTakeController::class, 'undo'])->name('ops-job-items.stock-take.undo');
+        Route::post('/items/{id}/stock-take/lines', [\App\Http\Controllers\SmartFreezer\FreezerStockTakeController::class, 'setOnSite'])->name('ops-job-items.stock-take.lines');
         Route::get('/summary', [OpsJobController::class, 'summary'])->name('ops-jobs.summary');
         Route::get('/', [OpsJobController::class, 'index'])->name('ops-jobs');
         Route::get('/create', [OpsJobController::class, 'create']);

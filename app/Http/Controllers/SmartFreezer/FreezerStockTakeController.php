@@ -58,6 +58,24 @@ class FreezerStockTakeController extends Controller
         return $this->run(fn () => $stockTake->confirm($item, $data['entries'], $user));
     }
 
+    /** On site, once Picked: add a SKU to the stock-take / expiry check, or take off one added on site. */
+    public function setOnSite(Request $request, int $id, FreezerStockTake $stockTake): JsonResponse
+    {
+        $item = $this->freezerItem($id);
+        $user = $request->user();
+        $isDriver = $item->opsJob && (int) $item->opsJob->delivered_by === (int) $user->id;
+        abort_unless($isDriver || $user->can('update operations') || FreezerStockTake::canPlan($user), 403,
+            __('Only the assigned driver or an operations user can do this.'));
+
+        $data = $request->validate([
+            'line_id' => ['required', 'integer'],
+            'stock_take' => ['required', 'boolean'],
+            'check_expired' => ['required', 'boolean'],
+        ]);
+
+        return $this->run(fn () => $stockTake->setOnSite($item, (int) $data['line_id'], (bool) $data['stock_take'], (bool) $data['check_expired'], $user));
+    }
+
     public function undo(Request $request, int $id, FreezerStockTake $stockTake): JsonResponse
     {
         $item = $this->freezerItem($id);

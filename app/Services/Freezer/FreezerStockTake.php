@@ -114,6 +114,48 @@ class FreezerStockTake
         });
     }
 
+    /**
+     * The driver adds a SKU to the stock-take or the expiry check on site (Brian, 2026-12-02), or takes off one added
+     * on site: item Picked, stock-take not confirmed yet. The office's ticks stay — on a line the office ticked only
+     * the task it left off can be added, and nothing can be taken off. A line whose ticks were all added on site
+     * records who and when (`task_added_by` / `task_added_at`), and loses them when both ticks come off.
+     */
+    public function setOnSite(OpsJobItem $item, int $lineId, bool $stockTake, bool $checkExpired, User $by): void
+    {
+        if (! self::applies($item)) {
+            throw new StockTakeRefused(__('Driver tasks are only for a Smart Freezer or CityBox chiller item with no Stock Action.'));
+        }
+
+        DB::transaction(function () use ($item, $lineId, $stockTake, $checkExpired, $by) {
+            $locked = OpsJobItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
+            if ((string) $locked->status !== OpsJob::STATUS_PICKED) {
+                throw new StockTakeRefused(__('SKUs can be added to the stock-take only while the item is Picked.'));
+            }
+            if ($locked->stocktake_confirmed_at !== null) {
+                throw new StockTakeRefused(__('This stock-take was already confirmed. Undo it first to change the SKUs.'));
+            }
+            $line = $locked->opsJobItemChannels()->where('is_upcoming_product', false)->whereKey($lineId)->lockForUpdate()->first();
+            if (! $line) {
+                throw new StockTakeRefused(__('This SKU is not on the job item any more. Reload the page.'));
+            }
+
+            $byOffice = $line->task_added_by === null && $line->hasDriverTask();
+            if ($byOffice && (($line->task_stock_take && ! $stockTake) || ($line->task_check_expired && ! $checkExpired))) {
+                throw new StockTakeRefused(__('The office marked this SKU; its tasks cannot be taken off on site.'));
+            }
+
+            $line->forceFill(['task_stock_take' => $stockTake, 'task_check_expired' => $checkExpired]);
+            if (! $byOffice) {
+                $any = $stockTake || $checkExpired;
+                $line->forceFill([
+                    'task_added_by' => $any ? ($line->task_added_by ?? $by->id) : null,
+                    'task_added_at' => $any ? ($line->task_added_at ?? Carbon::now()) : null,
+                ]);
+            }
+            $line->save();
+        });
+    }
+
     /** Clears every tick (a Stock Action was set on the item). */
     public static function clearTasks(OpsJobItem $item): void
     {

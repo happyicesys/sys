@@ -44,6 +44,7 @@ class OpsJobItemChannel extends Model
         'error_settled_at' => 'datetime',
         'task_stock_take' => 'boolean',
         'task_check_expired' => 'boolean',
+        'task_added_at' => 'datetime',
     ];
 
     /** Ticked for a Smart Freezer driver task (stock-take and/or expired / defect check). */

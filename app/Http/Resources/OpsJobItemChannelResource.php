@@ -45,6 +45,8 @@ class OpsJobItemChannelResource extends JsonResource
             // Smart Freezer Driver tasks (FreezerStockTake). Count diff / total adjustment are derived.
             'task_stock_take' => (bool) $this->task_stock_take,
             'task_check_expired' => (bool) $this->task_check_expired,
+            // Ticks the driver added on site once Picked (FreezerStockTake::setOnSite); the office's have none.
+            'task_added_on_site' => $this->task_added_by !== null,
             'stocktake_system_qty' => $this->stocktake_system_qty,
             'stocktake_counted_qty' => $this->stocktake_counted_qty,
             'stocktake_removed_qty' => $this->stocktake_removed_qty,

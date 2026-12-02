@@ -197,6 +197,11 @@
                   {{ $t('Door already open? Start the stock-take') }}
                 </button>
               </div>
+              <!-- No SKU marked by the office: the driver can still count or check one before Stock In. -->
+              <div v-if="canStartStockTake" class="mb-3 flex flex-col gap-2 rounded-md border border-dashed border-sky-300 bg-sky-50/60 p-3 text-sm text-sky-900 sm:flex-row sm:items-center sm:justify-between">
+                <span>{{ $t('Found expired or defect stock, or need to count a SKU? Add it before Stock In.') }}</span>
+                <StockTakeAddSkus :item-id="opsJobItem.id" :lines="stockTakeCandidates" @changed="reloadItem" />
+              </div>
               <FreezerStockTakeStep
                 v-if="showStockTakeStep"
                 :item-id="opsJobItem.id"
@@ -204,6 +209,7 @@
                 :undecided-sales="freezerStockTake.undecided_sales || 0"
                 :locked="stockTakeLock"
                 :is-chiller="!!opsJobItem.is_citybox_chiller"
+                :all-lines="stockTakeCandidates"
                 @confirmed="onStockTakeConfirmed"
                 @reload="reloadItem"
               />
@@ -1894,6 +1900,7 @@ import UploadFileInput from '@/Components/UploadFileInput.vue';
 import CityboxOpenDoorButton from '@/Components/CityboxOpenDoorButton.vue';
 import FreezerOpenDoorButton from '@/Components/FreezerOpenDoorButton.vue';
 import FreezerStockTakeStep from '@/Components/OpsJob/FreezerStockTakeStep.vue';
+import StockTakeAddSkus from '@/Components/OpsJob/StockTakeAddSkus.vue';
 import ImagePreviewModal from '@/Components/ImagePreviewModal.vue';
 import Modal from '@/Components/Modal.vue';
 import StopAttachmentSlot from '@/Pages/OpsJob/Stops/StopAttachmentSlot.vue';
@@ -2035,6 +2042,10 @@ const needsBeforePhoto = computed(() => hasRestockPhotos.value && opsJobItem.val
 // Smart Freezer and CityBox chiller items with no Stock Action (FreezerStockTake::applies, Brian 2026-12-02).
 const driverTasksApply = computed(() => !!props.freezerStockTake?.applies)
 const tickedChannels = computed(() => channels.value.filter(c => !c.is_upcoming_product && (c.task_stock_take || c.task_check_expired)))
+// Every SKU line the driver may add to the stock-take on site (Brian, 2026-12-02); the office's ticks stay locked.
+const stockTakeCandidates = computed(() => channels.value.filter(c => !c.is_upcoming_product && c.product))
+// Picked, nothing marked by the office, no stock-take yet: the driver may still start one by adding a SKU.
+const canStartStockTake = computed(() => driverTasksApply.value && opsJobItem.value.status == 2 && !tickedChannels.value.length && !stockTakeConfirmed.value)
 // The header's status pills: Stock Take is its own status for a Smart Freezer item with driver tasks.
 const hasStockTakeStep = computed(() => driverTasksApply.value && tickedChannels.value.length > 0)
 const stockTakeConfirmed = computed(() => !!opsJobItem.value?.stocktake_confirmed_at)
@@ -2433,6 +2444,7 @@ function loadingData() {
       // Smart Freezer Driver tasks (FreezerStockTake): the office's ticks and the confirmed stock-take.
       task_stock_take: !!opsJobItemChannel.task_stock_take,
       task_check_expired: !!opsJobItemChannel.task_check_expired,
+      task_added_on_site: !!opsJobItemChannel.task_added_on_site,
       stocktake_system_qty: opsJobItemChannel.stocktake_system_qty,
       stocktake_counted_qty: opsJobItemChannel.stocktake_counted_qty,
       stocktake_removed_qty: opsJobItemChannel.stocktake_removed_qty,

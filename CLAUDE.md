@@ -1323,6 +1323,13 @@ freezer menu nudge for a chiller.
   the qty moved since the page loaded. Nothing goes back to the warehouse (no ProductMovement); each change is a
   `vend_channel_qty_adjustments` row (`ops_job_stock_take`) and each non-zero part a loss row (COUNT_DIFF signed,
   EXPIRED_DEFECT negative). Stock In and Undo Picked are refused server-side until confirm / until undo.
+- **On site the driver adds SKUs** (Brian, 2026-12-02: "allow onsite staffs to add channels for stock-take and check
+  defect"): once Picked and before Confirm, "+ Add SKU to count or check" (`Components/OpsJob/StockTakeAddSkus.vue`,
+  `POST /ops-jobs/items/{id}/stock-take/lines`, assigned driver / `update operations` / Planner) switches either task on
+  for any SKU of the item, saved at once (`FreezerStockTake::setOnSite`). The office's ticks are locked (only the task
+  it left off can be added); a line ticked on site records `task_added_by` / `task_added_at`, shows "Added on site", and
+  may be switched off again. An item the office ticked nothing on shows the same button above Stock In, and an on-site
+  add makes Stock In wait for the count like an office tick.
 - **Undo** (Planner, item still Picked) reverses exactly what moved, marks loss rows `reversed_at`, keeps the ticks.
 - **Last done, beside each tick** (Brian, 2026-12-01): a small date chip after the label ("261129 12:44", amber from 30 days, "n days ago" on hover) = the latest CONFIRMED stock-take that carried
   that tick, on this freezer, at this basket code, for this SKU (`FreezerStockTake::lastDone`, derived, nothing

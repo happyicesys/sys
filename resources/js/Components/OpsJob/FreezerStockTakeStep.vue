@@ -14,10 +14,14 @@
   <div class="mb-3 space-y-3">
     <div class="rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
       <b>{{ $t('Step c · Stock-take & Chk Expired/defect') }}</b>
-      — {{ $tc(':count SKU marked by office.|:count SKUs marked by office.', lines.length) }}
+      — {{ $tc(':count SKU to count or check.|:count SKUs to count or check.', lines.length) }}
       {{ $t('Count the stock and remove expired / defect items. Then put new stock in first, old stock on top.') }}
       <div v-if="locked" class="mt-1 font-semibold text-sky-800">
         🔒 {{ $t('Stock In comes after this. The boxes open once the door is open.') }}
+      </div>
+      <!-- On site the driver may add more SKUs to count or check (Brian, 2026-12-02). -->
+      <div v-if="allLines.length" class="mt-2">
+        <StockTakeAddSkus :item-id="itemId" :lines="allLines" @changed="$emit('reload')" />
       </div>
     </div>
     <div v-if="undecidedSales > 0" class="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
@@ -154,6 +158,7 @@
 
 <script setup>
 import Button from '@/Components/Button.vue'
+import StockTakeAddSkus from '@/Components/OpsJob/StockTakeAddSkus.vue'
 import axios from 'axios'
 import { computed, defineComponent, h, reactive, ref } from 'vue'
 import { useToast } from 'vue-toastification'
@@ -169,6 +174,8 @@ const props = defineProps({
   locked: { type: String, default: null },
   // A CityBox chiller (Brian, 2026-12-02): same count, but the new figure reaches CityBox with Stock In.
   isChiller: { type: Boolean, default: false },
+  // Every SKU line of the item (not upcoming), for the on-site "Add SKU to count or check" list.
+  allLines: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['confirmed', 'reload'])
 const toast = useToast()
@@ -186,6 +193,7 @@ const TaskBadges = defineComponent({
     return () => [
       p.line.task_stock_take ? h('span', { class: 'inline-flex rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-700' }, t('Stock-take')) : null,
       p.line.task_check_expired ? h('span', { class: 'inline-flex rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700' }, t('Expired/defect')) : null,
+      p.line.task_added_on_site ? h('span', { class: 'inline-flex rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800' }, t('Added on site')) : null,
     ]
   },
 })

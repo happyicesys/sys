@@ -344,6 +344,69 @@ class FreezerStockTakeTest extends TestCase
         $this->assertSame([10, 8], [$this->qty('CC-01'), $this->qty('E-01')]);
     }
 
+    /**
+     * Brian, 2026-12-02: "allow onsite staffs to add channels for stock-take and check defect". Once Picked and before
+     * the confirm the driver adds SKUs; the office's ticks stay; an on-site add can come off again; with nothing
+     * marked by the office, an on-site add still makes Stock In wait for the count.
+     */
+    public function test_the_driver_adds_skus_to_the_stock_take_on_site(): void
+    {
+        $onSite = fn (string $code, bool $stockTake, bool $check) => $this->actingAs($this->driver)
+            ->postJson("/ops-jobs/items/{$this->item->id}/stock-take/lines",
+                ['line_id' => $this->lines[$code]->id, 'stock_take' => $stockTake, 'check_expired' => $check]);
+
+        // Pending: the office's job, not the driver's.
+        $onSite('U-81', false, true)->assertStatus(422);
+
+        $this->tick();
+        $this->pick();
+
+        // U-81 added on site for the check, then for the count too; who and when are kept.
+        $onSite('U-81', false, true)->assertOk();
+        $onSite('U-81', true, true)->assertOk();
+        $u = $this->lines['U-81']->fresh();
+        $this->assertSame([true, true, $this->driver->id], [$u->task_stock_take, $u->task_check_expired, (int) $u->task_added_by]);
+        $this->assertNotNull($u->task_added_at);
+
+        // The office's ticks cannot come off on site, but the task it left off can be added (A003: stock-take only).
+        $onSite('CC-01', false, true)->assertStatus(422);
+        $onSite('A003', true, true)->assertOk();
+        $a = $this->lines['A003']->fresh();
+        $this->assertSame([true, true, null], [$a->task_stock_take, $a->task_check_expired, $a->task_added_by]);
+
+        // An on-site add comes off again, and forgets who added it.
+        $onSite('U-81', false, false)->assertOk();
+        $u = $this->lines['U-81']->fresh();
+        $this->assertSame([false, false, null, null], [$u->task_stock_take, $u->task_check_expired, $u->task_added_by, $u->task_added_at]);
+
+        // Added on site, counted like any other: U-81 had 28, 1 expired came out.
+        $onSite('U-81', false, true)->assertOk();
+        $this->actingAs($this->driver)->postJson("/ops-jobs/items/{$this->item->id}/stock-take", ['entries' => [
+            ['id' => $this->lines['CC-01']->id, 'system_qty' => 10, 'counted_qty' => 10, 'removed_qty' => 0],
+            ['id' => $this->lines['E-01']->id, 'system_qty' => 8, 'counted_qty' => null, 'removed_qty' => 0],
+            ['id' => $this->lines['A003']->id, 'system_qty' => 20, 'counted_qty' => 20, 'removed_qty' => 0],
+            ['id' => $this->lines['U-81']->id, 'system_qty' => 28, 'counted_qty' => null, 'removed_qty' => 1],
+        ]])->assertOk();
+        $this->assertSame(27, $this->qty('U-81'));
+
+        // Confirmed: no more changes until it is undone.
+        $onSite('U-81', false, false)->assertStatus(422);
+    }
+
+    public function test_with_nothing_marked_an_on_site_add_makes_stock_in_wait_for_the_count(): void
+    {
+        $this->pick();
+        $this->actingAs($this->driver)->postJson("/ops-jobs/items/{$this->item->id}/stock-take/lines",
+            ['line_id' => $this->lines['E-01']->id, 'stock_take' => false, 'check_expired' => true])->assertOk();
+
+        $this->actingAs($this->driver)->post("/ops-jobs/items/{$this->item->id}/confirm", [
+            'channels' => [], 'cash_amount' => 0, 'cashless_amount' => 0, 'temp_cash_amount_from_vmc' => 0,
+        ])->assertSessionHasErrors('stock_take');
+
+        $this->actingAs($this->driver)->get("/ops-jobs/items/{$this->item->id}/edit")
+            ->assertInertia(fn ($page) => $page->where('opsJobItem.data.opsJobItemChannels.1.task_added_on_site', true));
+    }
+
     public function test_vending_items_are_refused(): void
     {
         $vending = Vend::create(['code' => 2031, 'is_active' => 1, 'operator_id' => 1, 'customer_id' => $this->item->customer_id]);
