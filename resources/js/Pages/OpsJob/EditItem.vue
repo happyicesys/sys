@@ -213,7 +213,8 @@
             <!-- Smart Freezer Driver tasks (Daniel's spec v8): the office's ticks, then the on-site stock-take. -->
             <!-- Smart Freezer and CityBox chiller (freezerStockTake is only sent for those two). -->
             <template v-if="freezerStockTake">
-              <div v-if="freezerStockTake.door_opened && opsJobItem.status >= 2" class="mb-2 text-xs text-gray-600">
+              <div v-if="freezerStockTake.door_opened && opsJobItem.status >= 2" class="mb-2 mt-1 flex items-center gap-1.5 text-xs text-gray-600">
+                <span aria-hidden="true">🔓</span>
                 {{ $t('Door opened by :name · :time', { name: freezerStockTake.door_opened.by || '—', time: freezerStockTake.door_opened.at }) }}
               </div>
               <div v-if="showsTaskSummary" class="mb-3 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
@@ -253,16 +254,42 @@
                 @confirmed="onStockTakeConfirmed"
                 @reload="reloadItem"
               />
-              <div v-if="stockTakeConfirmed" class="mb-3 rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-900 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <span>
-                  ✓ {{ $t('Stock-take confirmed :time by :name', { time: opsJobItem.stocktake_confirmed_at, name: opsJobItem.stocktake_confirmed_by_name || '—' }) }}
-                  · {{ $t('Total adjustment') }} <b>{{ signed(stockTakeTotals.total) }}</b>
-                  = {{ $t('count diff') }} {{ signed(stockTakeTotals.countDiff) }}<template v-if="stockTakeTotals.countDiffList"> ({{ stockTakeTotals.countDiffList }})</template>
-                  + {{ $t('removed expired/defect') }} {{ signed(-stockTakeTotals.removed) }}<template v-if="stockTakeTotals.removedList"> ({{ stockTakeTotals.removedList }})</template>
-                </span>
-                <Button v-if="opsJobItem.status == 2 && freezerStockTake.can_plan" type="button" class="bg-yellow-400 hover:bg-yellow-500 text-gray-800 text-xs whitespace-nowrap w-fit" @click.prevent="onUndoStockTakeClicked">
-                  {{ $t('Undo stock-take') }}
-                </Button>
+              <!-- Confirmed stock-take, laid out in lines (Brian, 2026-12-02: it read as one squeezed sentence):
+                   title, who/when, the total, its two parts, then Undo on its own. -->
+              <div v-if="stockTakeConfirmed" class="mb-3 overflow-hidden rounded-lg border border-green-200 bg-green-50 text-sm text-green-900">
+                <div class="flex items-start gap-2.5 px-3 pt-3">
+                  <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-green-600 text-sm font-bold text-white">✓</span>
+                  <div class="min-w-0">
+                    <div class="font-semibold">{{ $t('Stock-take confirmed') }}</div>
+                    <div class="text-xs text-green-800">{{ $t(':time · by :name', { time: opsJobItem.stocktake_confirmed_at, name: opsJobItem.stocktake_confirmed_by_name || '—' }) }}</div>
+                  </div>
+                </div>
+                <dl class="mx-3 mt-3 divide-y divide-green-100 rounded-md bg-white/70 ring-1 ring-green-100">
+                  <div class="flex items-baseline justify-between gap-3 px-3 py-2">
+                    <dt class="font-semibold">{{ $t('Total adjustment') }}</dt>
+                    <dd class="text-lg font-bold tabular-nums" :class="adjClass(stockTakeTotals.total)">{{ signed(stockTakeTotals.total) }}</dd>
+                  </div>
+                  <div class="flex items-baseline justify-between gap-3 px-3 py-2">
+                    <dt>
+                      <div>{{ $t('Count diff') }}</div>
+                      <div v-if="stockTakeTotals.countDiffList" class="text-xs text-gray-500">{{ stockTakeTotals.countDiffList }}</div>
+                    </dt>
+                    <dd class="font-semibold tabular-nums" :class="adjClass(stockTakeTotals.countDiff)">{{ signed(stockTakeTotals.countDiff) }}</dd>
+                  </div>
+                  <div class="flex items-baseline justify-between gap-3 px-3 py-2">
+                    <dt>
+                      <div>{{ $t('Removed (expired / defect)') }}</div>
+                      <div v-if="stockTakeTotals.removedList" class="text-xs text-gray-500">{{ stockTakeTotals.removedList }}</div>
+                    </dt>
+                    <dd class="font-semibold tabular-nums" :class="adjClass(-stockTakeTotals.removed)">{{ signed(-stockTakeTotals.removed) }}</dd>
+                  </div>
+                </dl>
+                <div v-if="opsJobItem.status == 2 && freezerStockTake.can_plan" class="px-3 pb-3 pt-3">
+                  <Button type="button" class="w-full justify-center bg-yellow-400 py-2.5 text-sm text-gray-800 hover:bg-yellow-500 sm:w-fit sm:py-2 sm:text-xs" @click.prevent="onUndoStockTakeClicked">
+                    {{ $t('Undo stock-take') }}
+                  </Button>
+                </div>
+                <div v-else class="pb-3"></div>
               </div>
             </template>
             <!-- A chiller's photos also go to CityBox after Stock In (deliver_pic_submit). -->
