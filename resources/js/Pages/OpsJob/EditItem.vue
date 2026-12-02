@@ -219,9 +219,17 @@
               <div v-if="showsTaskSummary" class="mb-3 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
                 {{ $t('Driver tasks marked:') }}
                 <b>{{ $tc(':count SKU|:count SKUs', taskSummary.skus) }}</b>
-                · {{ $t('Stock-take :count', { count: taskSummary.stockTake }) }}
-                · {{ $t('Chk Expired/defect :count', { count: taskSummary.checkExpired }) }}
+                · {{ $t('Stock-take & New in first :count', { count: taskSummary.stockTake }) }}
+                · {{ $t('Remove Expired/Defect :count', { count: taskSummary.checkExpired }) }}
                 <span class="text-xs text-sky-700">{{ $t('(set by Planner; the driver sees these SKUs first on site)') }}</span>
+                <!-- Brian, 2026-12-02: every job stock-takes 1/3 of the machine's SKUs. -->
+                <div v-if="opsJobItem.status == 1 && stockTakeTarget > 0" class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                  <span class="rounded-full px-2 py-0.5 font-semibold"
+                    :class="taskSummary.stockTake >= stockTakeTarget ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'">
+                    {{ taskSummary.stockTake >= stockTakeTarget ? '✓ ' : '' }}{{ $t('Stock-take target :done / :target', { done: taskSummary.stockTake, target: stockTakeTarget }) }}
+                  </span>
+                  <span class="text-sky-700">{{ $t('1/3 of :count SKUs on this machine', { count: stockTakeCandidates.length }) }}</span>
+                </div>
               </div>
               <div v-if="stockTakePending && stockTakeLock" class="mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
                 {{ $t('The office marked SKUs to count or check. Take the before photo, then Open Door: the stock-take comes first, then Stock In.') }}
@@ -2074,7 +2082,7 @@ const hasRestockPhotos = computed(() => !!(opsJobItem.value.is_citybox_chiller |
 const needsBeforePhoto = computed(() => hasRestockPhotos.value && opsJobItem.value.status < 3 && !restockPhotos.value.before.length)
 
 // ── Smart Freezer Driver tasks (Daniel's spec v8) ───────────────────────
-// Pending: the office ticks Stock-take / Chk Expired/defect per SKU. Picked: after Open Door the driver
+// Pending: the office ticks Stock-take & New in first / Remove Expired/Defect per SKU. Picked: after Open Door the driver
 // counts the ticked SKUs (FreezerStockTakeStep) and confirms before Stock In. Rules: FreezerStockTake.
 // Smart Freezer and CityBox chiller items with no Stock Action (FreezerStockTake::applies, Brian 2026-12-02).
 const driverTasksApply = computed(() => !!props.freezerStockTake?.applies)
@@ -2113,8 +2121,11 @@ const showsTopBar = computed(() => (permissions.includes('admin-access operation
   || ((opsJobItem.value.is_citybox_chiller || opsJobItem.value.is_smart_freezer) && !doorInPhotoBox.value))
 const showsTaskColumn = computed(() => driverTasksApply.value && opsJobItem.value.status == 1)
 const canEditTasks = computed(() => showsTaskColumn.value && !!props.freezerStockTake?.can_plan)
-const showsTaskSummary = computed(() => driverTasksApply.value && tickedChannels.value.length > 0
-  && (opsJobItem.value.status == 1 || stockTakePending.value) && !showStockTakeStep.value)
+// Pending: always (it carries the 1/3 stock-take target, Brian 2026-12-02). Picked: only with ticks.
+const showsTaskSummary = computed(() => driverTasksApply.value && !showStockTakeStep.value
+  && (opsJobItem.value.status == 1 || (stockTakePending.value && tickedChannels.value.length > 0)))
+// Every job aims to stock-take a third of the machine's SKUs (Brian, 2026-12-02), rounded up.
+const stockTakeTarget = computed(() => Math.ceil(stockTakeCandidates.value.length / 3))
 // After a confirmed stock-take the after-photo box waits, greyed, until Stock In (no-tick items unchanged).
 const afterPhotoWaitsForStockIn = computed(() => driverTasksApply.value && opsJobItem.value.status == 2 && stockTakeConfirmed.value)
 const showsResultColumns = computed(() => !!props.freezerStockTake && stockTakeConfirmed.value)
@@ -2143,12 +2154,17 @@ function adjClass(n) { return n == null || Number(n) === 0 ? 'text-gray-800' : (
 
 // Two checkboxes per SKU, saved at once (not with Save & Freeze); read-only for pickers and drivers.
 // `last` = { stock_take_at, stock_take_days, check_expired_at, check_expired_days } from FreezerStockTake::lastDone:
-// when each task was last confirmed for this SKU in this basket, as a small date chip after the label (amber from
-// 30 days); nothing when never (first Stock In, or the basket changed SKU since). One line per task: keep it compact.
+// when each task was last confirmed for this SKU in this basket, shown after the label as "261129 (L2d)" (Brian,
+// 2026-12-02: date + days since). Only the stock-take date is coloured — amber at 15–30 days, red over 30 — so the
+// column does not shout; nothing when never (first Stock In, or the basket changed SKU since).
 function lastDoneAgo(days) {
   if (days === 0) return t('Today')
   if (days === 1) return t('Yesterday')
   return tc(':count day ago|:count days ago', days)
+}
+function lastDoneClass(key, days) {
+  if (key !== 'stock_take' || days == null || days < 15) return 'bg-gray-100 text-gray-500'
+  return days > 30 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'
 }
 const DriverTaskBoxes = defineComponent({
   props: { channel: Object, editable: Boolean, last: { type: Object, default: null } },
@@ -2157,7 +2173,6 @@ const DriverTaskBoxes = defineComponent({
     const box = (field, label, key) => {
       const at = p.last?.[key + '_at']
       const days = p.last?.[key + '_days']
-      const stale = days != null && days >= 30
       return h('label', { class: 'flex min-h-[2.75rem] flex-wrap items-center gap-x-2 gap-y-0.5 md:min-h-0 md:flex-nowrap md:gap-x-1.5 ' + (p.editable ? 'cursor-pointer' : 'cursor-default') }, [
         h('input', {
           type: 'checkbox',
@@ -2169,15 +2184,16 @@ const DriverTaskBoxes = defineComponent({
         h('span', { class: 'whitespace-nowrap text-sm text-gray-800 md:text-xs' }, label),
         at
           ? h('span', {
-              class: 'whitespace-nowrap rounded px-1 text-[11px] leading-4 tabular-nums ' + (stale ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-500'),
+              class: 'whitespace-nowrap rounded px-1 text-[11px] leading-4 tabular-nums ' + lastDoneClass(key, days),
               title: t('Last confirmed for this SKU in this basket') + (days != null ? ' · ' + lastDoneAgo(days) : ''),
-            }, at)
+            }, days != null ? at + ' (L' + days + 'd)' : at)
           : null,
       ])
     }
+    // Brian, 2026-12-02: the two tasks are named for what the driver does.
     return () => h('div', { class: 'flex flex-col md:gap-1' }, [
-      box('task_stock_take', t('Stock-take'), 'stock_take'),
-      box('task_check_expired', t('Chk Expired/defect'), 'check_expired'),
+      box('task_stock_take', t('Stock-take & New in first'), 'stock_take'),
+      box('task_check_expired', t('Remove Expired/Defect'), 'check_expired'),
     ])
   },
 })

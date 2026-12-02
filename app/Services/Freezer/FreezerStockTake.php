@@ -415,7 +415,8 @@ class FreezerStockTake
             ->pluck('arrived_at', 'product_id');
 
         $doneByKey = $done->keyBy(fn ($r) => $r->code.':'.$r->product_id);
-        $format = fn (?string $at) => $at ? Carbon::parse($at)->format('ymd H:i') : null;
+        // The date only (Brian, 2026-12-02): the page shows "261129 (L2d)".
+        $format = fn (?string $at) => $at ? Carbon::parse($at)->format('ymd') : null;
         // Whole calendar days since (0 = today): the page's hover text and its 30-day amber.
         $today = Carbon::today();
         $days = fn (?string $at) => $at ? (int) Carbon::parse($at)->startOfDay()->diffInDays($today) : null;

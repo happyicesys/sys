@@ -459,7 +459,7 @@ class FreezerStockTakeTest extends TestCase
 
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-01 09:00:00'));
         $next = $this->nextVisit();
-        $at = '261128 14:53';
+        $at = '261128';
         $this->assertSame([
             'CC-01' => ['stock_take_at' => $at, 'stock_take_days' => 3, 'check_expired_at' => $at, 'check_expired_days' => 3],
             'E-01' => ['stock_take_at' => null, 'stock_take_days' => null, 'check_expired_at' => $at, 'check_expired_days' => 3],
@@ -469,7 +469,7 @@ class FreezerStockTakeTest extends TestCase
         // The page carries them, keyed by line id.
         $line = $next->opsJobItemChannels()->where('vend_channel_code', 11)->first();
         $this->actingAs($this->planner)->get("/ops-jobs/items/{$next->id}/edit")
-            ->assertInertia(fn ($page) => $page->where("freezerStockTake.last_done.{$line->id}.stock_take_at", '261128 14:53'));
+            ->assertInertia(fn ($page) => $page->where("freezerStockTake.last_done.{$line->id}.stock_take_at", '261128'));
 
         // Basket 11 held another SKU on a completed visit since: CC-01's dates start over there.
         $other = Product::create(['code' => 'X-99', 'name' => 'X-99']);

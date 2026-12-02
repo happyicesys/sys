@@ -1331,7 +1331,11 @@ freezer menu nudge for a chiller.
   may be switched off again. An item the office ticked nothing on shows the same button above Stock In, and an on-site
   add makes Stock In wait for the count like an office tick.
 - **Undo** (Planner, item still Picked) reverses exactly what moved, marks loss rows `reversed_at`, keeps the ticks.
-- **Last done, beside each tick** (Brian, 2026-12-01): a small date chip after the label ("261129 12:44", amber from 30 days, "n days ago" on hover) = the latest CONFIRMED stock-take that carried
+- **Tick names** (Brian, 2026-12-02): the office column reads "Stock-take & New in first" and "Remove Expired/Defect"
+  (the driver's step c badges stay the short "Stock-take" / "Expired/defect"). **Target: every job stock-takes 1/3 of
+  the machine's SKUs** — the Pending summary shows "Stock-take target n / ⌈SKUs ÷ 3⌉" (amber until met, green ✓).
+- **Last done, beside each tick** (Brian, 2026-12-01, format 2026-12-02): a small chip after the label, "261129 (L2d)" =
+  date + days since; only the stock-take chip is coloured, amber at 15–30 days, red over 30 ("n days ago" on hover) = the latest CONFIRMED stock-take that carried
   that tick, on this freezer, at this basket code, for this SKU (`FreezerStockTake::lastDone`, derived, nothing
   stored; an undone stock-take does not count). Blank when never. It starts over when the basket held another SKU on
   a completed visit, or the SKU arrived on the machine again (`vend_product_arrivals`, seed rows excluded).
