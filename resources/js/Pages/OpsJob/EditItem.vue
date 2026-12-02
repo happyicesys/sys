@@ -1686,7 +1686,8 @@
             </dl>
           </div>
 
-          <div class="sm:col-span-6 pb-2 md:pt-2 md:pb-3" v-show="!stockTakeFocus">
+          <!-- Space above the divider on a phone too (Brian, 2026-12-02: it sat on the table's bottom edge). -->
+          <div class="sm:col-span-6 pt-8 pb-2 md:pt-10 md:pb-3" v-show="!stockTakeFocus">
             <div class="relative">
               <div class="absolute inset-0 flex items-center" aria-hidden="true">
                 <div class="w-full border-t border-gray-300"></div>
