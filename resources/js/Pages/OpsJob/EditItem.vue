@@ -272,14 +272,24 @@
                   <div class="flex items-baseline justify-between gap-3 px-3 py-2">
                     <dt>
                       <div>{{ $t('Count diff') }}</div>
-                      <div v-if="stockTakeTotals.countDiffList" class="text-xs text-gray-500">{{ stockTakeTotals.countDiffList }}</div>
+                      <ul v-if="stockTakeTotals.countDiffRows.length" class="mt-0.5 space-y-0.5 text-xs text-gray-600">
+                        <li v-for="r in stockTakeTotals.countDiffRows" :key="r.key">
+                          <b class="font-semibold text-gray-800">{{ r.code }}</b> {{ r.name }}
+                          <span class="ml-1 font-semibold tabular-nums" :class="adjClass(r.qty)">{{ signed(r.qty) }}</span>
+                        </li>
+                      </ul>
                     </dt>
                     <dd class="font-semibold tabular-nums" :class="adjClass(stockTakeTotals.countDiff)">{{ signed(stockTakeTotals.countDiff) }}</dd>
                   </div>
                   <div class="flex items-baseline justify-between gap-3 px-3 py-2">
                     <dt>
                       <div>{{ $t('Removed (expired / defect)') }}</div>
-                      <div v-if="stockTakeTotals.removedList" class="text-xs text-gray-500">{{ stockTakeTotals.removedList }}</div>
+                      <ul v-if="stockTakeTotals.removedRows.length" class="mt-0.5 space-y-0.5 text-xs text-gray-600">
+                        <li v-for="r in stockTakeTotals.removedRows" :key="r.key">
+                          <b class="font-semibold text-gray-800">{{ r.code }}</b> {{ r.name }}
+                          <span class="ml-1 font-semibold tabular-nums" :class="adjClass(r.qty)">{{ signed(r.qty) }}</span>
+                        </li>
+                      </ul>
                     </dt>
                     <dd class="font-semibold tabular-nums" :class="adjClass(-stockTakeTotals.removed)">{{ signed(-stockTakeTotals.removed) }}</dd>
                   </div>
@@ -2180,8 +2190,9 @@ const stockTakeTotals = computed(() => {
     total: done.reduce((s, c) => s + Number(c.stocktake_total_adjustment), 0),
     countDiff: diffs.reduce((s, c) => s + Number(c.stocktake_count_diff), 0),
     removed: removals.reduce((s, c) => s + Number(c.stocktake_removed_qty), 0),
-    countDiffList: diffs.map(skuLabel).join(', '),
-    removedList: removals.map(c => skuLabel(c) + ' ×' + c.stocktake_removed_qty).join(', '),
+    // Per SKU, code + name (Brian, 2026-12-02: the code alone was not enough on the confirmed card).
+    countDiffRows: diffs.map(c => ({ key: c.ops_job_item_channel_id, code: c.product?.code, name: c.product?.name, qty: Number(c.stocktake_count_diff) })),
+    removedRows: removals.map(c => ({ key: c.ops_job_item_channel_id, code: c.product?.code, name: c.product?.name, qty: -Number(c.stocktake_removed_qty) })),
   }
 })
 function signed(n) { const v = Number(n) || 0; return v > 0 ? '+' + v : String(v) }

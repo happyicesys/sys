@@ -1,0 +1,1 @@
+import{w as s,C as t,o as a,c as r,a as o,h as c}from"./app.28a4bef5.js";const n={class:"text-sm text-red-600"},p={__name:"InputError",props:["message"],setup(e){return(i,m)=>s((a(),r("div",null,[o("p",n,c(e.message),1)],512)),[[t,e.message]])}};export{p as _};
