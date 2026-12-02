@@ -19,8 +19,28 @@
       </button>
     </div>
 
+    <!-- Android Chrome opens an images-only picker as the system Photos picker, which has NO camera
+         (2026-12-02, job 61159 on 50001). So on a phone such a slot offers Camera and Gallery as two tiles. -->
+    <template v-if="editable && splitCameraGallery">
+      <label
+        class="h-20 w-20 rounded-md border-2 border-dashed border-gray-300 hover:border-gray-400 flex flex-col items-center justify-center text-gray-500 cursor-pointer"
+        :class="{ 'opacity-50 cursor-wait': uploading }"
+      >
+        <CameraIcon class="h-6 w-6" />
+        <span class="text-[10px] leading-tight">{{ uploading ? $t('Uploading…') : $t('Camera') }}</span>
+        <input type="file" class="hidden" :accept="accept" capture="environment" :disabled="uploading" @change="upload" />
+      </label>
+      <label
+        class="h-20 w-20 rounded-md border-2 border-dashed border-gray-300 hover:border-gray-400 flex flex-col items-center justify-center text-gray-500 cursor-pointer"
+        :class="{ 'opacity-50 cursor-wait': uploading }"
+      >
+        <PhotoIcon class="h-6 w-6" />
+        <span class="text-[10px] leading-tight">{{ $t('Gallery') }}</span>
+        <input type="file" class="hidden" :accept="accept" :disabled="uploading" @change="upload" />
+      </label>
+    </template>
     <label
-      v-if="editable"
+      v-else-if="editable"
       class="h-20 w-20 rounded-md border-2 border-dashed border-gray-300 hover:border-gray-400 flex flex-col items-center justify-center text-gray-500 cursor-pointer"
       :class="{ 'opacity-50 cursor-wait': uploading }"
     >
@@ -33,8 +53,8 @@
 </template>
 
 <script setup>
-import { CameraIcon, XMarkIcon } from '@heroicons/vue/20/solid'
-import { ref } from 'vue'
+import { CameraIcon, PhotoIcon, XMarkIcon } from '@heroicons/vue/20/solid'
+import { computed, ref } from 'vue'
 import { firstErrors } from './stopTypes'
 import { t } from '@/i18n'
 
@@ -51,6 +71,12 @@ const props = defineProps({
   capture: { type: String, default: null },
 })
 const emit = defineEmits(['changed'])
+
+// Images only, no fixed capture, on a touch screen: two tiles (camera + gallery). A mixed accept list
+// (photo / video / PDF) still gets Chrome's own chooser, which has a camera, so it keeps one tile.
+const isTouch = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
+const splitCameraGallery = computed(() => !props.capture && isTouch
+  && (props.accept || '').split(',').every(type => type.trim().startsWith('image/')))
 
 const uploading = ref(false)
 const error = ref('')

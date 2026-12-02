@@ -146,7 +146,8 @@
             <!-- Restock photos on a smart machine (2026-10-13): BEFORE unlocks Open Door, AFTER follows
                  Stock In. Kept on the item as the job's record; a chiller's also go to CityBox once
                  it can take them, a freezer's stay in mark1. No `capture` (Brian, 2026-11-10): the phone
-                 offers camera OR gallery, so a photo taken earlier can be picked. -->
+                 offers camera OR gallery, so a photo taken earlier can be picked. On a phone the slot shows
+                 them as two tiles, Camera and Gallery: Android Chrome's Photos picker has no camera (2026-12-02). -->
             <!-- Smart Freezer: no photo boxes while Pending (spec v8 R1) — the before photo appears once Picked. -->
             <div v-if="hasRestockPhotos && !hidesRestockPhotos" class="mb-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div class="rounded-md border p-2" :class="restockPhotos.before.length ? 'border-green-200 bg-green-50' : 'border-amber-300 bg-amber-50'">
