@@ -22,8 +22,8 @@ use Illuminate\Validation\ValidationException;
  *
  * Every photo it sends is square (Zijia, 2026-10-09), padded by ZijiaTrainingPhoto: an upload is
  * squared as it is saved, a link the draft starts with (the product thumbnail, photos copied from
- * an earlier or vms4 application) is squared on the next save, and submit refuses any photo that
- * is still not square — so what the draft shows is exactly what Zijia receives.
+ * an earlier or vms4 application) is squared on the next save and again at submit; one that still
+ * could not be is listed on the page and left to Zijia.
  */
 class ZijiaSkuApplicationService
 {
@@ -207,8 +207,8 @@ class ZijiaSkuApplicationService
     /**
      * Squares every photo on a draft that this service did not square itself — the product
      * thumbnail a draft starts from, photos copied from an earlier or vms4 application — and swaps
-     * the link in place. A photo that cannot be read keeps its link and blocks the submit
-     * (`missing()`). The work runs outside any transaction; the swap re-reads the row under lock.
+     * the link in place. A photo that cannot be read keeps its link and is listed by
+     * `missing()`. The work runs outside any transaction; the swap re-reads the row under lock.
      */
     private function squareCarriedOver(ZijiaSkuApplication $app, ?User $user): void
     {
@@ -262,7 +262,8 @@ class ZijiaSkuApplicationService
     }
 
     /**
-     * What still stops this application from being submitted, as messages for the person.
+     * What Zijia is likely to refuse this application for, as messages for the person. Advice only: nothing here
+     * stops a submit (Brian, 2026-12-02 — Zijia does the blocking and we show their error).
      *
      * @return array<string, string> field => message
      */
@@ -284,8 +285,6 @@ class ZijiaSkuApplicationService
         }
         if (blank($app->product_code)) {
             $missing['product_code'] = __('Barcode is required: the code printed on the pack (EAN-13), or a unique code of ours if it has none.');
-        } elseif (! preg_match('/^[A-Za-z0-9-]{4,64}$/', (string) $app->product_code)) {
-            $missing['product_code'] = __('Barcode may only contain letters, digits and dashes.');
         }
         if (blank($app->package_image_url) || ! str_starts_with((string) $app->package_image_url, 'https://')) {
             $missing['package_image_url'] = __('A package photo (public https link) is required — upload one here or a product photo above.');
@@ -308,12 +307,10 @@ class ZijiaSkuApplicationService
             throw ValidationException::withMessages(['application' => __('Only a draft can be submitted (this one is :status).', ['status' => $app->status])]);
         }
         // A draft saved before photos were squared, or one whose carried-over photo could not be
-        // read last time: square it now, so nothing that is not 1:1 is ever sent.
+        // read last time: square it now. The content itself is Zijia's to judge (Brian, 2026-12-02):
+        // `missing()` is advice on the page, and their refusal is shown as they worded it.
         $this->squareCarriedOver($app, $user);
         $app->refresh();
-        if (($missing = $this->missing($app)) !== []) {
-            throw ValidationException::withMessages($missing);
-        }
         if (! $this->client->isConfigured()) {
             throw ValidationException::withMessages(['application' => __('Zijia\'s algorithm service is not configured on this server.')]);
         }
@@ -329,8 +326,8 @@ class ZijiaSkuApplicationService
             'skuName' => $app->sku_name,
             'brandName' => $app->brand_name,
             'spec' => $app->spec,
-            'category' => (int) $app->category,
-            'packageType' => (int) $app->package_type,
+            'category' => $app->category,
+            'packageType' => $app->package_type,
             'packageImageUrl' => $app->package_image_url,
             'callbackUrl' => $this->callbackUrl(),
             'productCode' => $app->product_code,
@@ -349,8 +346,14 @@ class ZijiaSkuApplicationService
                 'last_error' => null,
             ]);
             $this->event($app, 'submit.accepted', null, ['code' => $answer->code, 'msg' => $answer->message, 'answer' => $answer->raw]);
+        } elseif ($answer->code === AlgorithmResponse::TRANSPORT_FAILURE) {
+            // No answer is not a refusal: they may hold it. It stays this draft, so sending it again keeps its
+            // application number (never a second application) and their callback still finds it.
+            $app->update(['last_error' => mb_substr((string) $answer->message, 0, 1000)]);
+            $this->event($app, 'submit.no_answer', null, ['msg' => $answer->message], 'warning');
         } else {
-            $app->update(['status' => ZijiaSkuApplication::STATUS_FAILED, 'last_error' => mb_substr("{$answer->code}: {$answer->message}", 0, 1000)]);
+            $reason = filled($answer->message) ? $answer->message : json_encode($answer->raw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $app->update(['status' => ZijiaSkuApplication::STATUS_FAILED, 'last_error' => mb_substr("{$answer->code}: {$reason}", 0, 1000)]);
             $this->event($app, 'submit.refused', null, ['code' => $answer->code, 'msg' => $answer->message, 'answer' => $answer->raw], 'error');
         }
 

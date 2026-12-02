@@ -62,7 +62,7 @@ class ZijiaTrainingPhoto
     /**
      * Squares a photo already stored somewhere (the product thumbnail a draft starts from, photos
      * carried over from an earlier or vms4 application). Null when it cannot be read — the caller
-     * keeps the link and `missing()` blocks the submit until someone replaces it.
+     * keeps the link and `missing()` lists it until someone replaces it.
      *
      * @return array{url: string, original_url: string, from: string, to: string, bytes: int}|null
      */

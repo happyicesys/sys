@@ -204,12 +204,16 @@
         <p class="mt-1 text-xs text-red-600" v-if="photoError(angle.key)">{{ photoError(angle.key) }}</p>
       </div>
 
-      <!-- What still blocks submission -->
+      <!-- What Zijia is likely to refuse it for: advice only, Zijia does the blocking (Brian, 2026-12-02) -->
       <div v-if="missingList.length" class="sm:col-span-6 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
-        <div class="font-semibold">{{ $t('Still needed before it can be submitted:') }}</div>
+        <div class="font-semibold">{{ $t('Zijia may refuse it for this (you can still submit):') }}</div>
         <ul class="list-disc pl-5">
           <li v-for="m in missingList" :key="m">{{ m }}</li>
         </ul>
+      </div>
+      <div v-if="app && app.last_error" class="sm:col-span-6 rounded border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
+        {{ $t('Zijia gave no answer in time (sent :time). They may have received it; submit again to send the same application.', { time: app.submitted_at || '' }) }}
+        <div class="mt-1 text-xs break-all">{{ app.last_error }}</div>
       </div>
       <div v-if="err('application')" class="sm:col-span-6 text-sm text-red-600">{{ err('application') }}</div>
       <div v-if="notice" class="sm:col-span-6 text-sm text-amber-700">{{ notice }}</div>
@@ -218,8 +222,8 @@
         <Button type="button" class="bg-gray-600 hover:bg-gray-700 text-white disabled:opacity-50 disabled:cursor-not-allowed" :disabled="busy" @click="save">
           {{ busy ? $t('Saving…') : $t('Save draft') }}
         </Button>
-        <Button type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-40 disabled:cursor-not-allowed" :disabled="busy || !app || !data.configured || dirty || missingList.length > 0" @click="submit"
-                :title="dirty ? $t('Save the draft first') : (missingList.length ? $t('Fill in the required fields first') : '')">
+        <Button type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-40 disabled:cursor-not-allowed" :disabled="busy || !app || !data.configured || dirty" @click="submit"
+                :title="dirty ? $t('Save the draft first') : ''">
           {{ $t('Submit to Zijia') }}
         </Button>
       </div>
@@ -409,7 +413,11 @@ async function copyPlanned() {
 }
 function submit() {
   if (!confirm(t('Submit ":name" (barcode :barcode) to Zijia for AI modelling?', { name: form.value.sku_name, barcode: form.value.product_code }))) return;
-  post(`/products/${props.productId}/ai-training/submit`, {});
+  post(`/products/${props.productId}/ai-training/submit`, {}, {
+    // The page stays where it is, so Zijia's refusal is put in front of the person (it also stays on the page).
+    onSuccess: (page) => { if (page.props.flash?.error) alert(page.props.flash.error); },
+    onError: (e) => { errors.value = e; alert(Object.values(e).join('\n')); },
+  });
 }
 
 const STATUS = {
@@ -433,6 +441,7 @@ const EVENTS = {
   'photos.squared': t('Photos made square (1:1) for Zijia'),
   'submit.sent': t('Sent to Zijia (sys.sku.sync.put)'),
   'submit.accepted': t('Zijia accepted the application for review'),
+  'submit.no_answer': t('Zijia gave no answer in time'),
   'submit.refused': t('Zijia did not accept the application'),
   'callback.approved': t('Zijia approved (callback received)'),
   'callback.rejected': t('Zijia rejected (callback received)'),

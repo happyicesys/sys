@@ -92,9 +92,13 @@ class ZijiaAiTrainingController extends Controller
 
         $application = $this->applications->submit($application, $request->user());
 
+        if ($application->status === 'draft') {
+            return back()->with('error', __('Zijia gave no answer in time. They may have received it; submit again to send the same application.'));
+        }
+
         return back()->with($application->status === 'submitted' ? 'success' : 'error',
             $application->status === 'submitted'
                 ? "Submitted to Zijia as application {$application->application_no}. Their approval will update the barcode here."
-                : "Zijia refused the application: {$application->last_error}");
+                : __('Zijia refused the application: :error', ['error' => $application->last_error]));
     }
 }

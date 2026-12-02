@@ -78,7 +78,7 @@ class ZijiaAlgorithmClient
      */
     public function applySku(array $sku): array
     {
-        return $this->send(self::METHOD_SKU_APPLY, ['sku' => $sku]);
+        return $this->send(self::METHOD_SKU_APPLY, ['sku' => $sku], max(1, (int) ($this->config['sku_apply_timeout'] ?? 50)));
     }
 
     /**
@@ -147,7 +147,7 @@ class ZijiaAlgorithmClient
     }
 
     /** @return array{0: array<string, string>|null, 1: AlgorithmResponse} the envelope sent (null if none) and the answer */
-    private function send(string $method, array $bizContent): array
+    private function send(string $method, array $bizContent, ?int $timeout = null): array
     {
         if (! $this->isConfigured()) {
             return [null, AlgorithmResponse::transportFailure('algorithm service not configured')];
@@ -155,7 +155,7 @@ class ZijiaAlgorithmClient
 
         $envelope = $this->envelope($method, $bizContent);
         try {
-            $response = Http::timeout($this->timeout())
+            $response = Http::timeout($timeout ?? $this->timeout())
                 ->acceptJson()
                 ->withBody(json_encode($envelope, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'application/json')
                 ->post($this->url(self::API_PATH));

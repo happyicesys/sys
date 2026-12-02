@@ -22,7 +22,10 @@ use Illuminate\Support\Facades\Cache;
  */
 class ZijiaPlannedBarcode
 {
-    /** Same rule as an AI Training application's barcode (ZijiaSkuApplicationService::missing). */
+    /**
+     * Stricter than an AI Training application, whose barcode is Zijia's to accept or refuse: this code is linked the moment their shared
+     * library lists it, whoever's it is, and its short codes are other customers' products ("1" is a red ball).
+     */
     public const FORMAT = '/^[A-Za-z0-9-]{4,64}$/';
 
     /** Codes tried per day before giving up: {Ymd}01 … {Ymd}99. */
@@ -80,7 +83,7 @@ class ZijiaPlannedBarcode
         }
         $this->assertPlannable($product);
         if (! preg_match(self::FORMAT, $code)) {
-            throw new DomainException(__('Barcode may only contain letters, digits and dashes.'));
+            throw new DomainException(__('Barcode must be 4 to 64 letters, digits or dashes.'));
         }
 
         $this->exclusively(function () use ($product, $code) {

@@ -102,15 +102,18 @@ class ZijiaAiTrainingTest extends TestCase
         $this->assertCount(1, $app->fresh()->model_pics['high']);
     }
 
-    public function test_missing_required_inputs_are_prompted_and_block_submission(): void
+    public function test_missing_inputs_are_prompted_and_zijias_refusal_is_shown(): void
     {
         $this->save(['sku_name' => 'Basque Cheesecake - Chocolate'])->assertSessionHasNoErrors();
-        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")
-            ->assertSessionHasErrors(['package_type', 'product_code', 'model_pics.high']);
-        Http::assertNotSent(fn (HttpRequest $r) => str_contains($r->url(), 'algo.test'));
-
         $this->actingAs($this->user)->get("/products/{$this->product->id}/edit")
             ->assertInertia(fn (AssertableInertia $page) => $page->has('aiTraining.application.missing.package_type'));
+
+        Http::fake(['algo.test/*' => Http::response(['code' => 500, 'msg' => '包装类型不能为空'])]);
+        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('error', 'Zijia refused the application: 500: 包装类型不能为空');
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'algo.test')
+            && ! isset(json_decode(json_decode($r->body(), true)['bizContent'], true)['sku']['packageType']));
     }
 
     public function test_submit_sends_a_signed_application_with_our_code_and_callback_and_logs_the_exchange(): void
@@ -173,6 +176,69 @@ class ZijiaAiTrainingTest extends TestCase
         $this->assertSame(ZijiaSkuApplication::STATUS_FAILED, $app->status);
         $this->assertStringContainsString('商品条形码已存在', $app->last_error);
         $this->assertSame('error', $app->events()->where('event', 'submit.refused')->sole()->level);
+    }
+
+    /** 2026-12-02: their service took over 20 s; staff were told to start a second application for one they may hold. */
+    public function test_no_answer_keeps_the_same_application_to_send_again(): void
+    {
+        $app = $this->fullDraft();
+        $answers = [null, ['code' => 0, 'msg' => '提交审核成功', 'data' => ['skuId' => 'SKU-77']]];
+        Http::fake(['algo.test/api/algorithm/api' => function () use (&$answers) {
+            $answer = array_shift($answers);
+
+            return $answer ? Http::response($answer) : throw new \Illuminate\Http\Client\ConnectionException('cURL error 28: Operation timed out');
+        }]);
+        $submit = fn () => $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit");
+
+        $submit()->assertSessionHas('error');
+        $app->refresh();
+        $this->assertSame(ZijiaSkuApplication::STATUS_DRAFT, $app->status);
+        $this->assertStringContainsString('timed out', $app->last_error);
+        $this->assertTrue($app->events()->where('event', 'submit.no_answer')->exists());
+        $this->assertFalse($app->events()->where('event', 'submit.refused')->exists());
+
+        $submit()->assertSessionHasNoErrors();
+        $again = ZijiaSkuApplication::sole();
+        $this->assertSame($app->application_no, $again->application_no);
+        $this->assertSame(ZijiaSkuApplication::STATUS_SUBMITTED, $again->status);
+        $this->assertNull($again->last_error);
+    }
+
+    public function test_an_approval_after_no_answer_still_finds_the_application(): void
+    {
+        $app = $this->fullDraft();
+        Http::fake(['algo.test/api/algorithm/api' => fn () => throw new \Illuminate\Http\Client\ConnectionException('cURL error 28: Operation timed out')]);
+        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit");
+
+        $this->postJson('/api/smart-freezer/zijia/sku/notify?token=sku-token', ['pass' => true, 'sku' => [
+            'applicationNo' => $app->application_no, 'productCode' => '0726436016209', 'skuName' => 'Basque Cheesecake - Chocolate',
+        ]])->assertOk();
+
+        $this->assertSame(ZijiaSkuApplication::STATUS_APPROVED, $app->fresh()->status);
+        $this->assertSame('0726436016209', $this->product->fresh()->barcode);
+    }
+
+    /** Brian, 2026-12-02: "we don't block anything by ourselves" — Zijia judges the barcode, ours refused anything under four. */
+    public function test_any_barcode_is_sent_for_zijia_to_judge(): void
+    {
+        $app = $this->fullDraft();
+        $this->save(['product_code' => '1'])->assertSessionHasNoErrors();
+        Http::fake(['algo.test/api/algorithm/api' => Http::response(['code' => 0, 'msg' => '提交审核成功'])]);
+        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasNoErrors();
+
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'algo.test')
+            && json_decode(json_decode($r->body(), true)['bizContent'], true)['sku']['productCode'] === '1');
+        $this->assertSame(ZijiaSkuApplication::STATUS_SUBMITTED, $app->fresh()->status);
+    }
+
+    public function test_a_refusal_without_a_message_shows_their_whole_answer(): void
+    {
+        $app = $this->fullDraft();
+        Http::fake(['algo.test/*' => Http::response(['code' => 503, 'error' => 'bad barcode'])]);
+
+        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit");
+
+        $this->assertStringContainsString('bad barcode', $app->fresh()->last_error);
     }
 
     private function submitted(): ZijiaSkuApplication

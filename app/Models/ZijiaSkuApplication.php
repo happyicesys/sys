@@ -11,7 +11,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Edit; ZijiaSkuApplicationService owns every write).
  *
  *   draft ──submit──▶ submitted ──their callback──▶ approved | rejected
- *     │                  (refused / no answer) ──▶ failed
+ *     │                  (refused) ──▶ failed
+ *     └── no answer: stays a draft with last_error set, sent again under the same number
  *
  * A rejected or failed application is never edited: a new draft copies it, so the log of what
  * was sent and answered stays intact.

@@ -1649,13 +1649,17 @@ unrecognised). Rules:
   log. The §7 callback (tokened) finds the application by `applicationNo`; approving the barcode we submitted
   sets it on the product (no library check needed), anything else is library-checked; a rejection
   keeps their `msg`. Submitted = locked; a new application copies the last one (new number).
-  Permission `update products`. The barcode is NEVER set at submit — only on approval.
+  Permission `update products`. The barcode is NEVER set at submit — only on approval. **We block nothing in its
+  content** (Brian, 2026-12-02): `missing()` is advice on the page, any barcode is sent (one digit included), and Zijia's
+  refusal is put in front of the person (alert + red panel + log). Their library is shared and short codes are taken
+  ("1" is 红球). No answer from Zijia (`sku_apply_timeout` 50 s) is not a refusal: it stays the draft (`submit.no_answer`) and is
+  sent again under the same application number.
   **Every photo sent is square (1:1)** (Zijia's rule, 2026-10-09; `ZijiaTrainingPhoto`): PADDED, never
   cropped or stretched (Brian) — white on a photo (JPEG q90), transparent white on a cut-out (PNG/WebP
   with alpha → PNG), EXIF rotation applied first, long side capped at 2048 px, never enlarged. Uploads
   are squared on save (before the DB transaction; original kept under `…/original/`); a link a draft
   starts with (product thumbnail, photos copied from an earlier / vms4 application) is squared on the
-  next save and again at submit; submit refuses any photo still not square (`missing()['photos.square']`).
+  next save and again at submit; one still not square is listed (`missing()['photos.square']`), not refused.
   The folder `sys/zijia-sku/{product}/square/{sha1}` IS the proof (`isSquare()`, no download), so never
   put a file there by any other route. vms4 mirrors stay as Zijia approved them. Prod PHP's
   `max_file_uploads` is 20 and drops extra files silently, so the page caps one save at that

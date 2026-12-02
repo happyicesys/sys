@@ -231,9 +231,7 @@ class ZijiaTrainingPhotoSquareTest extends TestCase
         $this->assertSame('https://cdn.test/sys/products/gone.jpg', $app->package_image_url, 'link kept, not lost');
         $this->assertSame('warning', $app->events()->where('event', 'photos.squared')->sole()->level);
 
-        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")
-            ->assertSessionHasErrors('photos.square');
-        Http::assertNotSent(fn (HttpRequest $r) => str_contains($r->url(), 'algo.test'));
+        $this->assertArrayHasKey('photos.square', app(\App\Services\SmartFreezer\Zijia\ZijiaSkuApplicationService::class)->missing($app->fresh()), 'prompted; Zijia decides');
 
         // Replacing it clears the block.
         $this->save(['package_image' => self::upload(self::halves(200, 100), 'pack.jpg')])->assertSessionHasNoErrors();
