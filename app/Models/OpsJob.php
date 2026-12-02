@@ -31,6 +31,38 @@ class OpsJob extends Model
         self::STATUS_CANCELLED => 'Cancelled',
     ];
 
+    /**
+     * What an item's status SAYS on screen (Brian, 2026-12-02). A Smart Freezer item whose driver stock-take is
+     * confirmed reads "Stock Take" until Stock In; it is still STATUS_PICKED in the database, so every filter,
+     * report, driver app and Undo rule that reads the code is unchanged.
+     */
+    public const DISPLAY_STOCK_TAKE = 'Stock Take';
+
+    public static function itemStatusName($status, $stocktakeConfirmedAt = null): string
+    {
+        if ((string) $status === self::STATUS_PICKED && $stocktakeConfirmedAt !== null) {
+            return self::DISPLAY_STOCK_TAKE;
+        }
+
+        return self::STATUS_MAPPINGS[(string) $status] ?? (string) $status;
+    }
+
+    /**
+     * Each item status keeps one number wherever it is shown (Brian, 2026-12-02): 1 Pending, 2 Picked,
+     * 3 Stock Take (a Picked item whose stock-take is confirmed), 4 Stock In, 5 Verified. Flagged and
+     * Cancelled are off the flow: null. The step bar (ItemStatusSteps.vue) uses the same numbers.
+     */
+    public static function itemStatusStep($status, $stocktakeConfirmedAt = null): ?int
+    {
+        return match ((string) $status) {
+            self::STATUS_PENDING => 1,
+            self::STATUS_PICKED => $stocktakeConfirmedAt !== null ? 3 : 2,
+            self::STATUS_DELIVERED => 4,
+            self::STATUS_VERIFIED => 5,
+            default => null,
+        };
+    }
+
     protected $fillable = [
         'code',
         'created_by',

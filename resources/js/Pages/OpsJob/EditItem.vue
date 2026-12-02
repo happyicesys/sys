@@ -7,13 +7,13 @@
           <span class="font-semibold" v-if="opsJobItem.sequence && opsJobItem.status < 3">
             ({{ opsJobItem.sequence }})
           </span>
-          <span>
+          <span class="whitespace-nowrap">
             {{ $t('Job ID#') }}
             <span class="text-blue-800">
               {{ opsJobItem.ref_id }}
             </span>
           </span>
-          <span v-if="opsJobItem.vend">
+          <span v-if="opsJobItem.vend" class="whitespace-nowrap">
             {{ $t('Machine ID#') }}
             <span class="text-blue-800">
               <a :href="'/settings/vend/' + opsJobItem.vend.id + '/update'" target="_blank" class="text-blue-700">
@@ -31,18 +31,12 @@
             <span class="font-semibold">{{ $tc('Channel :codes|Channels :codes', cityboxUnrecognisable.length, { codes: cityboxUnrecognisable.map(c => c.code).join(', ') }) }}</span>
             {{ $t('hold a product this chiller does not carry in CityBox — their AI cannot recognise it, and Stock In will refuse to push. Ask ops to add it in OPS Pro first.') }}
           </div>
-          <div class="flex space-x-1">
-            <div
-              class="inline-flex justify-center items-center rounded px-1 py-0.5 text-xs font-medium border w-fit"
-              :class="statusClass(opsJobItem.status)"
-            >
-              <div class="flex flex-col">
-                  <span class="font-semibold grow-0">
-                    {{ opsJobItem.status_name }}
-                  </span>
-              </div>
-            </div>
-            <div class="flex flex-col" v-if="opsJobItem.stock_action_type">
+          <!-- Current status + the next one (Brian, 2026-12-02), replacing the single status badge. -->
+          <div>
+            <ItemStatusSteps :item="opsJobItem" :has-stock-take="hasStockTakeStep" />
+          </div>
+          <div class="flex space-x-1" v-if="opsJobItem.stock_action_type">
+            <div class="flex flex-col">
               <div
                   class="inline-flex justify-center items-center rounded px-1 py-0.5 text-xs font-medium border w-fit capitalize"
                   :class="opsJobItem.stock_action_type == 'implement_new_mapping' ? 'bg-purple-100 text-purple-700 border-purple-200' : opsJobItem.stock_action_type == 'onsite_adjustment' ? 'bg-teal-100 text-teal-700 border-teal-200' : opsJobItem.stock_action_type == 'melted_stock' ? 'bg-rose-100 text-rose-700 border-rose-200' : 'bg-orange-100 text-orange-700 border-orange-200'"
@@ -1901,6 +1895,7 @@ import FreezerStockTakeStep from '@/Components/OpsJob/FreezerStockTakeStep.vue';
 import ImagePreviewModal from '@/Components/ImagePreviewModal.vue';
 import Modal from '@/Components/Modal.vue';
 import StopAttachmentSlot from '@/Pages/OpsJob/Stops/StopAttachmentSlot.vue';
+import ItemStatusSteps from '@/Components/OpsJob/ItemStatusSteps.vue';
 import axios from 'axios';
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue';
 import {ArrowUturnLeftIcon, ArrowRightEndOnRectangleIcon, CheckCircleIcon, ClipboardDocumentCheckIcon, ChevronDownIcon, ComputerDesktopIcon, FlagIcon, PlusCircleIcon, StopCircleIcon, TrashIcon, XCircleIcon } from '@heroicons/vue/20/solid';
@@ -2037,6 +2032,8 @@ const needsBeforePhoto = computed(() => hasRestockPhotos.value && opsJobItem.val
 // counts the ticked SKUs (FreezerStockTakeStep) and confirms before Stock In. Rules: FreezerStockTake.
 const driverTasksApply = computed(() => !!(opsJobItem.value?.is_smart_freezer && props.freezerStockTake?.applies))
 const tickedChannels = computed(() => channels.value.filter(c => !c.is_upcoming_product && (c.task_stock_take || c.task_check_expired)))
+// The header's status pills: Stock Take is its own status for a Smart Freezer item with driver tasks.
+const hasStockTakeStep = computed(() => !!(opsJobItem.value?.is_smart_freezer && !opsJobItem.value?.stock_action_type && tickedChannels.value.length))
 const stockTakeConfirmed = computed(() => !!opsJobItem.value?.stocktake_confirmed_at)
 // Ticked SKUs on a Picked item and no stock-take yet: Stock In waits (the server refuses it too).
 const stockTakePending = computed(() => driverTasksApply.value && opsJobItem.value.status == 2 && tickedChannels.value.length > 0 && !stockTakeConfirmed.value)

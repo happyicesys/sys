@@ -396,6 +396,26 @@ class FreezerStockTakeTest extends TestCase
         $this->assertSame([], $this->lastDoneByCode($this->item));
     }
 
+    /** Brian, 2026-12-02: a confirmed stock-take reads "Stock Take" until Stock In; the stored status stays Picked. */
+    public function test_a_confirmed_stock_take_reads_as_the_stock_take_status(): void
+    {
+        $this->tick();
+        $this->pick();
+        $statusName = fn () => $this->actingAs($this->planner)->get("/ops-jobs/items/{$this->item->id}/edit")
+            ->assertInertia(fn ($page) => $page->where('opsJobItem.data.status', 2));
+
+        $statusName()->assertInertia(fn ($page) => $page->where('opsJobItem.data.status_name', 'Picked')
+            ->where('opsJobItem.data.status_step', 2));
+
+        $this->confirm()->assertOk();
+        $this->assertSame(OpsJob::STATUS_PICKED, (string) $this->item->fresh()->status);
+        $statusName()->assertInertia(fn ($page) => $page->where('opsJobItem.data.status_name', 'Stock Take')
+            ->where('opsJobItem.data.status_step', 3));
+
+        $this->actingAs($this->planner)->postJson("/ops-jobs/items/{$this->item->id}/stock-take/undo")->assertOk();
+        $statusName()->assertInertia(fn ($page) => $page->where('opsJobItem.data.status_name', 'Picked'));
+    }
+
     public function test_the_edit_page_carries_the_driver_tasks(): void
     {
         $this->tick();

@@ -1330,9 +1330,24 @@ Action only; vending machines and chillers are untouched, and setting a Stock Ac
   file input with no `capture` as the system Photos picker, which has no camera. `StopAttachmentSlot` shows two tiles on
   a touch screen for an images-only slot (Camera = `capture="environment"`, Gallery = none); keep Brian's 2026-11-10
   "camera OR gallery" rule by keeping both, never by dropping `capture` from the Camera tile.
+- **"Stock Take" is a shown status, never a stored one** (Brian, 2026-12-02): a Picked item whose stock-take is
+  confirmed reads "Stock Take" (`OpsJob::itemStatusName`, used by `OpsJobItemResource.status_name`; violet badge on the
+  job page) until Stock In. The database keeps `STATUS_PICKED`, so filters, reports, driver apps and the Undo rules
+  are unchanged; never add a status code for it.
 - Stock In then adds the refill on the new count as always, and its line `qty` snapshot is the counted figure, so
   `freezer:rebuild-stock` starts from it. A T05 hold decided after the count moves the ledger again; the page only warns.
 Regression coverage: `tests/Feature/FreezerStockTakeTest.php` (the spec's worked example).
+
+## Ops job item: current status → next status
+
+Brian, 2026-12-02: the item page header shows two pills instead of the old status badge
+(`Components/OpsJob/ItemStatusSteps.vue`): the current status, filled in its colour with its number, then the next one,
+dashed, in Brian's wording (Pending → "To Pick goods", Picked → "To Stock Take" or "To Stock In", Stock In → "To
+Verify"; Verified has none). **Just those two** — Brian turned down a full timeline with descriptions the same day.
+**Each status keeps one number** everywhere: 1 Pending, 2 Picked, 3 Stock Take, 4 Stock In, 5 Verified
+(`OpsJob::itemStatusStep`, `OpsJobItemResource.status_step`, the job page badges "2 · Picked"); a vending item goes
+1 → 2 → 4 → 5. Only a Smart Freezer item with driver tasks (no Stock Action) has Stock Take. Flagged / Cancelled show
+one red pill. A new status goes in that component's `STATUS` table and `currentKey`, and in `itemStatusStep`.
 
 ## Emptied mappings deactivate themselves 3 days after the last machine left
 

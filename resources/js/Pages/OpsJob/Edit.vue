@@ -573,11 +573,11 @@
                                 <div class="flex space-x-1">
                                   <div
                                       class="inline-flex justify-center items-center rounded px-1 py-0.5 text-xs font-medium border w-fit"
-                                      :class="statusClass(row.status)"
+                                      :class="row.status == 2 && row.stocktake_confirmed_at ? 'bg-violet-500 text-white' : statusClass(row.status)"
                                   >
                                       <div class="flex flex-col">
                                           <span class="font-semibold grow-0">
-                                            {{ row.status_name }}
+                                            <template v-if="row.status_step">{{ row.status_step }} · </template>{{ row.status_name }}
                                           </span>
                                       </div>
                                   </div>
