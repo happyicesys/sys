@@ -1310,6 +1310,11 @@ freezer menu nudge for a chiller.
 - **Pending:** a Planner (`update ops-job-driver-tasks`: superadmin, admin, supervisor, operator_admin,
   operator_supervisor) ticks per SKU on the item page, saved at once; pickers and drivers see them read-only. A Pending
   freezer item shows no photo boxes. Ticks change no pick figure.
+- **Stock-take SKUs are picked last** (Brian, 2026-12-02, job 61200: so they sit on top for the count on site): while
+  the item is Pending, its rows ticked "Stock-take & New in first" sit in a bottom section "Pick last · Stock-take"
+  on the item page (`EditItem.vue` `loadingData`, `pickLastIds`), each part in channel order. Read from the saved ticks
+  at load, so a row does not jump while the office ticks; it moves on the next load. The job page's pick list is not
+  reordered.
 - **Picked, with ticks: the stock-take list replaces the Stock In table at once** (Brian, 2026-12-01, changing the
   spec's "before Open Door nothing changes"): Stock In table, capped-qty buttons, attachments and the Stock In button
   stay hidden until Confirm; with no tick the page is unchanged. Its boxes stay shut ("Take the before photo, then Open

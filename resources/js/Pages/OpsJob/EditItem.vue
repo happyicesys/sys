@@ -746,10 +746,20 @@
                       <template v-for="(channel, channelIndex) in channels" :key="channel.id">
                       <!-- Smart Chiller: a bold divider where the layer changes (hundreds digit of the code),
                            so the driver reads the pick list rack by rack. Vending rows are unchanged. -->
+                      <!-- Smart Freezer / CityBox chiller, Pending: the SKUs ticked for stock-take sit last, picked last. -->
+                      <tr v-if="pickLastDividerBefore(channelIndex)" class="bg-violet-50">
+                        <td colspan="12" class="border-t-4 border-violet-400 px-4 py-2 text-left sm:pl-6">
+                          <div class="text-[11px] font-bold uppercase tracking-wider text-violet-800">
+                            {{ $t('Pick last · Stock-take') }}
+                            <span class="ml-1 font-medium normal-case tracking-normal text-violet-600">{{ $tc(':count SKU|:count SKUs', pickLastIds.size) }}</span>
+                          </div>
+                          <div class="text-xs text-violet-700">{{ $t('Pick these last, so they sit on top for the stock-take on site.') }}</div>
+                        </td>
+                      </tr>
                       <tr v-if="layerDividerBefore(channelIndex)" class="bg-indigo-50">
                         <td colspan="12" class="border-t-4 border-indigo-400 py-1.5 pl-4 sm:pl-6 text-left text-[11px] font-bold uppercase tracking-wider text-indigo-800">
                           {{ $t('Layer :layer', { layer: layerOf(channel.code) }) }}
-                          <span class="ml-2 font-medium normal-case tracking-normal text-indigo-600">{{ $tc(':count SKU|:count SKUs', layerSkuCount(channel.code)) }}</span>
+                          <span class="ml-2 font-medium normal-case tracking-normal text-indigo-600">{{ $tc(':count SKU|:count SKUs', layerSkuCount(channel)) }}</span>
                         </td>
                       </tr>
                       <tr :class="[channel.is_replaced ? ('bg-red-50 border-t-2 border-r-2 border-l-2 border-dashed border-gray-400 ' + (channels[channelIndex + 1] && channels[channelIndex + 1].is_upcoming_product && channels[channelIndex + 1].vend_channel_id == channel.vend_channel_id ? '' : 'border-b-2')) : (channel.is_upcoming_product ? ('border-b-2 border-r-2 border-l-2 border-dashed border-gray-400 ' + (channels[channelIndex - 1] && channels[channelIndex - 1].is_replaced && channels[channelIndex - 1].vend_channel_id == channel.vend_channel_id ? '' : 'border-t-2')) : (channel.is_manually_replaced ? 'bg-orange-50 border-2 border-dashed border-orange-300' + (channels[channelIndex + 1] && channels[channelIndex + 1].replaces_channel_id == channel.id ? ' border-b-0' : '') : (channel.replaces_channel_id ? 'border-2 border-dashed border-orange-300 border-t-0' : (channelIndex % 2 === 0 ? undefined : 'bg-gray-50')))), isBlindParent(channel) ? '!bg-indigo-50 border-t-2 border-indigo-300' : '']">
@@ -1212,10 +1222,20 @@
                       <template v-for="(channel, channelIndex) in channels" :key="channel.id">
                       <!-- Smart Chiller: a bold divider where the layer changes (hundreds digit of the code),
                            so the driver reads the pick list rack by rack. Vending rows are unchanged. -->
+                      <!-- Smart Freezer / CityBox chiller, Pending: the SKUs ticked for stock-take sit last, picked last. -->
+                      <tr v-if="pickLastDividerBefore(channelIndex)" class="bg-violet-50">
+                        <td colspan="12" class="border-t-4 border-violet-400 px-4 py-2 text-left sm:pl-6">
+                          <div class="text-[11px] font-bold uppercase tracking-wider text-violet-800">
+                            {{ $t('Pick last · Stock-take') }}
+                            <span class="ml-1 font-medium normal-case tracking-normal text-violet-600">{{ $tc(':count SKU|:count SKUs', pickLastIds.size) }}</span>
+                          </div>
+                          <div class="text-xs text-violet-700">{{ $t('Pick these last, so they sit on top for the stock-take on site.') }}</div>
+                        </td>
+                      </tr>
                       <tr v-if="layerDividerBefore(channelIndex)" class="bg-indigo-50">
                         <td colspan="12" class="border-t-4 border-indigo-400 py-1.5 pl-4 sm:pl-6 text-left text-[11px] font-bold uppercase tracking-wider text-indigo-800">
                           {{ $t('Layer :layer', { layer: layerOf(channel.code) }) }}
-                          <span class="ml-2 font-medium normal-case tracking-normal text-indigo-600">{{ $tc(':count SKU|:count SKUs', layerSkuCount(channel.code)) }}</span>
+                          <span class="ml-2 font-medium normal-case tracking-normal text-indigo-600">{{ $tc(':count SKU|:count SKUs', layerSkuCount(channel)) }}</span>
                         </td>
                       </tr>
                       <tr :class="[channel.is_replaced ? ('bg-red-50 border-t-2 border-r-2 border-l-2 border-dashed border-gray-400 ' + (channels[channelIndex + 1] && channels[channelIndex + 1].is_upcoming_product && channels[channelIndex + 1].vend_channel_id == channel.vend_channel_id ? '' : 'border-b-2')) : (channel.is_upcoming_product ? ('border-b-2 border-r-2 border-l-2 border-dashed border-gray-400 ' + (channels[channelIndex - 1] && channels[channelIndex - 1].is_replaced && channels[channelIndex - 1].vend_channel_id == channel.vend_channel_id ? '' : 'border-t-2')) : (channel.is_manually_replaced ? 'bg-orange-50 border-2 border-dashed border-orange-300' + (channels[channelIndex + 1] && channels[channelIndex + 1].replaces_channel_id == channel.id ? ' border-b-0' : '') : (channel.replaces_channel_id ? 'border-2 border-dashed border-orange-300 border-t-0' : (channelIndex % 2 === 0 ? undefined : 'bg-gray-50')))), isBlindParent(channel) ? '!bg-indigo-50 border-t-2 border-indigo-300' : '']">
@@ -2019,6 +2039,8 @@ const props = defineProps({
   freezerStockTake: { type: Object, default: null },
 })
 const channels = ref([])
+// Rows in the Pending "Pick last · Stock-take" section (loadingData).
+const pickLastIds = ref(new Set())
 
 // Thumbnails on this page are small and object-contain, and a driver picking
 // stock often has to tell two near-identical packs apart — click one to see it
@@ -2585,6 +2607,18 @@ function loadingData() {
       channels.value.splice(replacedIdx + 1, 0, replacement)
     } else {
       channels.value.push(replacement)
+    }
+  }
+
+  // SKUs ticked for stock-take are picked LAST, so they sit on top for the count on site (Brian, 2026-12-02,
+  // job 61200): while the item is Pending they go to a bottom section, each part keeping its channel order. Read
+  // from the saved ticks at load, so a row stays where it is while the office ticks and moves on the next load.
+  pickLastIds.value = new Set()
+  if (props.freezerStockTake?.applies && Number(props.opsJobItem.data.status) === 1) {
+    const last = channels.value.filter(c => c.task_stock_take && !c.is_upcoming_product)
+    if (last.length) {
+      channels.value = channels.value.filter(c => !last.includes(c)).concat(last)
+      pickLastIds.value = new Set(last.map(c => c.id))
     }
   }
 }
@@ -3255,11 +3289,19 @@ function layerDividerBefore(i) {
   const cur = channels.value[i]
   if (!cur) return false
   const prev = channels.value[i - 1]
-  return !prev || layerOf(prev.code) !== layerOf(cur.code)
+  return !prev || layerOf(prev.code) !== layerOf(cur.code) || pickLastDividerBefore(i)
 }
-function layerSkuCount(code) {
-  const layer = layerOf(code)
-  return channels.value.filter(c => layerOf(c.code) === layer).length
+// Counted within the row's own section, so the pick-last section's layers read their own SKUs.
+function layerSkuCount(channel) {
+  const layer = layerOf(channel.code)
+  const last = pickLastIds.value.has(channel.id)
+  return channels.value.filter(c => layerOf(c.code) === layer && pickLastIds.value.has(c.id) === last).length
+}
+function pickLastDividerBefore(i) {
+  const cur = channels.value[i]
+  if (!cur || !pickLastIds.value.has(cur.id)) return false
+  const prev = channels.value[i - 1]
+  return !prev || !pickLastIds.value.has(prev.id)
 }
 
 // Vend::disallowedStockActions, flattened onto the item by OpsJobItemResource.
