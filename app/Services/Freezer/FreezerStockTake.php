@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\DB;
  *    (FreezerStockLedger), and the kiosk reads it as `/menu` `stock`. So the new qty is written to the
  *    ledger and the freezer re-reads its menu (FreezerStockLedger::nudgeMenu). Nothing goes to Zijia.
  *  - **New qty = counted − removed** per ticked SKU (counted = the system qty for a SKU ticked only for
- *    the check). The system qty is read under the row lock and must equal what the driver's page
+ *    the check, unless the driver changed its count: the system can read fewer than the expired packs found). The system qty is read under the row lock and must equal what the driver's page
  *    showed; a sale landing in between refuses the confirm rather than overwrite it.
  *  - **Nothing goes back to the warehouse**: no ProductMovement. Each non-zero part is a stock loss
  *    row (COUNT_DIFF, EXPIRED_DEFECT), and each qty change a `vend_channel_qty_adjustments` row.
@@ -167,6 +167,11 @@ class FreezerStockTake
                 $counted = $system;
                 if ($line->task_stock_take) {
                     $counted = $this->wholeNumber($entry['counted_qty'] ?? null, __('Stock-Take Qty for :sku', ['sku' => $sku]));
+                } elseif (($entry['counted_qty'] ?? null) !== null && $entry['counted_qty'] !== '') {
+                    // A SKU ticked only for the check may carry a count too (Brian, 2026-12-02, job 61159: CC-02
+                    // read 0 in the system while expired packs sat in the basket, so Removed could only be 0).
+                    // The page sends it only when the driver changed it; otherwise counted = the system qty.
+                    $counted = $this->wholeNumber($entry['counted_qty'], __('Stock-Take Qty for :sku', ['sku' => $sku]));
                 }
                 $removed = 0;
                 if ($line->task_check_expired) {
@@ -185,7 +190,7 @@ class FreezerStockTake
 
                 $line->forceFill([
                     'stocktake_system_qty' => $system,
-                    'stocktake_counted_qty' => $line->task_stock_take ? $counted : null,
+                    'stocktake_counted_qty' => $line->task_stock_take || $counted !== $system ? $counted : null,
                     'stocktake_removed_qty' => $line->task_check_expired ? $removed : null,
                     'stocktake_applied_qty' => $after - $system,
                 ])->save();
@@ -193,7 +198,7 @@ class FreezerStockTake
                 $loss = ['ops_job_item_id' => $locked->id, 'ops_job_item_channel_id' => $line->id, 'vend_id' => $vend->id,
                     'vend_channel_id' => $channel->id, 'product_id' => $channel->product_id ?? $line->product_id,
                     'channel_label' => $label, 'user_id' => $by->id];
-                if ($line->task_stock_take && $counted !== $system) {
+                if ($counted !== $system) {
                     StockLossRecord::create($loss + ['reason' => StockLossRecord::REASON_COUNT_DIFF, 'qty' => $counted - $system]);
                 }
                 if ($removed > 0) {

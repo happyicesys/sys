@@ -229,6 +229,33 @@ class FreezerStockTakeTest extends TestCase
         $this->assertSame([9, 8], [$this->qty('CC-01'), $this->qty('E-01')]);
     }
 
+    /**
+     * Job 61159 on 50001 (2026-12-02): CC-02 was ticked only for Chk Expired/defect and read 0 in the system, while
+     * expired packs sat in the basket, so Removed could only be 0. A check-only SKU may now carry a count: Removed is
+     * capped by it, and the difference is a count diff like on a Stock-take SKU.
+     */
+    public function test_a_check_only_sku_can_be_counted_up_before_removing(): void
+    {
+        $this->channels['E-01']->forceFill(['qty' => 0])->save();
+        $this->tick();
+        $this->pick();
+
+        $this->confirm(['E-01' => ['system_qty' => 0, 'removed_qty' => 2]])->assertStatus(422);
+
+        $this->confirm(['E-01' => ['system_qty' => 0, 'counted_qty' => 3, 'removed_qty' => 2]])->assertOk();
+        $this->assertSame(1, $this->qty('E-01'));
+
+        $e = $this->lines['E-01']->fresh();
+        $this->assertSame([0, 3, 2, 3, 1], [$e->stocktake_system_qty, $e->stocktake_counted_qty, $e->stocktake_removed_qty,
+            $e->stockTakeCountDiff(), $e->stockTakeTotalAdjustment()]);
+        $losses = StockLossRecord::where('ops_job_item_channel_id', $e->id)->orderBy('id')->get()->map(fn ($r) => [$r->reason, $r->qty])->all();
+        $this->assertSame([[StockLossRecord::REASON_COUNT_DIFF, 3], [StockLossRecord::REASON_EXPIRED_DEFECT, -2]], $losses);
+
+        // Undo puts the system's 0 back.
+        $this->actingAs($this->planner)->postJson("/ops-jobs/items/{$this->item->id}/stock-take/undo")->assertOk();
+        $this->assertSame(0, $this->qty('E-01'));
+    }
+
     public function test_confirm_refuses_when_a_sale_moved_the_count_since_the_page_loaded(): void
     {
         $this->tick();

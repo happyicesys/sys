@@ -4,7 +4,9 @@
     office marked, from the moment the item is Picked (Brian, 2026-12-01: the Stock In table never shows
     before the stock-take). Until the before photo and Open Door, `locked` names the missing step and every
     box stays shut. Once open the driver counts them (Stock-Take Qty, prefilled with the system qty) and
-    chooses how many expired / defective units came out (Removed, "?" until chosen, 0 allowed).
+    chooses how many expired / defective units came out (Removed, "?" until chosen, 0 allowed). A SKU ticked only
+    for the check shows the count too, prefilled: Removed is capped by it, so a basket the system reads low
+    (CC-02 at 0, 2026-12-02) is counted up first.
     Confirm stock-take sets each SKU to counted − removed in ConnectVend; the freezer reads that count.
     The server (FreezerStockTake::confirm) re-checks every rule.
   -->
@@ -47,7 +49,7 @@
           </div>
           <div class="text-center">
             <div class="text-xs text-indigo-700">{{ $t('Stock-Take Qty') }}</div>
-            <div v-if="line.task_stock_take" class="flex items-center">
+            <div class="flex items-center">
               <button type="button" class="flex h-11 w-11 items-center justify-center rounded-l-md border-2 border-r-0 border-indigo-400 bg-indigo-50 text-xl font-bold text-indigo-700 active:bg-indigo-100 disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-400"
                 :disabled="!!locked" :aria-label="$t('One less')" @click="step(line, -1)">−</button>
               <input type="number" min="0" :max="MAX_QTY" step="1" inputmode="numeric"
@@ -56,7 +58,6 @@
               <button type="button" class="flex h-11 w-11 items-center justify-center rounded-r-md border-2 border-l-0 border-indigo-400 bg-indigo-50 text-xl font-bold text-indigo-700 active:bg-indigo-100 disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-400"
                 :disabled="!!locked" :aria-label="$t('One more')" @click="step(line, 1)">+</button>
             </div>
-            <div v-else class="flex h-11 items-center justify-center text-gray-400">—</div>
           </div>
           <div class="text-center">
             <div class="text-xs text-red-700">{{ $t('Removed') }}</div>
@@ -70,6 +71,7 @@
             <div v-else class="flex h-11 w-20 items-center justify-center text-gray-400">—</div>
           </div>
         </div>
+        <div v-if="!line.task_stock_take" class="mt-2 text-xs text-gray-500">{{ checkOnlyHint(line) }}</div>
       </div>
     </div>
 
@@ -111,10 +113,10 @@
             </td>
             <td class="px-2 py-3 text-center font-semibold text-gray-800">{{ line.qty }}</td>
             <td class="bg-indigo-50/40 px-2 py-3 text-center">
-              <input v-if="line.task_stock_take" type="number" min="0" :max="MAX_QTY" step="1" inputmode="numeric"
+              <input type="number" min="0" :max="MAX_QTY" step="1" inputmode="numeric"
                 class="w-20 rounded-md border-2 border-indigo-400 px-1 text-center font-semibold focus:border-indigo-600 focus:ring-indigo-600 disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-400"
                 :disabled="!!locked" :value="counted(line)" @input="onCountInput(line, $event.target.value)" />
-              <span v-else class="text-gray-400">—</span>
+              <div v-if="!line.task_stock_take" class="mx-auto mt-1 max-w-[10rem] text-xs text-gray-500">{{ checkOnlyHint(line) }}</div>
             </td>
             <td class="bg-red-50/40 px-2 py-3 text-center">
               <select v-if="line.task_check_expired"
@@ -193,8 +195,11 @@ function counted(line) {
   return countEntries[line.id] !== undefined ? countEntries[line.id] : Number(line.qty)
 }
 
+// A SKU ticked only for Chk Expired/defect also shows the count, prefilled with the system qty (Brian, 2026-12-02,
+// job 61159: CC-02 read 0 while expired packs sat in the basket, so Removed offered only 0). Untouched, it is the
+// system qty and is not sent; changed, it is sent and the difference is a count diff, as on a Stock-take SKU.
 function countedNumber(line) {
-  if (!line.task_stock_take) return Number(line.qty)
+  if (!line.task_stock_take && countEntries[line.id] === undefined) return Number(line.qty)
   const v = counted(line)
   if (v === '' || v === null || !Number.isInteger(Number(v)) || Number(v) < 0 || Number(v) > MAX_QTY) return null
   return Number(v)
@@ -215,6 +220,17 @@ function step(line, delta) {
 
 function onRemovedChange(line, value) {
   removed[line.id] = value === '' ? null : Number(value)
+}
+
+function checkOnlyHint(line) {
+  return t('Found a different number? Change the count first, then choose Removed.')
+}
+
+// What goes to the server as counted_qty: always for a Stock-take SKU; for a check-only SKU only when changed.
+function countedForSubmit(line) {
+  if (line.task_stock_take) return countedNumber(line)
+  const c = countedNumber(line)
+  return c !== Number(line.qty) ? c : null
 }
 
 function removedOptions(line) {
@@ -249,7 +265,7 @@ function adjustmentClass(line) {
 const blocker = computed(() => {
   if (props.locked) return props.locked
   for (const line of props.lines) {
-    if (line.task_stock_take && countedNumber(line) == null) {
+    if (countedNumber(line) == null) {
       return t('Enter Stock-Take Qty for :sku', { sku: skuName(line) })
     }
     if (line.task_check_expired && removed[line.id] == null) {
@@ -268,7 +284,7 @@ async function onConfirm() {
       entries: props.lines.map(line => ({
         id: line.id,
         system_qty: Number(line.qty),
-        counted_qty: line.task_stock_take ? countedNumber(line) : null,
+        counted_qty: countedForSubmit(line),
         removed_qty: line.task_check_expired ? removed[line.id] : null,
       })),
     })

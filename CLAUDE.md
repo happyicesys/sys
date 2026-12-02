@@ -1310,7 +1310,9 @@ Action only; vending machines and chillers are untouched, and setting a Stock Ac
   Door" / "Open Door first") until Open Door (an `ok` ops-job `unlock` on that freezer since `picked_at`, or the
   driver's "Door already open?" link); until then Site details, Back and Undo Picked still show, after it only the
   ticked SKUs do. Stock-Take Qty is prefilled with the
-  live qty; Removed starts at "?" and must be chosen. Confirm (assigned driver or `update operations`) sets each SKU to
+  live qty; Removed starts at "?" and must be chosen. A SKU ticked only for Chk Expired/defect shows the count too
+  (Brian, 2026-12-02, job 61159: CC-02 read 0 with expired packs in the basket, so Removed offered only 0), prefilled
+  and sent only when changed; Removed is capped by it and a changed count is a COUNT_DIFF row like any other. Confirm (assigned driver or `update operations`) sets each SKU to
   counted − removed in `vend_channels.qty` (the freezer's ledger: it reads `/menu` `stock`, nudged at once), refusing if
   the qty moved since the page loaded. Nothing goes back to the warehouse (no ProductMovement); each change is a
   `vend_channel_qty_adjustments` row (`ops_job_stock_take`) and each non-zero part a loss row (COUNT_DIFF signed,
@@ -1324,6 +1326,10 @@ Action only; vending machines and chillers are untouched, and setting a Stock Ac
   44 px controls, 16 px text so iOS does not zoom), Confirm fixed to the bottom of the screen (the page's scroll
   containers defeat `position: sticky`), after confirm the page scrolls to the Stock In table, and the after-photo box
   waits greyed ("Appears after Stock In") on a Picked item whose stock-take is confirmed. Desktop keeps the table.
+- **Restock photos on a phone: Camera and Gallery tiles** (2026-12-02, job 61159): Android Chrome opens an images-only
+  file input with no `capture` as the system Photos picker, which has no camera. `StopAttachmentSlot` shows two tiles on
+  a touch screen for an images-only slot (Camera = `capture="environment"`, Gallery = none); keep Brian's 2026-11-10
+  "camera OR gallery" rule by keeping both, never by dropping `capture` from the Camera tile.
 - Stock In then adds the refill on the new count as always, and its line `qty` snapshot is the counted figure, so
   `freezer:rebuild-stock` starts from it. A T05 hold decided after the count moves the ledger again; the page only warns.
 Regression coverage: `tests/Feature/FreezerStockTakeTest.php` (the spec's worked example).
