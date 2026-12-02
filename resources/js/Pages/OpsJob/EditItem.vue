@@ -62,11 +62,12 @@
           <div class="shadow-sm ring-1 ring-black ring-opacity-5 overflow-scroll p-5">
             <!-- In normal flow (was absolute): an absolute button floated over whatever
                  came next — on a chiller, the CityBox banner and its Retry button. -->
-            <div class="px-2 pb-2 border-b mb-2 border-gray-100 text-left flex justify-end items-center">
+            <div v-if="showsTopBar" class="px-2 pb-2 border-b mb-2 border-gray-100 text-left flex justify-end items-center">
               <div class="flex items-center space-x-2">
-                <!-- Smart Chiller (CityBox): driver door-open, right beside Stock Action (design §6b.2). -->
+                <!-- Door-open sits under the before photo (Brian, 2026-12-02: photo first, then the door); here only when
+                     the photo boxes are hidden (a Pending freezer item). Smart Chiller (CityBox): design §6b.2. -->
                 <CityboxOpenDoorButton
-                  v-if="opsJobItem.is_citybox_chiller"
+                  v-if="opsJobItem.is_citybox_chiller && !doorInPhotoBox"
                   :item-id="opsJobItem.id"
                   :equipment-id="opsJobItem.vend?.citybox_equipment_id"
                   :citybox-name="opsJobItem.vend?.citybox_status_json?.name"
@@ -81,7 +82,7 @@
                 />
                 <!-- Smart Freezer: the same driver door-open (FREEZERCTL unlock). -->
                 <FreezerOpenDoorButton
-                  v-if="opsJobItem.is_smart_freezer"
+                  v-if="opsJobItem.is_smart_freezer && !doorInPhotoBox"
                   :item-id="opsJobItem.id"
                   :machine-code="opsJobItem.vend?.code"
                   :customer-name="opsJobItem.customer?.name"
@@ -156,6 +157,35 @@
                   accept="image/*"
                   @changed="applyRestockPhotos"
                 />
+                <!-- Then the door (Brian, 2026-12-02): Open Door sits right under the before photo it waits for. -->
+                <div v-if="doorInPhotoBox && (opsJobItem.is_citybox_chiller || opsJobItem.is_smart_freezer)" class="mt-2 flex justify-end border-t border-black/5 pt-2">
+                    <CityboxOpenDoorButton
+                      v-if="opsJobItem.is_citybox_chiller"
+                      :item-id="opsJobItem.id"
+                      :equipment-id="opsJobItem.vend?.citybox_equipment_id"
+                      :citybox-name="opsJobItem.vend?.citybox_status_json?.name"
+                      :customer-name="opsJobItem.customer?.name"
+                      :offline="opsJobItem.vend ? !opsJobItem.vend.is_online : false"
+                      :offline-since="opsJobItem.vend?.citybox_status_json?.heartbeat_last_offline"
+                      source="ops_job_item_page"
+                      :label="$t('Open Door (Restock)')"
+                      :disabled="needsBeforePhoto"
+                      :disabled-reason="needsBeforePhoto ? $t('Take the before restock photo first') : ''"
+                      @opened="onCityboxDoorOpened"
+                    />
+                    <!-- Smart Freezer: the same driver door-open (FREEZERCTL unlock). -->
+                    <FreezerOpenDoorButton
+                      v-if="opsJobItem.is_smart_freezer"
+                      :item-id="opsJobItem.id"
+                      :machine-code="opsJobItem.vend?.code"
+                      :customer-name="opsJobItem.customer?.name"
+                      :offline="opsJobItem.vend ? !opsJobItem.vend.is_online : false"
+                      :disabled="needsBeforePhoto"
+                      :disabled-reason="needsBeforePhoto ? $t('Take the before restock photo first') : ''"
+                      :label="$t('Open Door (Restock)')"
+                      @opened="onFreezerDoorOpened"
+                    />
+                </div>
               </div>
               <!-- Driver tasks item, Picked: the after photo comes after Stock In (Daniel's mock-up 4.2 e–f). -->
               <div v-if="afterPhotoWaitsForStockIn" class="rounded-md border border-dashed border-gray-200 bg-gray-50 p-2 text-gray-400">
@@ -2069,6 +2099,11 @@ const stockTakeCounting = computed(() => showStockTakeStep.value && !stockTakeLo
 const stockTakeFocus = computed(() => stockTakePending.value)
 // R1: a Pending freezer item shows no photo boxes.
 const hidesRestockPhotos = computed(() => !!opsJobItem.value?.is_smart_freezer && opsJobItem.value.status == 1)
+// Open Door goes under the before photo whenever the photo boxes show; otherwise it stays in the top bar.
+const doorInPhotoBox = computed(() => hasRestockPhotos.value && !hidesRestockPhotos.value)
+// The bar above the photos holds Stock Action (Pending) and, only without photo boxes, Open Door: hide it when empty.
+const showsTopBar = computed(() => (permissions.includes('admin-access operations') && opsJobItem.value.status == 1)
+  || ((opsJobItem.value.is_citybox_chiller || opsJobItem.value.is_smart_freezer) && !doorInPhotoBox.value))
 const showsTaskColumn = computed(() => driverTasksApply.value && opsJobItem.value.status == 1)
 const canEditTasks = computed(() => showsTaskColumn.value && !!props.freezerStockTake?.can_plan)
 const showsTaskSummary = computed(() => driverTasksApply.value && tickedChannels.value.length > 0
