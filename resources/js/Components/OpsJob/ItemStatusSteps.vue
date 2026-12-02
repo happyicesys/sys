@@ -2,8 +2,8 @@
   <!--
     Where an ops job item stands, kept short (Brian, 2026-12-02: "just show the current one and the next one"):
     the current status as a filled pill with its number, then the next status as a dashed "To …" pill. No timeline,
-    no description. Same on vending, Smart Freezer and CityBox chiller. A Smart Freezer item with driver tasks has
-    Stock Take between Picked and Stock In (shown, never stored: the database holds Picked until Stock In).
+    no description. Same on vending, Smart Freezer and CityBox chiller. A Smart Freezer or CityBox chiller item with
+    driver tasks has Stock Take between Picked and Stock In (shown, never stored: the database holds Picked until Stock In).
     Flagged / Cancelled show alone, in red.
   -->
   <div class="inline-flex flex-nowrap items-center gap-1 whitespace-nowrap text-[11px] sm:gap-1.5 sm:text-xs" :aria-label="$t('Status')">
@@ -35,8 +35,8 @@ import { tk } from '@/i18n'
 const props = defineProps({
   // OpsJobItemResource: status (1, 2, 3, 4, 98, 99) and stocktake_confirmed_at.
   item: { type: Object, required: true },
-  // A Smart Freezer item with driver tasks ticked (and no Stock Action): Stock Take is a status of its own.
-  // Vending machines never have it (Brian, 2026-12-02).
+  // A Smart Freezer or CityBox chiller item with driver tasks ticked (and no Stock Action): Stock Take is a status
+  // of its own. Vending machines never have it (Brian, 2026-12-02).
   hasStockTake: { type: Boolean, default: false },
 })
 

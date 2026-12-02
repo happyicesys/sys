@@ -313,6 +313,37 @@ class FreezerStockTakeTest extends TestCase
         $this->assertSame(0, OpsJobItemChannel::where('task_stock_take', true)->orWhere('task_check_expired', true)->count());
     }
 
+    /**
+     * Brian, 2026-12-02: "stock take enabled in both Smart Freezer and the City Box". A CityBox chiller item gets the
+     * same ticks, count, confirm and undo; the door counts as open once its door-open log has an opened row since
+     * the pick (any page), and the new count is ours (ChillerStockLedger) until Stock In pushes it to CityBox.
+     */
+    public function test_a_citybox_chiller_item_has_the_same_stock_take(): void
+    {
+        $this->vend->forceFill(['machine_type' => Vend::MACHINE_TYPE_SMART_CHILLER])->save();
+        $this->tick();
+        $this->pick();
+        $prop = fn () => $this->actingAs($this->driver)->get("/ops-jobs/items/{$this->item->id}/edit");
+
+        $prop()->assertInertia(fn ($page) => $page->where('freezerStockTake.applies', true)->where('freezerStockTake.door_opened', null));
+
+        // A door opened before the pick is another visit; one after it opens the boxes, whoever opened it.
+        \App\Models\CityboxDoorOpenLog::create(['vend_id' => $this->vend->id, 'citybox_equipment_id' => 'E1', 'user_id' => $this->planner->id,
+            'source' => 'vend_settings', 'requested_at' => now()->subHour(), 'result' => \App\Models\CityboxDoorOpenLog::RESULT_OPENED]);
+        $prop()->assertInertia(fn ($page) => $page->where('freezerStockTake.door_opened', null));
+        \App\Models\CityboxDoorOpenLog::create(['vend_id' => $this->vend->id, 'citybox_equipment_id' => 'E1', 'user_id' => $this->driver->id,
+            'source' => 'ops_job_item_page', 'requested_at' => now()->addMinute(), 'result' => \App\Models\CityboxDoorOpenLog::RESULT_OPENED]);
+        $prop()->assertInertia(fn ($page) => $page->where('freezerStockTake.door_opened.by', $this->driver->name));
+
+        $this->confirm()->assertOk();
+        $this->assertSame([7, 7, 20, 28], [$this->qty('CC-01'), $this->qty('E-01'), $this->qty('A003'), $this->qty('U-81')]);
+        $this->assertSame(3, (int) StockLossRecord::count());
+        $prop()->assertInertia(fn ($page) => $page->where('opsJobItem.data.status_name', 'Stock Take')->where('opsJobItem.data.status_step', 3));
+
+        $this->actingAs($this->planner)->postJson("/ops-jobs/items/{$this->item->id}/stock-take/undo")->assertOk();
+        $this->assertSame([10, 8], [$this->qty('CC-01'), $this->qty('E-01')]);
+    }
+
     public function test_vending_items_are_refused(): void
     {
         $vending = Vend::create(['code' => 2031, 'is_active' => 1, 'operator_id' => 1, 'customer_id' => $this->item->customer_id]);

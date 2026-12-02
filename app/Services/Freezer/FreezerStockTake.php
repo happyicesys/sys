@@ -4,6 +4,7 @@ namespace App\Services\Freezer;
 
 use App\Jobs\Vend\SaveVendChannelsJson;
 use App\Models\CardPaymentIntent;
+use App\Models\CityboxDoorOpenLog;
 use App\Models\FreezerControlCommand;
 use App\Models\OpsJob;
 use App\Models\OpsJobItem;
@@ -17,7 +18,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Driver tasks on a Smart Freezer job item (Daniel's spec v8, 2026-11-28): the office ticks
+ * Driver tasks on a Smart Freezer job item (Daniel's spec v8, 2026-11-28), and on a CityBox chiller job item
+ * since 2026-12-02 (Brian: "stock take enabled in both Smart Freezer and the City Box"): the office ticks
  * Stock-take and/or Chk Expired/defect per SKU while the item is Pending; on site, after Open Door,
  * the driver counts the ticked SKUs and takes out expired / defective units, then confirms, before
  * Stock In. The only writer of the task ticks, the `stocktake_*` columns and `stock_loss_records`.
@@ -45,10 +47,14 @@ class FreezerStockTake
         return $user !== null && $user->can(self::PLAN_PERMISSION);
     }
 
-    /** Driver tasks exist only on a Smart Freezer item with no Stock Action (Brian, 2026-11-29). */
+    /**
+     * Driver tasks exist on a Smart Freezer item (Brian, 2026-11-29) or a CityBox chiller item (Brian, 2026-12-02)
+     * with no Stock Action: the two SKU-stocked machines, whose stock is OUR ledger (vend_channels.qty) — the
+     * freezer's FreezerStockLedger, the chiller's ChillerStockLedger. Vending machines never.
+     */
     public static function applies(OpsJobItem $item): bool
     {
-        return $item->vend !== null && $item->vend->isSmartFreezer() && ! $item->stock_action_type;
+        return $item->vend !== null && $item->vend->isSkuStocked() && ! $item->stock_action_type;
     }
 
     /** @return Collection<int, OpsJobItemChannel> the item's lines ticked for a task */
@@ -85,7 +91,7 @@ class FreezerStockTake
     public function setTasks(OpsJobItem $item, array $lines): void
     {
         if (! self::applies($item)) {
-            throw new StockTakeRefused(__('Driver tasks are only for a Smart Freezer item with no Stock Action.'));
+            throw new StockTakeRefused(__('Driver tasks are only for a Smart Freezer or CityBox chiller item with no Stock Action.'));
         }
         if ((string) $item->status !== OpsJob::STATUS_PENDING) {
             throw new StockTakeRefused(__('Driver tasks can only be changed while the item is Pending.'));
@@ -124,7 +130,7 @@ class FreezerStockTake
     {
         $vend = $item->vend;
         if (! self::applies($item)) {
-            throw new StockTakeRefused(__('Driver tasks are only for a Smart Freezer item with no Stock Action.'));
+            throw new StockTakeRefused(__('Driver tasks are only for a Smart Freezer or CityBox chiller item with no Stock Action.'));
         }
         $entries = collect($entries)->keyBy(fn ($e) => (int) $e['id']);
 
@@ -217,7 +223,7 @@ class FreezerStockTake
     {
         $vend = $item->vend;
         if (! self::applies($item)) {
-            throw new StockTakeRefused(__('Driver tasks are only for a Smart Freezer item with no Stock Action.'));
+            throw new StockTakeRefused(__('Driver tasks are only for a Smart Freezer or CityBox chiller item with no Stock Action.'));
         }
 
         DB::transaction(function () use ($item, $by, $vend) {
@@ -257,9 +263,10 @@ class FreezerStockTake
     }
 
     /**
-     * The latest successful restock door-open for this item: an `unlock` from an ops-job page on this
-     * freezer since the item was picked (the command does not name the item; two items for one freezer
-     * on the same visit share it, which is the same door).
+     * The latest successful restock door-open for this item since it was picked. A freezer: an `unlock` from an
+     * ops-job page (the command does not name the item; two items for one freezer on the same visit share it,
+     * which is the same door). A CityBox chiller: any opened row of its door-open log (ops-job page, job page or
+     * Settings — RestockVisitService::openDoor logs every one; the same physical visit whichever page opened it).
      *
      * @return array{by: ?string, at: string}|null
      */
@@ -267,6 +274,17 @@ class FreezerStockTake
     {
         if (! $item->vend_id || ! $item->picked_at) {
             return null;
+        }
+        if ($item->vend?->isSmartChiller()) {
+            $open = CityboxDoorOpenLog::query()
+                ->where('vend_id', $item->vend_id)
+                ->where('result', CityboxDoorOpenLog::RESULT_OPENED)
+                ->where('requested_at', '>=', $item->picked_at)
+                ->latest('requested_at')
+                ->with('user:id,name')
+                ->first(['id', 'user_id', 'requested_at']);
+
+            return $open ? ['by' => $open->user?->name, 'at' => $open->requested_at->format('j M H:i')] : null;
         }
         $command = FreezerControlCommand::query()
             ->where('vend_id', $item->vend_id)
@@ -418,6 +436,10 @@ class FreezerStockTake
     private function afterLedgerChange($vend): void
     {
         SaveVendChannelsJson::dispatch($vend->id)->onQueue('default');
-        FreezerStockLedger::nudgeMenu($vend);
+        // A freezer's kiosk re-reads its menu stock. A chiller has no kiosk of ours: its new count reaches CityBox
+        // with the Stock In push (before + refill, RestockVisitService::submitCount), from the qty set here.
+        if ($vend->isSmartFreezer()) {
+            FreezerStockLedger::nudgeMenu($vend);
+        }
     }
 }

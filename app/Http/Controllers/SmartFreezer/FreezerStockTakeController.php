@@ -4,7 +4,6 @@ namespace App\Http\Controllers\SmartFreezer;
 
 use App\Http\Controllers\Controller;
 use App\Models\OpsJobItem;
-use App\Models\Vend;
 use App\Services\Freezer\FreezerStockTake;
 use App\Services\Freezer\StockTakeRefused;
 use Illuminate\Http\JsonResponse;
@@ -83,7 +82,7 @@ class FreezerStockTakeController extends Controller
         $item = OpsJobItem::with(['vend', 'opsJob'])->findOrFail($id);
         // The job's operator is the tenancy boundary, as on every other ops-job route.
         $this->assertWithinViewerCeiling($item->opsJob);
-        abort_unless($item->vend && $item->vend->machine_type === Vend::MACHINE_TYPE_SMART_FREEZER, 422, __('Not a Smart Freezer item.'));
+        abort_unless($item->vend && $item->vend->isSkuStocked(), 422, __('Not a Smart Freezer or CityBox chiller item.'));
 
         return $item;
     }

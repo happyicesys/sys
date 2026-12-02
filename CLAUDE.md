@@ -1295,12 +1295,18 @@ read as either. `App\Services\SmartFreezer\LookalikeGroups` is the one rule and 
 - The group list follows the viewer's product scope (`ProductOwners`): a group with none of their products is hidden.
 Regression coverage: `tests/Feature/ProductLookalikeGroupTest.php`.
 
-## Smart Freezer job item: Driver tasks (stock-take + expired/defect)
+## Smart Freezer and CityBox chiller job items: Driver tasks (stock-take + expired/defect)
 
 Daniel's spec v8 (2026-11-28, `docs/smart-freezer-job/`), Brian's answers 2026-11-29. `App\Services\Freezer\FreezerStockTake`
 is the only writer of the task ticks (`ops_job_item_channels.task_stock_take` / `task_check_expired`), the
-`stocktake_*` columns, `ops_job_items.stocktake_confirmed_*` and `stock_loss_records`. Smart Freezer items with NO Stock
-Action only; vending machines and chillers are untouched, and setting a Stock Action (item or job) clears the ticks.
+`stocktake_*` columns, `ops_job_items.stocktake_confirmed_*` and `stock_loss_records`. Smart Freezer **and CityBox
+chiller** items with NO Stock Action (`Vend::isSkuStocked()`; chillers since 2026-12-02, Brian: "stock take enabled in
+both Smart Freezer and the City Box"); vending machines are untouched, and setting a Stock Action (item or job) clears
+the ticks. On a chiller the same service runs with two differences: Open Door = an opened row in
+`citybox_door_open_logs` since the pick (any page: item, job, Settings — `doorOpened()`), and the confirmed count is
+set in OUR ledger only (`ChillerStockLedger`; a door-open "B" frame only seeds, never overwrites it) and reaches
+CityBox with the Stock In push, which sends the page's live qty + refill (`RestockVisitService::submitCount`). No
+freezer menu nudge for a chiller.
 - **Pending:** a Planner (`update ops-job-driver-tasks`: superadmin, admin, supervisor, operator_admin,
   operator_supervisor) ticks per SKU on the item page, saved at once; pickers and drivers see them read-only. A Pending
   freezer item shows no photo boxes. Ticks change no pick figure.
@@ -1346,7 +1352,7 @@ dashed, in Brian's wording (Pending → "To Pick goods", Picked → "To Stock Ta
 Verify"; Verified has none). **Just those two** — Brian turned down a full timeline with descriptions the same day.
 **Each status keeps one number** everywhere: 1 Pending, 2 Picked, 3 Stock Take, 4 Stock In, 5 Verified
 (`OpsJob::itemStatusStep`, `OpsJobItemResource.status_step`, the job page badges "2 · Picked"); a vending item goes
-1 → 2 → 4 → 5. Only a Smart Freezer item with driver tasks (no Stock Action) has Stock Take. Flagged / Cancelled show
+1 → 2 → 4 → 5. Only a Smart Freezer or CityBox chiller item with driver tasks (no Stock Action) has Stock Take. Flagged / Cancelled show
 one red pill. A new status goes in that component's `STATUS` table and `currentKey`, and in `itemStatusStep`.
 
 ## Emptied mappings deactivate themselves 3 days after the last machine left

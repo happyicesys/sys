@@ -77,7 +77,7 @@
                   :label="$t('Open Door (Restock)')"
                   :disabled="needsBeforePhoto"
                   :disabled-reason="needsBeforePhoto ? $t('Take the before restock photo first') : ''"
-                  @opened="reloadDoorOpens"
+                  @opened="onCityboxDoorOpened"
                 />
                 <!-- Smart Freezer: the same driver door-open (FREEZERCTL unlock). -->
                 <FreezerOpenDoorButton
@@ -179,7 +179,8 @@
               </div>
             </div>
             <!-- Smart Freezer Driver tasks (Daniel's spec v8): the office's ticks, then the on-site stock-take. -->
-            <template v-if="opsJobItem.is_smart_freezer && freezerStockTake">
+            <!-- Smart Freezer and CityBox chiller (freezerStockTake is only sent for those two). -->
+            <template v-if="freezerStockTake">
               <div v-if="freezerStockTake.door_opened && opsJobItem.status >= 2" class="mb-2 text-xs text-gray-600">
                 {{ $t('Door opened by :name · :time', { name: freezerStockTake.door_opened.by || '—', time: freezerStockTake.door_opened.at }) }}
               </div>
@@ -202,6 +203,7 @@
                 :lines="tickedChannels"
                 :undecided-sales="freezerStockTake.undecided_sales || 0"
                 :locked="stockTakeLock"
+                :is-chiller="!!opsJobItem.is_citybox_chiller"
                 @confirmed="onStockTakeConfirmed"
                 @reload="reloadItem"
               />
@@ -2030,10 +2032,11 @@ const needsBeforePhoto = computed(() => hasRestockPhotos.value && opsJobItem.val
 // ── Smart Freezer Driver tasks (Daniel's spec v8) ───────────────────────
 // Pending: the office ticks Stock-take / Chk Expired/defect per SKU. Picked: after Open Door the driver
 // counts the ticked SKUs (FreezerStockTakeStep) and confirms before Stock In. Rules: FreezerStockTake.
-const driverTasksApply = computed(() => !!(opsJobItem.value?.is_smart_freezer && props.freezerStockTake?.applies))
+// Smart Freezer and CityBox chiller items with no Stock Action (FreezerStockTake::applies, Brian 2026-12-02).
+const driverTasksApply = computed(() => !!props.freezerStockTake?.applies)
 const tickedChannels = computed(() => channels.value.filter(c => !c.is_upcoming_product && (c.task_stock_take || c.task_check_expired)))
 // The header's status pills: Stock Take is its own status for a Smart Freezer item with driver tasks.
-const hasStockTakeStep = computed(() => !!(opsJobItem.value?.is_smart_freezer && !opsJobItem.value?.stock_action_type && tickedChannels.value.length))
+const hasStockTakeStep = computed(() => driverTasksApply.value && tickedChannels.value.length > 0)
 const stockTakeConfirmed = computed(() => !!opsJobItem.value?.stocktake_confirmed_at)
 // Ticked SKUs on a Picked item and no stock-take yet: Stock In waits (the server refuses it too).
 const stockTakePending = computed(() => driverTasksApply.value && opsJobItem.value.status == 2 && tickedChannels.value.length > 0 && !stockTakeConfirmed.value)
@@ -2061,7 +2064,7 @@ const showsTaskSummary = computed(() => driverTasksApply.value && tickedChannels
   && (opsJobItem.value.status == 1 || stockTakePending.value) && !showStockTakeStep.value)
 // After a confirmed stock-take the after-photo box waits, greyed, until Stock In (no-tick items unchanged).
 const afterPhotoWaitsForStockIn = computed(() => driverTasksApply.value && opsJobItem.value.status == 2 && stockTakeConfirmed.value)
-const showsResultColumns = computed(() => !!opsJobItem.value?.is_smart_freezer && stockTakeConfirmed.value)
+const showsResultColumns = computed(() => !!props.freezerStockTake && stockTakeConfirmed.value)
 // Columns added before Needed Qty, for the colspans of the totals and blind-flavour rows.
 const leadExtraCols = computed(() => (showsTaskColumn.value ? 1 : 0) + (showsResultColumns.value ? 3 : 0))
 const taskSummary = computed(() => ({
@@ -2164,6 +2167,12 @@ function onStockTakeConfirmed() {
 
 function onFreezerDoorOpened() {
   router.reload({ only: ['freezerStockTake'], preserveState: true, preserveScroll: true })
+}
+
+// A CityBox door-open also unlocks the stock-take boxes (FreezerStockTake::doorOpened reads its open log).
+function onCityboxDoorOpened() {
+  reloadDoorOpens()
+  if (props.freezerStockTake) onFreezerDoorOpened()
 }
 
 async function onUndoStockTakeClicked() {

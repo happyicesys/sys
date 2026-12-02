@@ -1,6 +1,7 @@
 <template>
   <!--
-    Step c + d of a Smart Freezer restock (Daniel's spec v8, R9–R13): the driver sees ONLY the SKUs the
+    Step c + d of a Smart Freezer or CityBox chiller restock (Daniel's spec v8, R9–R13; chillers since 2026-12-02):
+    the driver sees ONLY the SKUs the
     office marked, from the moment the item is Picked (Brian, 2026-12-01: the Stock In table never shows
     before the stock-take). Until the before photo and Open Door, `locked` names the missing step and every
     box stays shut. Once open the driver counts them (Stock-Take Qty, prefilled with the system qty) and
@@ -166,6 +167,8 @@ const props = defineProps({
   undecidedSales: { type: Number, default: 0 },
   // Why the boxes are still shut (no before photo / door not open yet), or null once the driver may count.
   locked: { type: String, default: null },
+  // A CityBox chiller (Brian, 2026-12-02): same count, but the new figure reaches CityBox with Stock In.
+  isChiller: { type: Boolean, default: false },
 })
 const emit = defineEmits(['confirmed', 'reload'])
 const toast = useToast()
@@ -277,7 +280,10 @@ const blocker = computed(() => {
 
 async function onConfirm() {
   if (blocker.value || submitting.value) return
-  if (!confirm(t('Confirm the stock-take? Each marked SKU is set to your count minus what you removed, in ConnectVend and in the freezer.'))) return
+  const question = props.isChiller
+    ? t('Confirm the stock-take? Each marked SKU is set to your count minus what you removed in ConnectVend; CityBox gets the new count with Stock In.')
+    : t('Confirm the stock-take? Each marked SKU is set to your count minus what you removed, in ConnectVend and in the freezer.')
+  if (!confirm(question)) return
   submitting.value = true
   try {
     await axios.post(`/ops-jobs/items/${props.itemId}/stock-take`, {

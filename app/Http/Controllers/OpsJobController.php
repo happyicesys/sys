@@ -1799,7 +1799,8 @@ class OpsJobController extends Controller
     private function freezerStockTakeProp(int $itemId): ?array
     {
         $item = OpsJobItem::with('vend:id,machine_type')->find($itemId);
-        if (! $item || ! $item->vend || ! $item->vend->isSmartFreezer()) {
+        // Smart Freezer and CityBox chiller (Brian, 2026-12-02): the two machines with driver tasks.
+        if (! $item || ! $item->vend || ! $item->vend->isSkuStocked()) {
             return null;
         }
 
