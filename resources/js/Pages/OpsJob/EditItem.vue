@@ -748,81 +748,87 @@
                             </div>
                           </div>
                         </td>
-                        <td class="whitespace py-5 pl-4 pr-3 text-sm font-bold sm:pl-6 text-center">
-                          <div class="flex flex-col space-y-2 items-center justify-center px-1.5">
-                            <div class="flex space-x-2 items-center">
-                              <template v-if="channel.capacity > 0">
-                                <span class="inline-flex items-center rounded-full bg-blue-50 px-1 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-700/10">{{ $t('need') }}</span>
-                                <span :class="[channel.is_replaced ? 'line-through text-gray-400' : (channel.product && channel.product.is_available ? 'text-gray-800' : 'text-gray-400')]">
-                                  {{ channel.capacity - channel.qty }}/ {{ channel.capacity }}
-                                </span>
-                              </template>
-                              <template v-else>
-                                <div class="flex items-center justify-center space-x-1">
-                                  <span class="inline-flex items-center rounded-full bg-green-50 px-1 py-0.5 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-700/10">{{ $t('New') }}</span>
-                                  <button type="button" @click.prevent="onDeleteChannel(channel)" v-if="opsJobItem.status == 1 && !opsJobItem.stock_action_type" class="text-red-500 hover:text-red-700" :title="$t('Remove Channel')">
-                                    <TrashIcon class="w-4 h-4" />
-                                  </button>
-                                </div>
-                              </template>
-                            </div>
-                            <div class="flex flex-col items-center" :class="[opsJobItem.status == 2 ? 'text-blue-700' : 'text-gray-900']" v-if="opsJobItem.status > 1">
-                              <span class="flex flex-col space-y-1" :class="[opsJobItem.status >= 2 || (channel.product && channel.product.is_available) ? (channel.before_picked != null && channel.picked < (channel.capacity - channel.before_picked) ? 'text-red-500' : (channel.picked > (channel.capacity - channel.before_picked) ? 'text-blue-500' : 'text-black')) : 'text-gray-400']">
-                                <span class="inline-flex items-center rounded-full bg-blue-50 px-1 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-700/10" v-if="!channel.is_replaced">{{ $t('picked') }}</span>
-                                <span class="inline-flex items-center rounded-full bg-red-50 px-1 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-700/10" v-else>{{ $t('return') }}</span>
-                                <span>
-                                  {{ channel.picked }}
-                                </span>
-                                <span class="text-xs text-red-500" v-if="channel.picked_limit != null && !opsJobItem.is_ignore_limit">
-                                  {{ $t('capped (:limit)', { limit: channel.picked_limit }) }}
-                                </span>
+                        <!-- Phone qty block (Brian, 2026-12-02: "quite confusing"): each figure is a labelled tile —
+                             Need / capacity, Picked (or Return), To Pick Qty or Stock In (full-width dropdown), and the
+                             machine count after the refill. Same values, colours and controls as before. -->
+                        <td class="py-4 pl-2 pr-3 align-top text-sm">
+                          <div class="ml-auto w-full max-w-[11rem] space-y-1.5">
+                            <div v-if="channel.capacity > 0" class="flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-1.5 ring-1 ring-slate-200">
+                              <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{{ $t('need') }}</span>
+                              <span class="text-base font-bold tabular-nums" :class="[channel.is_replaced ? 'line-through text-gray-400' : (channel.product && channel.product.is_available ? 'text-gray-900' : 'text-gray-400')]">
+                                {{ channel.capacity - channel.qty }}<span class="text-xs font-medium text-slate-400"> / {{ channel.capacity }}</span>
                               </span>
                             </div>
-                            <div class="flex flex-col items-center" :class="[opsJobItem.status < 2 ? 'text-blue-700' : 'text-gray-900']" v-if="opsJobItem.status < 2">
-                              <div v-if="channel.is_replaced" class="text-xs text-gray-500 italic py-2">
-                                N/A
+                            <div v-else class="flex items-center justify-between rounded-lg bg-green-50 px-2.5 py-1.5 ring-1 ring-green-200">
+                              <span class="text-[11px] font-semibold uppercase tracking-wide text-green-700">{{ $t('New') }}</span>
+                              <button type="button" @click.prevent="onDeleteChannel(channel)" v-if="opsJobItem.status == 1 && !opsJobItem.stock_action_type" class="text-red-500 hover:text-red-700" :title="$t('Remove Channel')">
+                                <TrashIcon class="w-4 h-4" />
+                              </button>
+                            </div>
+
+                            <!-- Picked (or Return) once the item is past Pending. -->
+                            <div v-if="opsJobItem.status > 1" class="rounded-lg px-2.5 py-1.5 ring-1" :class="channel.is_replaced ? 'bg-red-50 ring-red-200' : 'bg-blue-50/60 ring-blue-100'">
+                              <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-semibold uppercase tracking-wide" :class="channel.is_replaced ? 'text-red-700' : 'text-blue-700'">{{ channel.is_replaced ? $t('return') : $t('picked') }}</span>
+                                <span class="text-base font-bold tabular-nums" :class="[opsJobItem.status >= 2 || (channel.product && channel.product.is_available) ? (channel.before_picked != null && channel.picked < (channel.capacity - channel.before_picked) ? 'text-red-500' : (channel.picked > (channel.capacity - channel.before_picked) ? 'text-blue-500' : 'text-gray-900')) : 'text-gray-400']">
+                                  {{ channel.picked }}
+                                </span>
                               </div>
-                              <select v-else-if="channel.is_manually_replaced" name="channel_picked" id="channel_picked_manually_replaced" class="rounded text-orange-600" v-model="channel.picked" @change="onPickQtyChanged(channel)">
+                              <div class="text-right text-[11px] font-semibold text-red-500" v-if="channel.picked_limit != null && !opsJobItem.is_ignore_limit">
+                                {{ $t('capped (:limit)', { limit: channel.picked_limit }) }}
+                              </div>
+                            </div>
+
+                            <!-- Pending: the pick dropdown. -->
+                            <div v-if="opsJobItem.status < 2" class="rounded-lg bg-white px-2.5 py-1.5 ring-1 ring-blue-200">
+                              <div class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-blue-700">{{ $t('To Pick Qty') }}</div>
+                              <div v-if="channel.is_replaced" class="py-1 text-xs italic text-gray-500">N/A</div>
+                              <select v-else-if="channel.is_manually_replaced" name="channel_picked" id="channel_picked_manually_replaced" class="h-10 w-full rounded-md text-base font-semibold text-orange-600" v-model="channel.picked" @change="onPickQtyChanged(channel)">
                                 <option v-for="n in channel.qty + 1" :key="n - 1" :value="n - 1">{{ n - 1 }}</option>
                               </select>
-                              <select v-else-if="channel.is_return_stock || channel.is_onsite_adjustment" name="channel_picked" :id="channel.is_onsite_adjustment ? 'channel_picked_onsite' : 'channel_picked_return'" class="rounded" :class="channel.is_onsite_adjustment ? 'text-teal-600' : 'text-orange-600'" v-model="channel.picked" @change="onPickQtyChanged(channel)">
+                              <select v-else-if="channel.is_return_stock || channel.is_onsite_adjustment" name="channel_picked" :id="channel.is_onsite_adjustment ? 'channel_picked_onsite' : 'channel_picked_return'" class="h-10 w-full rounded-md text-base font-semibold" :class="channel.is_onsite_adjustment ? 'text-teal-600' : 'text-orange-600'" v-model="channel.picked" @change="onPickQtyChanged(channel)">
                                 <option v-for="n in channel.qty + 1" :key="-(n-1)" :value="-(n-1)">{{ -(n-1) }}</option>
                               </select>
-                              <select v-else name="channel_picked" id="channel_picked" class="rounded" :class="[(channel.saved_picked_qty != null && !channel.is_user_unfreeze) || channel.is_user_modified ? 'text-red-500 font-semibold' : 'text-blue-600', channel.is_upcoming_product ? 'ring-2 ring-purple-500' : '']" v-model="channel.picked" @change="onPickQtyChanged(channel)" v-show="!isBlindParent(channel)" v-if="opsJobItem.status < 2">
+                              <select v-else name="channel_picked" id="channel_picked" class="h-10 w-full rounded-md text-base font-semibold" :class="[(channel.saved_picked_qty != null && !channel.is_user_unfreeze) || channel.is_user_modified ? 'text-red-500' : 'text-blue-600', channel.is_upcoming_product ? 'ring-2 ring-purple-500' : '']" v-model="channel.picked" @change="onPickQtyChanged(channel)" v-show="!isBlindParent(channel)">
                                 <option v-for="v in getPickOptions(channel)" :key="v" :value="v">{{ v }}</option>
                               </select>
                               <!-- "↺ Live" reset: only meaningful for an already-frozen row
                                    (saved_picked_qty != null) that the user hasn't already
                                    re-touched or queued for unfreeze in this session. -->
-                              <button
-                                type="button"
-                                v-if="channel.saved_picked_qty != null && !channel.is_user_unfreeze && !channel.is_replaced && !channel.is_manually_replaced && !channel.is_return_stock && !channel.is_onsite_adjustment"
-                                class="text-[10px] text-blue-600 hover:text-blue-800 underline"
-                                :title="$t('Reset this SKU back to live Needed Qty')"
-                                @click.prevent="onResetToLiveClicked(channel)"
-                              >
-                                {{ $t('↺ Live') }}
-                              </button>
-                              <span class="text-xs text-red-500" v-if="channel.picked_limit != null && !opsJobItem.is_ignore_limit">
-                                {{ $t('capped (:limit)', { limit: channel.picked_limit }) }}
-                              </span>
+                              <div class="mt-1 flex items-center justify-between gap-2">
+                                <button
+                                  type="button"
+                                  v-if="channel.saved_picked_qty != null && !channel.is_user_unfreeze && !channel.is_replaced && !channel.is_manually_replaced && !channel.is_return_stock && !channel.is_onsite_adjustment"
+                                  class="text-[11px] text-blue-600 underline hover:text-blue-800"
+                                  :title="$t('Reset this SKU back to live Needed Qty')"
+                                  @click.prevent="onResetToLiveClicked(channel)"
+                                >
+                                  {{ $t('↺ Live') }}
+                                </button>
+                                <span class="ml-auto text-[11px] font-semibold text-red-500" v-if="channel.picked_limit != null && !opsJobItem.is_ignore_limit">
+                                  {{ $t('capped (:limit)', { limit: channel.picked_limit }) }}
+                                </span>
+                              </div>
                             </div>
-                            <div class="flex flex-col items-center" :class="[opsJobItem.status == 2 ? 'text-blue-700' : 'text-gray-900']" v-if="opsJobItem.status >= 2">
-                              <select name="channel_refill" id="channel_refill" v-show="!isBlindParent(channel)" class="rounded" :class="[channel.refill < channel.picked ? 'text-red-500' : (channel.refill > channel.picked ? 'text-blue-500' : 'text-black')]" v-model="channel.refill" v-if="opsJobItem.status >= 2 && opsJobItem.status < 3">
+
+                            <!-- Picked: the Stock In dropdown; after Stock In: what went in. -->
+                            <div v-if="opsJobItem.status >= 2" class="rounded-lg px-2.5 py-1.5 ring-1" :class="opsJobItem.status == 2 ? 'bg-white ring-sky-300' : 'bg-slate-50 ring-slate-200'">
+                              <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-semibold uppercase tracking-wide text-sky-800">{{ $t('Stock In') }}</span>
+                                <span v-if="opsJobItem.status > 2" class="text-base font-bold tabular-nums" :class="[opsJobItem.status >= 2 || (channel.product && channel.product.is_available) ? (channel.refill < channel.picked ? 'text-red-500' : (channel.refill > channel.picked ? 'text-blue-500' : 'text-gray-900')) : 'text-gray-400']">
+                                  {{ channel.refill }}
+                                </span>
+                              </div>
+                              <select name="channel_refill" id="channel_refill" v-show="!isBlindParent(channel)" class="mt-1 h-10 w-full rounded-md text-base font-semibold" :class="[channel.refill < channel.picked ? 'text-red-500' : (channel.refill > channel.picked ? 'text-blue-500' : 'text-black')]" v-model="channel.refill" v-if="opsJobItem.status == 2">
                                 <option v-for="v in getRefillOptions(channel)" :key="v" :value="v">{{ v }}</option>
                               </select>
-                              <span v-if="opsJobItem.status > 2" :class="[opsJobItem.status >= 2 || (channel.product && channel.product.is_available) ? (channel.refill < channel.picked ? 'text-red-500' : (channel.refill > channel.picked ? 'text-blue-500' : 'text-black')) : 'text-gray-400']">
-                                <ArrowRightEndOnRectangleIcon class="w-5 h-5 text-blue-600">
-                                </ArrowRightEndOnRectangleIcon>
-                                {{ channel.refill }}
-                              </span>
                             </div>
-                            <div class="flex flex-col items-center" :class="[opsJobItem.status == 2 ? 'text-blue-700' : 'text-gray-900']" v-if="opsJobItem.status >= 2">
-                              <span :class="[opsJobItem.status >= 2 || (channel.product && channel.product.is_available) ? (opsJobItem.status == 2 ? 'text-blue-700' : 'text-gray-900') : 'text-gray-400']">
-                                <span class="inline-flex items-center rounded-full bg-blue-50 px-1 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-700/10">{{ machineLabel }}</span>
-                                <span :class="[(opsJobItem.status == 2 && channel.refill != 0) ? 'font-bold text-blue-600 transition-colors duration-300' : 'transition-colors duration-300']">
-                                  {{ Number(channel.qty) + Number(channel.refill) }}
-                                </span>
+
+                            <!-- The machine's count after this refill (Freezer / Citybox / VMC). -->
+                            <div v-if="opsJobItem.status >= 2" class="flex items-center justify-between px-2.5 pt-0.5">
+                              <span class="text-[11px] font-medium text-slate-500">{{ $t('In :machine after', { machine: machineLabel }) }}</span>
+                              <span class="text-base font-bold tabular-nums" :class="[channel.product && channel.product.is_available ? ((opsJobItem.status == 2 && channel.refill != 0) ? 'text-blue-600' : 'text-gray-900') : 'text-gray-400']">
+                                {{ Number(channel.qty) + Number(channel.refill) }}
                               </span>
                             </div>
                           </div>
