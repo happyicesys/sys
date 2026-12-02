@@ -158,7 +158,7 @@
                   @changed="applyRestockPhotos"
                 />
                 <!-- Then the door (Brian, 2026-12-02): Open Door sits right under the before photo it waits for. -->
-                <div v-if="doorInPhotoBox && (opsJobItem.is_citybox_chiller || opsJobItem.is_smart_freezer)" class="mt-2 flex justify-end border-t border-black/5 pt-2">
+                <div v-if="doorInPhotoBox && (opsJobItem.is_citybox_chiller || opsJobItem.is_smart_freezer)" class="mt-2 border-t border-black/5 pt-2 sm:flex sm:justify-end">
                     <CityboxOpenDoorButton
                       v-if="opsJobItem.is_citybox_chiller"
                       :item-id="opsJobItem.id"
@@ -169,6 +169,7 @@
                       :offline-since="opsJobItem.vend?.citybox_status_json?.heartbeat_last_offline"
                       source="ops_job_item_page"
                       :label="$t('Open Door (Restock)')"
+                      block
                       :disabled="needsBeforePhoto"
                       :disabled-reason="needsBeforePhoto ? $t('Take the before restock photo first') : ''"
                       @opened="onCityboxDoorOpened"
@@ -183,6 +184,7 @@
                       :disabled="needsBeforePhoto"
                       :disabled-reason="needsBeforePhoto ? $t('Take the before restock photo first') : ''"
                       :label="$t('Open Door (Restock)')"
+                      block
                       @opened="onFreezerDoorOpened"
                     />
                 </div>
@@ -730,6 +732,7 @@
                               <DriverTaskBoxes :channel="channel" :editable="canEditTasks" :last="freezerStockTake?.last_done?.[channel.ops_job_item_channel_id]" @toggle="onTaskToggled" />
                             </div>
                             <div v-if="showsResultColumns && channel.stocktake_total_adjustment != null" class="mt-1 rounded bg-gray-50 p-1.5 text-[11px] text-gray-700 text-left space-y-0.5">
+                              <div v-if="channel.task_added_on_site" class="font-semibold text-sky-700">{{ $t('Added on site') }}</div>
                               <div>{{ $t('Count diff') }}: <b :class="adjClass(channel.stocktake_count_diff)">{{ channel.stocktake_count_diff == null ? '—' : signed(channel.stocktake_count_diff) }}</b></div>
                               <div>{{ $t('Removed') }}: <b>{{ channel.stocktake_removed_qty == null ? '—' : channel.stocktake_removed_qty }}</b></div>
                               <div>{{ $t('Total adj.') }}: <b :class="adjClass(channel.stocktake_total_adjustment)">{{ signed(channel.stocktake_total_adjustment) }}</b></div>
@@ -1200,7 +1203,11 @@
                           </div>
                         </td>
                         <template v-if="showsResultColumns">
-                          <td class="whitespace-nowrap py-4 px-3 text-sm font-bold text-center" :class="adjClass(channel.stocktake_count_diff)">{{ channel.stocktake_count_diff == null ? '—' : signed(channel.stocktake_count_diff) }}</td>
+                          <td class="whitespace-nowrap py-4 px-3 text-sm font-bold text-center" :class="adjClass(channel.stocktake_count_diff)">
+                            {{ channel.stocktake_count_diff == null ? '—' : signed(channel.stocktake_count_diff) }}
+                            <!-- The office sees which SKUs the driver added on site (Brian, 2026-12-02). -->
+                            <div v-if="channel.task_added_on_site && channel.stocktake_total_adjustment != null" class="mt-0.5 text-[10px] font-semibold text-sky-700">{{ $t('Added on site') }}</div>
+                          </td>
                           <td class="whitespace-nowrap py-4 px-3 text-sm font-bold text-center" :class="channel.stocktake_removed_qty ? 'text-red-600' : 'text-gray-800'">{{ channel.stocktake_removed_qty == null ? '—' : channel.stocktake_removed_qty }}</td>
                           <td class="whitespace-nowrap py-4 px-3 text-sm font-bold text-center" :class="adjClass(channel.stocktake_total_adjustment)">{{ channel.stocktake_total_adjustment == null ? '—' : signed(channel.stocktake_total_adjustment) }}</td>
                         </template>

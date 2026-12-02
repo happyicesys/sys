@@ -21,11 +21,11 @@
           </span>
           <div
             class="inline-flex justify-center items-center rounded px-1 py-0.5 text-xs font-medium border w-fit"
-            :class="statusClass(opsJobItem.status)"
+            :class="opsJobItem.status == 2 && opsJobItem.stocktake_confirmed_at ? 'bg-violet-500 text-white' : statusClass(opsJobItem.status)"
           >
             <div class="flex flex-col">
                 <span class="font-semibold grow-0">
-                  {{ opsJobItem.status_name }}
+                  <template v-if="opsJobItem.status_step">{{ opsJobItem.status_step }} · </template>{{ opsJobItem.status_name }}
                 </span>
             </div>
           </div>

@@ -6,11 +6,11 @@
     toast. Driver-level: the server decides access; the button never hides on
     permission, only on state (completed / no equipment id).
   -->
-  <span>
+  <span :class="block ? 'block w-full sm:inline-block sm:w-auto' : ''">
     <Button
       type="button"
       class="text-white flex items-center space-x-1"
-      :class="[compact ? 'text-xs px-2 py-1' : '', disabled ? 'bg-gray-300 cursor-not-allowed' : 'bg-sky-700 hover:bg-sky-800']"
+      :class="[compact ? 'text-xs px-2 py-1' : '', block ? 'w-full min-h-[44px] justify-center sm:w-auto sm:min-h-0' : '', disabled ? 'bg-gray-300 cursor-not-allowed' : 'bg-sky-700 hover:bg-sky-800']"
       :disabled="disabled || busy"
       :title="disabledReason || $t('Unlock the chiller for restocking')"
       @click.prevent="askConfirm"
@@ -70,6 +70,8 @@ const props = defineProps({
   source: { type: String, default: 'ops_job_page' },
   label: { type: String, default: tk('Open Door') },
   compact: Boolean,
+  // Full width on a phone (the item page's before-photo box, Brian 2026-12-02); normal size from sm up.
+  block: { type: Boolean, default: false },
 })
 const emit = defineEmits(['opened'])
 const toast = useToast()
