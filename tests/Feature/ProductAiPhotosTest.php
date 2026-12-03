@@ -82,7 +82,7 @@ class ProductAiPhotosTest extends TestCase
         ZijiaSkuApplication::query()->update(['product_code' => '111', 'decided_at' => '2026-12-03 10:23:14']);
         $cell = $this->cells($product)['freezer'];
         $this->assertTrue($cell['approved'], 'approved under the code the product carries');
-        $this->assertSame('2026-12-03 10:23', $cell['approved_at']);
+        $this->assertSame('261203 10:23 am', $cell['approved_at']);
     }
 
     public function test_a_freezer_product_the_ai_does_not_have_is_missing_and_one_on_no_freezer_is_not(): void

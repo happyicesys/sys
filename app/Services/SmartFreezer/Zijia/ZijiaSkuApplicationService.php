@@ -70,12 +70,12 @@ class ZijiaSkuApplicationService
             'planned_barcode' => $product->zijia_planned_barcode ?: null,
             // Registered with Zijia and looks like this product: asked, never linked by itself.
             'suggestions' => blank($product->barcode) ? (app(ZijiaSkuLinks::class)->suggestionsForProducts([$product->id])[$product->id] ?? []) : [],
-            'planned_barcode_at' => $product->zijia_planned_barcode_at?->format('Y-m-d H:i'),
+            'planned_barcode_at' => $product->zijia_planned_barcode_at?->format('ymd h:i a'),
             'application' => $current ? $this->present($current) : null,
             'history' => ZijiaSkuApplication::query()->where('product_id', $product->id)->orderByDesc('id')
                 ->get(['id', 'application_no', 'status', 'source', 'product_code', 'submitted_at', 'decided_at', 'decision_msg', 'last_error'])
                 ->map(fn ($a) => ['id' => $a->id, 'application_no' => $a->application_no, 'status' => $a->state(), 'source' => $a->source, 'product_code' => $a->product_code,
-                    'submitted_at' => $a->submitted_at?->format('Y-m-d H:i:s'), 'decided_at' => $a->decided_at?->format('Y-m-d H:i:s'), 'decision_msg' => $a->decision_msg])
+                    'submitted_at' => $a->submitted_at?->format('ymd h:i a'), 'decided_at' => $a->decided_at?->format('ymd h:i a'), 'decision_msg' => $a->decision_msg])
                 ->all(),
             'defaults' => $this->defaults($product),
             'categoryOptions' => self::options(self::CATEGORIES),
@@ -620,7 +620,7 @@ class ZijiaSkuApplicationService
             'application_no' => $app->application_no,
             'status' => $app->state(),
             'source' => $app->source,
-            'library_updated_at' => $app->library_updated_at?->format('Y-m-d H:i:s'),
+            'library_updated_at' => $app->library_updated_at?->format('ymd h:i a'),
             'editable' => $app->isEditable(),
             'sku_name' => $app->sku_name,
             'brand_name' => $app->brand_name,
@@ -636,12 +636,12 @@ class ZijiaSkuApplicationService
             'decision_msg' => $app->decision_msg,
             'last_error' => $app->last_error,
             'submitted_by' => $app->submitter?->name,
-            'submitted_at' => $app->submitted_at?->format('Y-m-d H:i:s'),
-            'decided_at' => $app->decided_at?->format('Y-m-d H:i:s'),
+            'submitted_at' => $app->submitted_at?->format('ymd h:i a'),
+            'decided_at' => $app->decided_at?->format('ymd h:i a'),
             'missing' => $app->isEditable() ? $this->missing($app) : [],
             'events' => $app->events->map(fn (ZijiaSkuApplicationEvent $e) => [
                 'id' => $e->id, 'event' => $e->event, 'level' => $e->level, 'user_name' => $e->user_name,
-                'at' => $e->created_at?->format('Y-m-d H:i:s'), 'detail' => $e->detail,
+                'at' => $e->created_at?->format('ymd h:i a'), 'detail' => $e->detail,
             ])->all(),
         ];
     }

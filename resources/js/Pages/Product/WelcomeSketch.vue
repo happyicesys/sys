@@ -220,7 +220,7 @@
             </div>
             <div class="mt-1 flex items-center justify-between gap-1 text-[11px] leading-4 text-gray-500">
               <span class="flex min-w-0 items-center gap-1" :title="metaTitle(v)">
-                <span class="truncate">{{ shortTime(v.at) }} · {{ sourceShort(v) }}</span>
+                <span class="truncate">{{ formatTime(v.at) }} · {{ sourceShort(v) }}</span>
                 <ChatBubbleBottomCenterTextIcon v-if="v.instructions" class="h-3.5 w-3.5 shrink-0 text-indigo-500" :aria-label="$t('Drawn with instructions')" />
                 <CheckCircleIcon v-if="v.check?.status === 'passed'" class="h-3.5 w-3.5 shrink-0 text-green-600" :aria-label="$t('AI check found no faults')" />
                 <span v-else-if="v.check?.running" class="h-2 w-2 shrink-0 animate-pulse rounded-full bg-indigo-400" role="img" :aria-label="$t('AI check running')"></span>
@@ -359,6 +359,7 @@
 </template>
 
 <script setup>
+import moment from 'moment';
 import axios from 'axios';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
@@ -446,13 +447,7 @@ function checkSummary(v) {
   return (v.check?.issues ?? []).map((issue) => `${faultLabel(issue.type)}: ${issue.detail}`).join('\n');
 }
 function formatTime(iso) {
-  return iso ? new Date(iso).toLocaleString() : '';
-}
-function shortTime(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' '
-    + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return iso ? moment(iso).format('YYMMDD hh:mm a') : '';
 }
 
 const base = computed(() => `/products/${props.productId}/welcome-sketch`);

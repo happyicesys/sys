@@ -119,7 +119,7 @@ class ZijiaPlannedBarcode
     {
         return [
             'planned_barcode' => $product->zijia_planned_barcode ?: null,
-            'planned_at' => $product->zijia_planned_barcode_at?->format('Y-m-d H:i'),
+            'planned_at' => $product->zijia_planned_barcode_at?->format('ymd h:i a'),
         ];
     }
 

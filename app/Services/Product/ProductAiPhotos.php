@@ -74,7 +74,7 @@ class ProductAiPhotos
         $row = ! $listed ? null : $rows->first(fn ($a) => $a->status === ZijiaSkuApplication::STATUS_APPROVED
             && trim((string) $a->product_code) === trim((string) $product->barcode));
 
-        return ['approved' => $row !== null, 'approved_at' => $row?->decided_at?->format('Y-m-d H:i')];
+        return ['approved' => $row !== null, 'approved_at' => $row?->decided_at?->format('ymd h:i a')];
     }
 
     /** @param  Collection<int, ZijiaSkuApplication>  $rows  newest first */

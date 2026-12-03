@@ -264,7 +264,7 @@ class ZijiaAiTrainingTest extends TestCase
         $this->assertSame(ZijiaSkuApplication::STATUS_APPROVED, $app->status);
         $this->assertSame('1791006205910842', $app->sys_sku_id);
         $this->assertSame('2026-12-04 09:15:30', $app->decided_at->format('Y-m-d H:i:s'), 'when they approved is kept');
-        $this->assertSame('2026-12-04 09:15', app(\App\Services\Product\ProductAiPhotos::class)->forProducts(collect([$this->product->fresh()]))[$this->product->id]['freezer']['approved_at']);
+        $this->assertSame('261204 09:15 am', app(\App\Services\Product\ProductAiPhotos::class)->forProducts(collect([$this->product->fresh()]))[$this->product->id]['freezer']['approved_at']);
         $this->assertSame('0726436016209', $this->product->fresh()->barcode);
         $this->assertSame(['callback.approved', 'barcode.set'], $app->events()->reorder('id')->whereIn('event', ['callback.approved', 'barcode.set'])->pluck('event')->all());
         $this->assertSame($app->id, ZijiaSkuNotification::sole()->zijia_sku_application_id);

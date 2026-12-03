@@ -853,7 +853,7 @@ const priceHistory = computed(() => props.sellingPriceHistory ?? []);
 const cityboxPriceGroups = computed(() => props.cityboxPriceGroups ?? []);
 
 function auditTime(iso) {
-  return iso ? moment(iso).format('DD MMM YY, h:mm a') : '';
+  return iso ? moment(iso).format('YYMMDD hh:mm a') : '';
 }
 
 function priceMoney(cents) {
