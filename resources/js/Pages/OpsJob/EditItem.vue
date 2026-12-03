@@ -664,14 +664,16 @@
           <div ref="stockInSection" class="flex flex-col scroll-mt-4" v-show="!stockTakeFocus">
             <div class="-my-2 -mx-4 overflow-x-auto sm:-mx-3 lg:-mx-5">
               <div class="inline-block min-w-full py-2 align-middle md:px-3 lg:px-6">
-                <div class="overflow-scroll max-h-[600px] md:max-h-[800px] shadow ring-1 ring-black ring-opacity-5 md:rounded-lg">
-                  <!-- mobile view -->
+                <div class="overflow-scroll max-h-[600px] supports-[height:1lvh]:max-h-[max(600px,90lvh)] md:max-h-[800px] shadow ring-1 ring-black ring-opacity-5 md:rounded-lg">
+                  <!-- mobile view. Header on one line and the list as tall as the screen allows (Brian, 2026-12-03): the tiles
+                       in each row carry their own labels, the count after the refill included. lvh, not dvh, so the list
+                       does not resize while the browser bar slides; never under the old 600px. -->
                   <table class="md:hidden min-w-full divide-y divide-gray-300">
                     <thead class="bg-gray-50">
                       <tr v-if="opsJobItem.status >= 3 && hasVmcData">
-                        <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-50 bg-opacity-75 py-3.5 pl-3 pr-3 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2" colspan="2">
+                        <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-50 bg-opacity-75 py-1.5 px-2 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2" colspan="2">
                         </th>
-                        <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-200 bg-opacity-75 py-3.5 pl-3 pr-3 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2" colspan="4">
+                        <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-200 bg-opacity-75 py-1.5 px-2 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2" colspan="4">
                           <div class="flex flex-col space-y-1 items-center">
                             <span>
                               {{ $t('From :machine', { machine: machineLabel }) }}
@@ -702,54 +704,27 @@
                         </th>
                       </tr>
                       <tr>
-                        <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-50 bg-opacity-75 py-3.5 pl-3 pr-3 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2">
-                          <div class="flex flex-col space-y-2">
-                            <span>
-                              {{ $t('Channel') }}
-                            </span>
-                            <span>
-                              {{ $t('Image') }}
-                            </span>
-                            <span>
-                              {{ $t('Product') }}
-                            </span>
-                            <span>
-                              {{ $t('Price') }}<template v-if="referencePriceType"> ({{ referencePriceType }})</template>
-                            </span>
+                        <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-50 bg-opacity-75 py-1.5 px-2 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2">
+                          <span>{{ $t('Channel') }} · {{ $t('Product') }} · {{ $t('Price') }}<template v-if="referencePriceType"> ({{ referencePriceType }})</template></span>
+                        </th>
+                        <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-50 bg-opacity-75 py-1.5 px-2 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2">
+                          <div class="capitalize" :class="opsJobItem.status > 2 && hasVmcData ? '' : 'whitespace-nowrap'">
+                            <span>{{ $t('need') }}</span> ·
+                            <span v-if="opsJobItem.status < 2" class="text-blue-700">{{ $t('To Pick Qty') }}</span>
+                            <template v-else>
+                              <span>{{ $t('picked') }}</span> ·
+                              <span :class="[opsJobItem.status == 2 ? 'text-blue-700' : 'text-gray-900']">{{ $t('Stock In') }}</span>
+                            </template>
+                          </div>
+                          <div
+                            class="mt-0.5 inline-flex justify-center items-center rounded px-1 py-0.5 text-xs font-medium border w-fit text-white bg-green-500"
+                            v-if="opsJobItem.status >= 2 && opsJobItem.completed_at"
+                          >
+                            {{ opsJobItem.completed_at }}
                           </div>
                         </th>
-                        <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-50 bg-opacity-75 py-3.5 pl-3 pr-3 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2">
-                          <div class="flex flex-col space-y-2">
-                            <span>
-                              {{ $t('Needed Qty/Capacity') }}
-                            </span>
-                            <span :class="[opsJobItem.status < 2 ? 'text-blue-700' : 'text-gray-900']">
-                              {{ $t('To Pick Qty') }}
-                            </span>
-                            <span :class="[opsJobItem.status == 2 ? 'text-blue-700' : 'text-gray-900']" v-if="opsJobItem.status >= 2">
-                              <div class="flex flex-col space-y-1">
-                                <span>
-                                  {{ $t('Stock In') }}
-                                </span>
-                                <span>
-                                  <div
-                                    class="inline-flex justify-center items-center rounded px-1 py-0.5 text-xs font-medium border w-xs text-white w-fit bg-green-500"
-                                    v-if="opsJobItem.completed_at"
-                                  >
-                                    <div class="flex flex-col font-semibold grow-0">
-                                      {{ opsJobItem.completed_at }}
-                                    </div>
-                                  </div>
-                                </span>
-                              </div>
-                            </span>
-                            <span :class="[opsJobItem.status == 2 ? 'text-blue-700' : 'text-gray-900']" v-if="opsJobItem.status >= 2 && showsInventoryCount">
-                              {{ $t(':machine Inventory Count', { machine: machineLabel }) }}
-                            </span>
-                          </div>
-                        </th>
-                        <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-200 bg-opacity-75 py-3.5 pl-3 pr-3 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2" :class="[opsJobItem.status == 2 ? 'text-blue-700' : 'text-gray-900']" v-if="opsJobItem.status > 2 && hasVmcData">
-                          <div class="flex flex-col space-y-2">
+                        <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-200 bg-opacity-75 py-1.5 px-2 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2" :class="[opsJobItem.status == 2 ? 'text-blue-700' : 'text-gray-900']" v-if="opsJobItem.status > 2 && hasVmcData">
+                          <div class="flex flex-col space-y-0.5">
                             <span>
                               {{ $t('Before Refill') }}
                             </span>
@@ -761,7 +736,7 @@
                             </span>
                           </div>
                         </th>
-                        <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-200 bg-opacity-75 py-3.5 pl-3 pr-3 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2" :class="[opsJobItem.status == 2 ? 'text-blue-700' : 'text-gray-900']" v-if="opsJobItem.status > 2 && hasVmcData">
+                        <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-200 bg-opacity-75 py-1.5 px-2 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2" :class="[opsJobItem.status == 2 ? 'text-blue-700' : 'text-gray-900']" v-if="opsJobItem.status > 2 && hasVmcData">
                           {{ $t(':machine Inventory Not Tally, Fixed?', { machine: machineLabel }) }}
                         </th>
                       </tr>
