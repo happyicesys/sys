@@ -28,7 +28,6 @@ class ZijiaAiTrainingController extends Controller
             'spec' => ['nullable', 'string', 'max:50'],
             'category' => ['nullable', 'integer'],
             'package_type' => ['nullable', 'integer'],
-            'product_code' => ['nullable', 'string', 'max:64'],
             // JPEG / PNG / WebP only: what GD reads on every server and what the squared copy is made from.
             'package_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5000'],
             'photos' => ['nullable', 'array'],
@@ -105,7 +104,11 @@ class ZijiaAiTrainingController extends Controller
         $application = $this->applications->current($product);
         abort_if($application === null, 422, __('Save a draft first.'));
 
-        $application = $this->applications->submit($application, $request->user());
+        $application = $this->applications->queueSubmit($application, $request->user());
+
+        if ($application->isSending()) {
+            return back()->with('success', __('Sending to the service provider in the background. They can take several minutes; you may leave this page and check back later.'));
+        }
 
         if ($application->status === 'draft') {
             return back()->with('error', __('The service provider gave no answer, or no reason. They may have received it; send it again as the same application.'));

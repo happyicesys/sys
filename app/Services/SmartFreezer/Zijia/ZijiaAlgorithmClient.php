@@ -78,7 +78,7 @@ class ZijiaAlgorithmClient
      */
     public function applySku(array $sku): array
     {
-        return $this->send(self::METHOD_SKU_APPLY, ['sku' => $sku], max(1, (int) ($this->config['sku_apply_timeout'] ?? 50)));
+        return $this->send(self::METHOD_SKU_APPLY, ['sku' => $sku], max(1, (int) ($this->config['sku_apply_timeout'] ?? 300)));
     }
 
     /**

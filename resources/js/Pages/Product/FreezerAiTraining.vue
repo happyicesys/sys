@@ -74,7 +74,12 @@
 
     <!-- Where the application stands -->
     <div v-if="app && !app.editable" class="mt-3 rounded border p-3 text-sm space-y-1" :class="statusPanelClass(app.status)">
-      <div v-if="app.status === 'submitted'">
+      <div v-if="app.status === 'sending'">
+        <span class="font-semibold">{{ $t('Sending to the service provider in the background.') }}</span>
+        {{ $t('They can take several minutes. You may leave this page and check back later; it updates by itself while open.') }}
+        <span v-if="app.submitted_at" class="block text-xs">{{ $t('Submitted :time', { time: app.submitted_at }) }}<span v-if="app.submitted_by"> {{ $t('by :name', { name: app.submitted_by }) }}</span></span>
+      </div>
+      <div v-else-if="app.status === 'submitted'">
         <span v-if="app.sys_sku_id" class="font-semibold">{{ $t('Received by the service provider (it is in their library), not approved yet.') }}&nbsp;</span>
         {{ $t('Waiting for the service provider\'s review — submitted :time', { time: app.submitted_at }) }}<span v-if="app.submitted_by"> {{ $t('by :name', { name: app.submitted_by }) }}</span>.
         {{ $t('The barcode') }} <span class="font-mono">{{ app.product_code }}</span> {{ $t('is set on the product when they approve.') }}
@@ -101,7 +106,7 @@
         {{ $t('The service provider did not accept the submission:') }} <span class="font-medium">{{ app.last_error }}</span>
         <span class="block">{{ $t('Fix what the service provider says, then send it again.') }}</span>
       </div>
-      <div v-if="canEdit && app.status !== 'submitted' && app.source !== 'vms4'" class="pt-1">
+      <div v-if="canEdit && !['submitted', 'sending'].includes(app.status) && app.source !== 'vms4'" class="pt-1">
         <Button type="button" class="bg-sky-700 hover:bg-sky-800 text-white disabled:opacity-50 disabled:cursor-not-allowed" :disabled="busy" @click="startNew">
           {{ app.status === 'failed' ? $t('Fix and send again') : $t('Start a new application') }}
         </Button>
@@ -139,9 +144,8 @@
       </div>
       <div class="sm:col-span-3">
         <label class="block text-sm font-medium text-gray-700">{{ $t('Service provider product code') }}</label>
-        <input v-model="form.product_code" type="text" :disabled="!canEdit" :placeholder="$t('Generated when you submit')" class="mt-1 block w-full rounded-md border-gray-300 text-sm font-mono" />
-        <p class="mt-1 text-xs text-gray-500">{{ $t('The code ConnectVend and the service provider both know this product by. Leave it blank and one is made from the time you submit, or type the barcode printed on the pack.') }}</p>
-        <p class="mt-1 text-xs text-red-600" v-if="err('product_code')">{{ err('product_code') }}</p>
+        <input :value="form.product_code" type="text" readonly disabled :placeholder="$t('Generated when you submit')" class="mt-1 block w-full cursor-not-allowed rounded-md border-gray-300 bg-gray-100 text-sm font-mono text-gray-700" />
+        <p class="mt-1 text-xs text-gray-500">{{ $t('Generated automatically when you submit. It cannot be typed or changed here.') }}</p>
       </div>
       <div class="sm:col-span-2">
         <label class="block text-sm font-medium text-gray-700">{{ $t('Brand') }} <span class="text-red-600">*</span></label>
@@ -276,7 +280,7 @@
 
 <script setup>
 import Button from '@/Components/Button.vue';
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import { t } from '@/i18n';
 
@@ -325,7 +329,7 @@ watch(() => props.data, () => {
 }, { deep: true });
 
 function fieldsOf(f) {
-  return [f.sku_name, f.brand_name, f.spec, f.category, f.package_type, f.product_code];
+  return [f.sku_name, f.brand_name, f.spec, f.category, f.package_type];
 }
 const dirty = computed(() => JSON.stringify(fieldsOf(form.value)) !== saved.value
   || !!form.value.package_image || form.value.remove.length > 0
@@ -391,7 +395,7 @@ function save() {
   const f = form.value;
   post(`/products/${props.productId}/ai-training`, {
     sku_name: f.sku_name, brand_name: f.brand_name, spec: f.spec, category: f.category, package_type: f.package_type,
-    product_code: f.product_code, package_image: f.package_image, photos: f.photos, remove: f.remove,
+    package_image: f.package_image, photos: f.photos, remove: f.remove,
   });
 }
 function startNew() {
@@ -437,9 +441,18 @@ function submit() {
   });
 }
 
+// While it is being sent, follow it: only this section's data is read again.
+let poll = null;
+watch(() => app.value?.status === 'sending', (sending) => {
+  clearInterval(poll);
+  poll = sending ? setInterval(() => { if (!busy.value && !document.hidden) router.reload({ only: ['aiTraining'] }); }, 10000) : null;
+}, { immediate: true });
+onBeforeUnmount(() => clearInterval(poll));
+
 const STATUS = {
   draft: [t('Draft'), 'bg-gray-100 text-gray-700 border-gray-300'],
   no_answer: [t('No answer, send again'), 'bg-amber-50 text-amber-800 border-amber-300'],
+  sending: [t('Sending…'), 'bg-sky-50 text-sky-800 border-sky-300'],
   submitted: [t('Waiting for the service provider'), 'bg-amber-50 text-amber-800 border-amber-300'],
   approved: [t('Approved'), 'bg-green-50 text-green-700 border-green-300'],
   rejected: [t('Declined by the service provider'), 'bg-red-50 text-red-700 border-red-300'],
@@ -448,7 +461,7 @@ const STATUS = {
 function statusLabel(s) { return (STATUS[s] || [s])[0]; }
 function statusClass(s) { return (STATUS[s] || [s, 'bg-gray-100 text-gray-700 border-gray-300'])[1]; }
 function statusPanelClass(s) {
-  return { submitted: 'border-amber-200 bg-amber-50', approved: 'border-green-200 bg-green-50', rejected: 'border-red-200 bg-red-50', failed: 'border-red-200 bg-red-50' }[s] || 'border-gray-200';
+  return { sending: 'border-sky-200 bg-sky-50', submitted: 'border-amber-200 bg-amber-50', approved: 'border-green-200 bg-green-50', rejected: 'border-red-200 bg-red-50', failed: 'border-red-200 bg-red-50' }[s] || 'border-gray-200';
 }
 
 const EVENTS = {
@@ -459,6 +472,8 @@ const EVENTS = {
   'draft.created': t('Draft started'),
   'draft.saved': t('Draft saved'),
   'photos.squared': t('Photos made square (1:1) for the service provider'),
+  'submit.queued': t('Submitted, sending in the background'),
+  'submit.not_sent': t('Sending stopped by an error'),
   'submit.sending': t('Sending'),
   'submit.sent': t('Sent to the service provider'),
   'submit.accepted': t('The service provider accepted the application for review'),

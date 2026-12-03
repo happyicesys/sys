@@ -182,9 +182,9 @@ return [
             // cost every result a minute (Brian).
             'submit_delay_seconds' => (int) env('ZIJIA_ALGO_SUBMIT_DELAY', 5),
             'timeout' => (int) env('ZIJIA_ALGO_TIMEOUT', 20),
-            // An application carries up to ~10 photo links and 20 s was too short for an answer (2026-12-02). Runs in the
-            // web request: keep it under nginx's 60 s.
-            'sku_apply_timeout' => (int) env('ZIJIA_ALGO_SKU_APPLY_TIMEOUT', 50),
+            // An application carries up to ~10 photo links; 20 s and 50 s both ran out (2026-12-02, 12-03). Sent from
+            // the queue (SubmitZijiaSkuApplication, 480 s): keep it well under that.
+            'sku_apply_timeout' => (int) env('ZIJIA_ALGO_SKU_APPLY_TIMEOUT', 300),
             // Callback signature: `log` records the verdict and processes anyway;
             // `enforce` refuses a callback whose signature does not verify. Their
             // callbacks verify with our appSecret (2026-09-30); prod runs `enforce`.

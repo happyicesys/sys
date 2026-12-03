@@ -66,11 +66,19 @@ class ZijiaAiTrainingTest extends TestCase
     {
         $this->save([
             'sku_name' => 'Basque Cheesecake - Chocolate', 'brand_name' => '其他/其他', 'spec' => '120克',
-            'category' => 4, 'package_type' => 3, 'product_code' => '0726436016209',
+            'category' => 4, 'package_type' => 3,
             'photos' => ['high' => [UploadedFile::fake()->image('top1.jpg', 40, 30), UploadedFile::fake()->image('top2.jpg', 30, 40)]],
         ])->assertSessionHasNoErrors();
 
-        return ZijiaSkuApplication::sole();
+        // A draft from a product that already has a code; nobody types one (Brian, 2026-12-03).
+        return tap(ZijiaSkuApplication::sole())->update(['product_code' => '0726436016209']);
+    }
+
+    public function test_a_product_code_posted_with_a_draft_is_ignored(): void
+    {
+        $app = $this->fullDraft();
+        $this->save(['product_code' => '999999'])->assertSessionHasNoErrors();
+        $this->assertSame('0726436016209', $app->fresh()->product_code);
     }
 
     public function test_the_section_starts_from_what_mark1_knows_about_the_product(): void
@@ -204,6 +212,35 @@ class ZijiaAiTrainingTest extends TestCase
         $this->assertNull($again->last_error);
     }
 
+    public function test_submit_hands_the_send_to_the_queue_and_it_is_sent_once(): void
+    {
+        $app = $this->fullDraft();
+        \Illuminate\Support\Facades\Queue::fake();
+        Http::fake(['algo.test/api/algorithm/api' => Http::response(['code' => 0, 'msg' => 'ok'])]);
+        $submit = fn () => $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit");
+
+        $submit()->assertSessionHas('success');
+        Http::assertNothingSent();
+        $this->assertSame('sending', $app->fresh()->state());
+        $submit()->assertSessionHasErrors('application');
+        $this->save(['sku_name' => 'Changed'])->assertSessionHasErrors('application');
+        $job = \Illuminate\Support\Facades\Queue::pushed(\App\Jobs\SubmitZijiaSkuApplication::class)->sole();
+
+        app()->call([$job, 'handle']);
+        app()->call([$job, 'handle']); // handed out again after retry_after
+        Http::assertSentCount(1);
+        $this->assertSame(ZijiaSkuApplication::STATUS_SUBMITTED, $app->fresh()->status);
+    }
+
+    public function test_a_send_whose_worker_died_becomes_a_no_answer(): void
+    {
+        $app = $this->fullDraft();
+        \Illuminate\Support\Facades\Queue::fake();
+        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit");
+        $this->travel(11)->minutes();
+        $this->assertSame('no_answer', $app->fresh()->state());
+    }
+
     public function test_an_approval_after_no_answer_still_finds_the_application(): void
     {
         $app = $this->fullDraft();
@@ -222,7 +259,7 @@ class ZijiaAiTrainingTest extends TestCase
     public function test_any_barcode_is_sent_for_zijia_to_judge(): void
     {
         $app = $this->fullDraft();
-        $this->save(['product_code' => '1'])->assertSessionHasNoErrors();
+        $app->update(['product_code' => '1']);
         Http::fake(['algo.test/api/algorithm/api' => Http::response(['code' => 0, 'msg' => '提交审核成功'])]);
         $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasNoErrors();
 
@@ -387,7 +424,7 @@ class ZijiaAiTrainingTest extends TestCase
     {
         $this->travelTo('2026-12-03 15:30:10');
         $app = $this->fullDraft();
-        $this->save(['product_code' => ''])->assertSessionHasNoErrors();
+        $app->update(['product_code' => null]);
         ZijiaSkuApplication::query()->create(['product_id' => 999, 'application_no' => '1', 'status' => ZijiaSkuApplication::STATUS_SUBMITTED, 'product_code' => '20261203153010']);
         Http::fake(['algo.test/core/*' => Http::response(['list' => [], 'totalCount' => 0, 'totalPage' => 0, 'currentPage' => 1]), 'algo.test/api/algorithm/api' => Http::sequence()->pushFailedConnection()->push(['code' => 0, 'msg' => 'ok'])]);
 
@@ -469,7 +506,7 @@ class ZijiaAiTrainingTest extends TestCase
     public function test_every_step_of_a_send_and_its_callback_is_kept(): void
     {
         $app = $this->submitted();
-        $this->assertSame(['submit.sending', 'submit.sent', 'submit.accepted'], $app->events()->reorder('id')->where('event', 'like', 'submit.%')->pluck('event')->all());
+        $this->assertSame(['submit.queued', 'submit.sending', 'submit.sent', 'submit.accepted'], $app->events()->reorder('id')->where('event', 'like', 'submit.%')->pluck('event')->all());
         $this->assertArrayHasKey('seconds', $app->events()->where('event', 'submit.sent')->sole()->detail);
 
         $this->mock(\App\Services\SmartFreezer\Zijia\ZijiaSkuApprovalService::class)->shouldReceive('applyApprovalCallback')->andThrow(new \RuntimeException('broke'));

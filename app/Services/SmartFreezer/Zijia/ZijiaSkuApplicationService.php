@@ -2,6 +2,7 @@
 
 namespace App\Services\SmartFreezer\Zijia;
 
+use App\Jobs\SubmitZijiaSkuApplication;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\ZijiaSkuApplication;
@@ -12,6 +13,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -48,9 +50,6 @@ class ZijiaSkuApplicationService
         15 => '塑料瓶装 Plastic bottle', 16 => '塑料罐装 Plastic jar', 17 => '玻璃罐装 Glass jar', 18 => '塑料桶装 Plastic tub',
         99 => '其他 Other',
     ];
-
-    /** `last_error` while a send is under way; left there only when the send was cut off. */
-    private const SENDING = 'The send was not finished, so no answer was recorded.';
 
     /** Photo slots of `skuModelPic`; `high` is required (≥ 1, Zijia suggests 5–10). */
     public const ANGLES = ['high', 'horizontal', 'low'];
@@ -150,7 +149,7 @@ class ZijiaSkuApplicationService
         // under the transaction.
         $this->assertWritable(ZijiaSkuApplication::query()->where('product_id', $product->id)
             ->whereIn('status', [ZijiaSkuApplication::STATUS_DRAFT, ZijiaSkuApplication::STATUS_SUBMITTED])
-            ->latest('id')->value('status'), $startNew);
+            ->latest('id')->first(), $startNew);
 
         // Squaring and uploading take ~0.1–0.7 s a photo, so they run before the transaction: a
         // batch never holds the application row open. Files are content-named, so a retried save
@@ -168,7 +167,7 @@ class ZijiaSkuApplicationService
         $app = DB::transaction(function () use ($product, $data, $added, $removeUrls, $user, $startNew) {
             $current = $this->current($product);
             if ($current === null || ! $current->isEditable()) {
-                $this->assertWritable($current?->status, $startNew);
+                $this->assertWritable($current, $startNew);
                 $seed = $current ? $current->only(['sku_name', 'brand_name', 'spec', 'category', 'package_type', 'product_code', 'package_image_url', 'model_pics'])
                     : $this->defaults($product);
                 $current = ZijiaSkuApplication::query()->create($seed + [
@@ -179,7 +178,7 @@ class ZijiaSkuApplicationService
                 $this->event($current, 'draft.created', $user, ['from' => $seed === $this->defaults($product) ? 'product' : 'previous application']);
             }
 
-            $fields = array_intersect_key($data, array_flip(['sku_name', 'brand_name', 'spec', 'category', 'package_type', 'product_code']));
+            $fields = array_intersect_key($data, array_flip(['sku_name', 'brand_name', 'spec', 'category', 'package_type'])); // never product_code: generated on submit
             $fields = array_map(fn ($v) => is_string($v) ? trim($v) : $v, $fields);
             $pics = array_merge(['high' => [], 'horizontal' => [], 'low' => []], (array) $current->model_pics);
 
@@ -283,10 +282,13 @@ class ZijiaSkuApplicationService
             ? mb_substr($no.'-'.$product->id, 0, 40) : $no;
     }
 
-    /** @param  ?string  $currentStatus  the status of the application current() would show */
-    private function assertWritable(?string $currentStatus, bool $startNew): void
+    /** @param  ?ZijiaSkuApplication  $current  the application current() would show */
+    private function assertWritable(?ZijiaSkuApplication $current, bool $startNew): void
     {
-        if ($currentStatus === ZijiaSkuApplication::STATUS_SUBMITTED && ! $startNew) {
+        if ($current?->isSending()) {
+            throw ValidationException::withMessages(['application' => __('This application is being sent right now. Wait for the answer.')]);
+        }
+        if ($current?->status === ZijiaSkuApplication::STATUS_SUBMITTED && ! $startNew) {
             throw ValidationException::withMessages(['application' => __('This product is waiting for the service provider\'s review; it cannot be changed until they answer.')]);
         }
     }
@@ -384,37 +386,73 @@ class ZijiaSkuApplicationService
         return $missing;
     }
 
-    /** Sends the draft to Zijia (§5). Every outcome is an event; the exact envelope is kept. */
-    public function submit(ZijiaSkuApplication $app, ?User $user): ZijiaSkuApplication
+    /**
+     * What "Submit" does (Brian, 2026-12-03): checks, marks the application as being sent and hands the send to the
+     * queue, because Zijia can take minutes. The page shows "Sending" and follows it.
+     */
+    public function queueSubmit(ZijiaSkuApplication $app, ?User $user): ZijiaSkuApplication
     {
-        // One send at a time: a second press while Zijia is slow would make a second application there.
-        $lock = Cache::lock('zijia-sku-submit:'.$app->id, 120);
-        if (! $lock->get()) {
+        $this->assertSendable($app);
+        $resend = $app->isUnanswered();
+        // Conditional on what was read: of two presses, one marks it and the other finds it being sent.
+        $marked = ZijiaSkuApplication::query()->whereKey($app->id)->where('status', ZijiaSkuApplication::STATUS_DRAFT)
+            ->where('submitted_at', $app->submitted_at)->where('last_error', $app->last_error)
+            ->update(['submitted_at' => now(), 'submitted_by' => $user?->id, 'last_error' => ZijiaSkuApplication::SENDING, 'updated_at' => now()]);
+        if ($marked !== 1) {
             throw ValidationException::withMessages(['application' => __('This application is being sent right now. Wait for the answer.')]);
+        }
+        $this->event($app, 'submit.queued', $user);
+        try {
+            SubmitZijiaSkuApplication::dispatch($app->id, $user?->id, $resend, (string) Str::uuid());
+        } catch (Throwable $e) {
+            // Not queued (or, on the sync queue, not sendable): as it was, so a person can press again.
+            ZijiaSkuApplication::query()->whereKey($app->id)->where('status', ZijiaSkuApplication::STATUS_DRAFT)
+                ->where('last_error', ZijiaSkuApplication::SENDING)
+                ->update(['submitted_at' => $app->submitted_at, 'last_error' => $app->last_error]);
+            throw $e;
+        }
+
+        return $app->fresh(['events', 'submitter:id,name']);
+    }
+
+    /** Sends the draft to Zijia (§5), from the queue. Every outcome is an event; the exact envelope is kept. */
+    public function submit(ZijiaSkuApplication $app, ?User $user, bool $resend = false): ZijiaSkuApplication
+    {
+        // One send at a time: a second one while Zijia is slow would make a second application there.
+        $lock = Cache::lock('zijia-sku-submit:'.$app->id, 600);
+        if (! $lock->get()) {
+            return $app; // the send that holds it reports
         }
         try {
             $app->refresh();
             // Sent before without an answer: they may hold it already, so look before sending it again.
-            if ($app->isUnanswered() && $this->receive($app)) {
+            if (($resend || $app->isUnanswered()) && $this->receive($app)) {
                 return $app->fresh(['events', 'submitter:id,name']);
             }
 
             return $this->send($app, $user);
+        } catch (Throwable $e) {
+            // Stopped before anything was sent: said on the page instead of "Sending" until it expires.
+            $said = $e instanceof ValidationException ? collect($e->errors())->flatten()->implode(' ') : $e->getMessage();
+            $app->refresh();
+            if ($app->isEditable()) {
+                $app->update(['last_error' => mb_substr($said, 0, 1000)]);
+                $this->event($app, 'submit.not_sent', null, ['msg' => $said], 'error');
+            }
+            throw $e;
         } finally {
             $lock->release();
         }
     }
 
-    private function send(ZijiaSkuApplication $app, ?User $user): ZijiaSkuApplication
+    private function assertSendable(ZijiaSkuApplication $app): void
     {
+        if ($app->isSending()) {
+            throw ValidationException::withMessages(['application' => __('This application is being sent right now. Wait for the answer.')]);
+        }
         if (! $app->isEditable()) {
             throw ValidationException::withMessages(['application' => __('Only a draft can be submitted (this one is :status).', ['status' => $app->status])]);
         }
-        // A draft saved before photos were squared, or one whose carried-over photo could not be
-        // read last time: square it now. The content itself is Zijia's to judge (Brian, 2026-12-02):
-        // `missing()` is advice on the page, and their refusal is shown as they worded it.
-        $this->squareCarriedOver($app, $user);
-        $app->refresh();
         if (! $this->client->isConfigured()) {
             throw ValidationException::withMessages(['application' => __('The service provider\'s algorithm service is not configured on this server.')]);
         }
@@ -423,6 +461,15 @@ class ZijiaSkuApplicationService
         if ((string) config('smart_freezer.zijia.sku_callback_token') === '') {
             throw ValidationException::withMessages(['application' => __('The product-approval callback token is not set on this server, so the service provider\'s answer would be refused. Ask an admin to set it, then submit.')]);
         }
+    }
+
+    private function send(ZijiaSkuApplication $app, ?User $user): ZijiaSkuApplication
+    {
+        // A draft saved before photos were squared, or one whose carried-over photo could not be
+        // read last time: square it now. The content itself is Zijia's to judge (Brian, 2026-12-02):
+        // `missing()` is advice on the page, and their refusal is shown as they worded it.
+        $this->squareCarriedOver($app, $user);
+        $app->refresh();
 
         // The product code is the one reference both systems share (sync, AI request, AI answer), so none is ever
         // sent without one. Kept on the draft: a resend after no answer carries the same code.
@@ -451,7 +498,7 @@ class ZijiaSkuApplicationService
         ], fn ($v) => $v !== null && $v !== '');
 
         $app->update(['attach' => $sku['attach'] ?? null, 'callback_url' => $sku['callbackUrl'], 'submitted_by' => $user?->id, 'submitted_at' => now(),
-            'last_error' => self::SENDING]);
+            'last_error' => ZijiaSkuApplication::SENDING]);
         // Logged before the call: a send cut off half-way (a deploy, a killed worker) still shows, and is a "no answer".
         $this->event($app, 'submit.sending', $user, ['product_code' => $app->product_code, 'photos' => count($this->photoUrls($app))]);
         $started = microtime(true);
@@ -643,7 +690,7 @@ class ZijiaSkuApplicationService
             'status' => $app->state(),
             'source' => $app->source,
             'library_updated_at' => $app->library_updated_at?->format('ymd h:i a'),
-            'editable' => $app->isEditable(),
+            'editable' => $app->isEditable() && ! $app->isSending(),
             'sku_name' => $app->sku_name,
             'brand_name' => $app->brand_name,
             'spec' => $app->spec,

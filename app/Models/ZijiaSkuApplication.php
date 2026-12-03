@@ -29,6 +29,12 @@ class ZijiaSkuApplication extends Model
 
     public const STATUS_FAILED = 'failed';
 
+    /** `last_error` from the press of Submit until an answer, or the lack of one, is recorded. */
+    public const SENDING = 'The send was not finished, so no answer was recorded.';
+
+    /** Longer than a send can take (SubmitZijiaSkuApplication): past it the worker died, so it is a "no answer". */
+    public const SENDING_MINUTES = 10;
+
     /** Made in mark1 (Product → Edit) or mirrored from a product approved in Zijia's vms4 portal. */
     public const SOURCE_MARK1 = 'mark1';
 
@@ -89,13 +95,24 @@ class ZijiaSkuApplication extends Model
     /** Sent, and neither an answer nor a reason came back: sent again as it is, under the same number. */
     public function isUnanswered(): bool
     {
-        return $this->status === self::STATUS_DRAFT && $this->submitted_at !== null && filled($this->last_error);
+        return $this->status === self::STATUS_DRAFT && $this->submitted_at !== null && filled($this->last_error) && ! $this->isSending();
+    }
+
+    /** Queued or with Zijia right now. */
+    public function isSending(): bool
+    {
+        return $this->status === self::STATUS_DRAFT && $this->last_error === self::SENDING
+            && $this->submitted_at?->gt(now()->subMinutes(self::SENDING_MINUTES)) === true;
     }
 
     /** What a person is shown (Brian, 2026-12-03): the status, with an unanswered send told apart from a draft. */
     public function state(): string
     {
-        return $this->isUnanswered() ? 'no_answer' : $this->status;
+        return match (true) {
+            $this->isSending() => 'sending',
+            $this->isUnanswered() => 'no_answer',
+            default => $this->status,
+        };
     }
 
     public function isEditable(): bool

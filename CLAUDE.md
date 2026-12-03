@@ -1727,7 +1727,9 @@ unrecognised). Rules:
   several products resolves only to the one on a smart freezer's planogram.
   **The product code is the one reference both systems share** (Brian, 2026-12-03): Zijia's `productCode` = our
   `products.barcode` = `goodsList.sn` = the AI answer's `code` (not the portal's 商品编码, which no API returns). An
-  application sent with none gets the time it is sent, `YmdHis` (`ZijiaPlannedBarcode::assignTo`), kept on a resend. While
+  application sent with none gets the time it is sent, `YmdHis` (`ZijiaPlannedBarcode::assignTo`), kept on a resend;
+  nobody types it (read-only on the form, ignored on save). Submit only
+  queues it (`SubmitZijiaSkuApplication`, sends once, waits up to 300 s; state `sending`, 10 min at most). While
   Zijia reviews our application the sync never links that product by name. Zijia, 2026-12-03: the last callback counts,
   `pass` = usable, `status` is not used, a rejected product is corrected by their reviewer (who may also change a portal
   product's name and barcode), not submitted again.
