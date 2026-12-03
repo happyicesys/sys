@@ -9,6 +9,7 @@ module.exports = {
         './resources/js/**/*.vue',
         // Style maps that live in a .js module (class names Tailwind must still see).
         './resources/js/Pages/OpsJob/Stops/*.js',
+        './resources/js/utils/*.js',
     ],
 
     theme: {

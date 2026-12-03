@@ -8,12 +8,12 @@
     <span class="inline-flex items-center gap-2">
       <span class="inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-xs font-bold text-white" :class="colours.chip">{{ basket }}</span>
       <span class="text-sm font-bold">{{ $t(':series series', { series: basket * 10 }) }}</span>
-      <span class="text-xs font-normal opacity-80">{{ $tc(':count SKU|:count SKUs', skus) }}</span>
+      <span class="text-xs font-normal opacity-90">{{ $tc(':count SKU|:count SKUs', skus) }}</span>
     </span>
 
     <template v-if="stage === 'pending'">
       <label class="inline-flex min-h-[44px] items-center gap-2 md:min-h-0" :class="editable ? 'cursor-pointer' : 'cursor-default'">
-        <input type="checkbox" class="h-5 w-5 rounded border-gray-400 disabled:opacity-60" :class="colours.box"
+        <input type="checkbox" class="h-5 w-5 rounded disabled:opacity-60" :class="colours.box"
           :checked="ticked" :disabled="!editable || busy" @change="$emit('toggle', $event.target.checked)" />
         <span class="text-sm font-semibold">{{ $t('Stock-take & remove expired/defect') }}</span>
       </label>
@@ -24,7 +24,7 @@
       <template v-if="ticked">
         <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold text-white" :class="colours.chip">{{ $t('Stock-take & remove expired/defect') }}</span>
         <span class="text-xs">{{ $t('Tip the basket out, count it, put new stock in first.') }}</span>
-        <span v-if="onSite" class="inline-flex items-center gap-1.5 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ring-current">
+        <span v-if="onSite" class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="colours.pill">
           {{ $t('Added on site') }}
           <button type="button" class="font-bold underline" :disabled="busy" @click.prevent="$emit('toggle', false)">{{ $t('Take off') }}</button>
         </span>

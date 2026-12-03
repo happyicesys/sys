@@ -1338,7 +1338,7 @@ in `createOpsJobItem` for a Smart Freezer (`OpsJobItem::stockInFlowFor`); **no b
 (NULL) and every CityBox chiller item keep the per-SKU steps of the next section, untouched. A change to one flow must not
 leak into the other (`usesOnePageStockIn()` on the server, `onePage` in `EditItem.vue`).
 - **Basket = series**: `App\Support\FreezerBasket` (first digit of the code: 11–16 = the 10 series). The page draws each basket
-  as one box (`BasketHead.vue`, colours in `utils/freezerBaskets.js`), in channel order; no Driver tasks column, no Pick last.
+  as one box (`BasketHead.vue`, colours in `utils/freezerBaskets.js`; ticked = solid head in the border's shade, unticked = grey, Brian 2026-12-03), in channel order; no Driver tasks column, no Pick last.
 - **One tick per basket** = stock-take AND remove expired/defect for every SKU in it (`FreezerStockTake::setBasketTasks`,
   `POST /ops-jobs/items/{id}/driver-tasks/basket`; Planner while Pending, the driver adds a basket on site once Picked and may
   take off only those). The per-SKU routes refuse a one-page item. A SKU added to a ticked basket joins it. Target: a third of
