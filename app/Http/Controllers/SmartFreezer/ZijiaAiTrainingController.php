@@ -4,6 +4,7 @@ namespace App\Http\Controllers\SmartFreezer;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
+use App\Services\SmartFreezer\Zijia\ZijiaBarcodeSync;
 use App\Services\SmartFreezer\Zijia\ZijiaPlannedBarcode;
 use App\Services\SmartFreezer\Zijia\ZijiaSkuApplicationService;
 use DomainException;
@@ -60,7 +61,7 @@ class ZijiaAiTrainingController extends Controller
      * (the pack's EAN-13, or a code already registered there) or clear it. Linked by the 30-minute sync once their
      * library lists it.
      */
-    public function plannedBarcode(Request $request, int $productId, ZijiaPlannedBarcode $planned): RedirectResponse
+    public function plannedBarcode(Request $request, int $productId, ZijiaPlannedBarcode $planned, ZijiaBarcodeSync $sync): RedirectResponse
     {
         $product = Product::findOrFail($productId);
         $data = $request->validate([
@@ -77,6 +78,20 @@ class ZijiaAiTrainingController extends Controller
             }
         } catch (DomainException $e) {
             return back()->withErrors(['planned_barcode' => $e->getMessage()]);
+        }
+
+        // Keyed in from their portal: it is usually approved and listed already, so link it now.
+        if ($data['action'] === 'set' && $code) {
+            $result = $sync->pullPlanned($product);
+            if ($result['outcome'] === 'set') {
+                dispatch(fn () => app(ZijiaBarcodeSync::class)->importOne($product))->afterResponse();
+
+                return back()->with('success', __('Linked to Zijia\'s ":name" (:code).', ['name' => $result['zijia_name'] ?? '?', 'code' => $code]));
+            }
+
+            return back()->with('success', $result['outcome'] === 'unreachable'
+                ? __('Saved :code. Zijia did not answer; it is checked again every 30 minutes.', ['code' => $code])
+                : __('Saved :code. Zijia\'s library does not offer it yet; it is checked again every 30 minutes.', ['code' => $code]));
         }
 
         return back()->with('success', $code

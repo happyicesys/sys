@@ -97,6 +97,38 @@ class ZijiaBarcodeSync
     }
 
     /**
+     * One product's keyed-in code, looked up now instead of at the next run (Brian, 2026-12-03: a product created in
+     * Zijia's portal has its code typed on Product → Edit). `zijia_name` lets the person see what it was linked to.
+     *
+     * @return array{outcome: string, barcode?: string, zijia_name: ?string}
+     */
+    public function pullPlanned(Product $product): array
+    {
+        $code = trim((string) $product->zijia_planned_barcode);
+        $result = $this->linkPlanned(ZijiaSkuApplication::unapprovedCodes(), $product->id)[$product->id] ?? ['outcome' => 'already_set'];
+        $name = null;
+        if ($result['outcome'] === 'set') {
+            $name = ZijiaLibrarySku::query()->where('product_code', $code)->value('sku_name');
+            if ($name === null) {
+                $page = $this->client->querySkus(1, 20, null, $code);
+                $name = collect($page['list'] ?? [])->first(fn ($s) => (string) ($s['productCode'] ?? '') === $code)['skuName'] ?? null;
+            }
+        }
+
+        return ['zijia_name' => $name] + $result;
+    }
+
+    /** Its photos and details, as the half-hourly import would bring them. */
+    public function importOne(Product $product): void
+    {
+        try {
+            $this->import->sync($product->fresh());
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /**
      * Mirrors every smart-freezer product WITH a barcode, and any other whose barcode is in our copy
      * of their library, into mark1 — what it was approved with in vms4, photos included — and picks
      * up changes made there since (ZijiaLibraryImport). The second group has its photos on the
@@ -194,11 +226,12 @@ class ZijiaBarcodeSync
      * @param  list<string>  $unapproved
      * @return array<int, array{product_id: int, name: string, outcome: string, planned: string, barcode?: string, candidates?: list<string>}>
      */
-    private function linkPlanned(array $unapproved): array
+    private function linkPlanned(array $unapproved, ?int $onlyProductId = null): array
     {
         $results = [];
         $products = Product::withoutGlobalScopes()
             ->whereNotNull('zijia_planned_barcode')->where('zijia_planned_barcode', '!=', '')
+            ->when($onlyProductId !== null, fn ($q) => $q->whereKey($onlyProductId))
             ->where(fn ($q) => $q->whereNull('barcode')->orWhere('barcode', ''))
             ->orderBy('id')->get(['id', 'code', 'name', 'barcode', 'zijia_planned_barcode']);
         foreach ($products as $product) {

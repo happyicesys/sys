@@ -237,6 +237,27 @@ class ZijiaPlannedBarcodeTest extends TestCase
         $this->assertSame('2026112801', $data['defaults']['product_code']);
     }
 
+    /** Brian, 2026-12-03: created in their portal, its code keyed in here, pulled at once. */
+    public function test_a_code_keyed_in_is_linked_at_once_and_says_what_it_is(): void
+    {
+        $product = Product::forceCreate(['code' => 'EZ-101', 'name' => 'Rokka Vanilla Cone', 'operator_id' => 1]);
+        $this->registered('Rokka Vanilla Cone（65g）', '8859003200342');
+        $this->actingAs($this->user(['read products', 'update products']))
+            ->post("/products/{$product->id}/zijia-barcode", ['action' => 'set', 'code' => '8859003200342'])
+            ->assertSessionHasNoErrors()->assertSessionHas('success', 'Linked to Zijia\'s "Rokka Vanilla Cone（65g）" (8859003200342).');
+        $this->assertSame('8859003200342', $product->fresh()->barcode);
+        $this->assertTrue(ZijiaSkuApplication::query()->where('product_id', $product->id)->where('source', 'vms4')->exists(), 'details pulled');
+    }
+
+    public function test_a_code_zijia_does_not_list_waits_and_is_not_put_on_the_product(): void
+    {
+        $product = Product::forceCreate(['code' => 'EZ-102', 'name' => 'Rokka', 'operator_id' => 1]);
+        $this->actingAs($this->user(['read products', 'update products']))
+            ->post("/products/{$product->id}/zijia-barcode", ['action' => 'set', 'code' => '2026120399'])->assertSessionHasNoErrors();
+        $this->assertNull($product->fresh()->barcode);
+        $this->assertSame('2026120399', $product->fresh()->zijia_planned_barcode);
+    }
+
     public function test_the_endpoint_needs_update_products_and_reports_a_refusal(): void
     {
         $product = $this->onFreezer('Italian Coffee Tiramisu Eclair', 'E-02');
