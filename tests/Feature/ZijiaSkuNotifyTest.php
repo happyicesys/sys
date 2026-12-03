@@ -188,6 +188,26 @@ class ZijiaSkuNotifyTest extends TestCase
         $this->assertSame('0726436016209', $chocolate->fresh()->barcode);
     }
 
+    /** A changed token: the previous one is accepted while configured, an empty one never is. */
+    public function test_the_previous_token_is_accepted_only_while_configured(): void
+    {
+        config(['smart_freezer.zijia.sku_callback_token' => 'new-token', 'smart_freezer.zijia.sku_callback_token_previous' => 'old-token']);
+        $url = '/api/smart-freezer/zijia/sku/notify';
+        $body = ['pass' => true, 'sku' => ['productCode' => '0726436016209', 'attach' => 'CC-02']];
+        $refused = fn () => ZijiaSkuNotification::query()->where('outcome', 'refused_token')->count();
+        $this->library(['0726436016209' => 'P CC-02']);
+        $this->product('CC-02');
+
+        $this->postJson($url.'?token=new-token', $body);
+        $this->postJson($url.'?token=old-token', $body);
+        $this->assertSame(0, $refused());
+
+        config(['smart_freezer.zijia.sku_callback_token_previous' => null]);
+        $this->postJson($url.'?token=old-token', $body)->assertJson(['status' => 500]);
+        $this->postJson($url.'?token=', $body)->assertJson(['status' => 500]);
+        $this->assertSame(2, $refused());
+    }
+
     /** Audit SF-02: with no token configured the callback is refused (fail closed), never applied unsigned. */
     public function test_without_a_configured_token_every_callback_is_refused(): void
     {

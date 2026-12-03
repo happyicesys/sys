@@ -83,7 +83,7 @@ class ZijiaVideoCopyTest extends TestCase
         $this->assertSame(SmartFreezerVideoCopy::STATUS_COPIED, $copy->status);
         $this->assertSame(strlen(self::VIDEO_BYTES), $copy->bytes);
         $this->assertSame(hash('sha256', self::VIDEO_BYTES), $copy->sha256);
-        $this->assertStringStartsWith("freezer-videos/{$this->vend->id}/zijia/", $copy->path);
+        $this->assertStringStartsWith("freezer-videos/{$this->vend->id}/door/", $copy->path);
         Storage::assertExists($copy->path);
         $this->assertSame(self::VIDEO_BYTES, Storage::get($copy->path));
         $this->assertSame('private', Storage::getVisibility($copy->path));
@@ -136,26 +136,46 @@ class ZijiaVideoCopyTest extends TestCase
         $this->assertSame([], Storage::allFiles());
     }
 
-    public function test_the_page_plays_their_link_while_it_answers_and_ours_after(): void
+    public function test_our_copy_plays_first_and_their_link_only_for_our_staff(): void
     {
         $this->fakeTheirs();
         $this->push();
         $video = SmartFreezerVideo::sole();
-        $viewer = $this->viewer();
+        $staff = $this->viewer();
 
-        $this->actingAs($viewer)->get("/freezer-provider-videos/{$video->id}/0")->assertRedirect(self::URL);
-
-        // Their file is gone: our copy plays instead.
-        Cache::flush();
-        $this->theirStatus = 404;
-        $response = $this->actingAs($viewer)->get("/freezer-provider-videos/{$video->id}/0")->assertRedirect();
+        $response = $this->actingAs($staff)->get("/freezer-provider-videos/{$video->id}/0")->assertRedirect();
         $this->assertStringContainsString('freezer-videos/', $response->headers->get('Location'));
-        $this->assertNotSame(self::URL, $response->headers->get('Location'));
+        $this->assertDoesNotMatchRegularExpression('/jishi|zijia/i', $response->headers->get('Location'));
+
+        // No copy: our staff get their link while it answers, an operator never does.
+        Storage::delete(SmartFreezerVideoCopy::sole()->path);
+        $this->actingAs($staff)->get("/freezer-provider-videos/{$video->id}/0")->assertRedirect(self::URL);
+        $this->vend->forceFill(['operator_id' => 99])->saveQuietly();
+        $this->actingAs($this->viewer(operatorId: 99))->get("/freezer-provider-videos/{$video->id}/0")->assertNotFound();
 
         // Gone everywhere: a plain 404.
         Cache::flush();
-        Storage::delete(SmartFreezerVideoCopy::sole()->path);
-        $this->actingAs($viewer)->get("/freezer-provider-videos/{$video->id}/0")->assertNotFound();
+        $this->theirStatus = 404;
+        $this->actingAs($staff)->get("/freezer-provider-videos/{$video->id}/0")->assertNotFound();
+    }
+
+    public function test_old_supplier_folders_are_copied_out_and_the_row_follows(): void
+    {
+        $this->fakeTheirs();
+        $this->push();
+        $copy = SmartFreezerVideoCopy::sole();
+        $new = $copy->path;
+        $old = str_replace('/door/', '/zijia/', $new);
+        Storage::move($new, $old);
+        $copy->update(['path' => $old]);
+
+        $this->artisan('smart-freezer:rename-supplier-paths')->assertSuccessful();
+        $this->assertSame($old, $copy->fresh()->path, 'dry run changes nothing');
+
+        $this->artisan('smart-freezer:rename-supplier-paths', ['--apply' => true])->assertSuccessful();
+        $this->assertSame($new, $copy->fresh()->path);
+        Storage::assertExists([$new, $old]);
+        $this->assertSame('private', Storage::getVisibility($new));
     }
 
     public function test_another_operator_cannot_play_it(): void
@@ -205,7 +225,7 @@ class ZijiaVideoCopyTest extends TestCase
 
         $row = $this->actingAs($this->viewer())->get('/ai-recognition?date_from=&date_to=')->assertOk()
             ->viewData('page')['props']['recognitions']['data'][0];
-        $this->assertSame(3, $row['video_links'][self::URL]['seconds']);
+        $this->assertSame(3, $row['video_links'][basename(self::URL)]['seconds']);
         $this->assertArrayNotHasKey('pushes', $row);
     }
 
@@ -241,9 +261,9 @@ class ZijiaVideoCopyTest extends TestCase
         $row = $this->actingAs($this->viewer())->get('/ai-recognition?date_from=&date_to=')->assertOk()
             ->viewData('page')['props']['recognitions']['data'][0];
         $this->assertSame($recognition->id, $row['id']);
-        $this->assertSame([self::URL], $row['videos']);
-        $this->assertSame(route('freezer-provider-videos.show', ['video' => $video->id, 'index' => 0]), $row['video_links'][self::URL]['href']);
-        $this->assertNull($row['video_links'][self::URL]['seconds']);
+        $this->assertSame([basename(self::URL)], $row['videos']);
+        $this->assertSame(route('freezer-provider-videos.show', ['video' => $video->id, 'index' => 0]), $row['video_links'][basename(self::URL)]['href']);
+        $this->assertNull($row['video_links'][basename(self::URL)]['seconds']);
     }
 
     private const CAM5_URL = 'https://jishi1.oss-cn-hangzhou.aliyuncs.com/boxapp/861232069528880/order/SF-50001-1794196595-2/SF-50001-1794196595-2-d1c5-25f-1280x720.mp4';
@@ -286,14 +306,14 @@ class ZijiaVideoCopyTest extends TestCase
 
         $row = $this->actingAs($viewer = $this->viewer())->get('/ai-recognition?date_from=&date_to=')->assertOk()
             ->viewData('page')['props']['recognitions']['data'][0];
-        $this->assertSame([self::URL], $row['videos']);
+        $this->assertSame([basename(self::URL)], $row['videos']);
         $this->assertSame([[
-            'url' => self::CAM5_URL,
+            'name' => basename(self::CAM5_URL),
             'href' => route('freezer-provider-videos.show', ['video' => $video->id, 'index' => 1]),
             'seconds' => null,
         ]], $row['extra_videos']);
 
-        $this->actingAs($viewer)->get("/freezer-provider-videos/{$video->id}/1")->assertRedirect(self::CAM5_URL);
+        $this->actingAs($viewer)->get("/freezer-provider-videos/{$video->id}/1")->assertRedirect();
         $this->actingAs($viewer)->get("/freezer-provider-videos/{$video->id}/2")->assertNotFound();
         $this->actingAs($this->viewer(operatorId: 99))->get("/freezer-provider-videos/{$video->id}/1")->assertNotFound();
     }

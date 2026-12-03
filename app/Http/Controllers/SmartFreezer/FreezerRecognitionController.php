@@ -838,7 +838,8 @@ class FreezerRecognitionController extends Controller
             'callback_verified' => $r->callback_verified,
             'request_id' => $r->request_id,
             // What was (or will be) sent: Zijia's push once it is in, else the files mark1 found early.
-            'videos' => FreezerRecognitionService::sendableVideos($r->videos)->flatMap(fn ($v) => (array) $v->video_urls)->unique()->values()->all(),
+            'videos' => FreezerRecognitionService::sendableVideos($r->videos)->flatMap(fn ($v) => (array) $v->video_urls)->filter(fn ($u) => is_string($u) && $u !== '')
+                ->map(fn (string $u) => self::videoName($u))->unique()->values()->all(),
             // Each video through mark1 (their link, else our copy) and its length (2026-11-09).
             'video_links' => $this->videoLinks($r),
             // Camera 5 (the customer view): uploaded by the host, never pushed by Zijia, never sent to an AI.
@@ -1316,8 +1317,14 @@ class FreezerRecognitionController extends Controller
      *
      * @return array<string, CardPaymentIntent> "vend_id|session_ref" => the hold
      */
+    /** A video as the page names it: its file name, never the supplier's address ({@see SupplierName}). */
+    private static function videoName(string $url): string
+    {
+        return basename((string) parse_url($url, PHP_URL_PATH)) ?: substr(sha1($url), 0, 12);
+    }
+
     /**
-     * url => [href, seconds] for the row's Zijia videos: `href` plays through ZijiaVideoController (their
+     * file name => [href, seconds] for the row's Zijia videos: `href` plays through ZijiaVideoController (their
      * link, else our Spaces copy), `seconds` is the length measured on our copy (null until copied).
      * First push naming a URL wins.
      *
@@ -1331,10 +1338,10 @@ class FreezerRecognitionController extends Controller
                 ? $video->copies->where('status', \App\Models\SmartFreezerVideoCopy::STATUS_COPIED)->keyBy('url_hash')
                 : collect();
             foreach (array_values((array) $video->video_urls) as $index => $url) {
-                if (! is_string($url) || isset($links[$url])) {
+                if (! is_string($url) || $url === '' || isset($links[self::videoName($url)])) {
                     continue;
                 }
-                $links[$url] = [
+                $links[self::videoName($url)] = [
                     'href' => route('freezer-provider-videos.show', ['video' => $video->id, 'index' => $index]),
                     'seconds' => ($ms = $kept->get(\App\Models\SmartFreezerVideoCopy::hashOf($url))?->duration_ms) !== null ? (int) round($ms / 1000) : null,
                 ];
@@ -1348,7 +1355,7 @@ class FreezerRecognitionController extends Controller
      * The row's extra-camera videos ({@see ZijiaVideoCopier::extraUrls}) we hold a copy of, in camera
      * order: `href` plays through ZijiaVideoController at the index past that push's own videos.
      *
-     * @return list<array{url: string, href: string, seconds: int|null}>
+     * @return list<array{name: string, href: string, seconds: int|null}>
      */
     private function extraVideoLinks(SmartFreezerRecognition $r): array
     {
@@ -1364,7 +1371,7 @@ class FreezerRecognitionController extends Controller
                     continue;
                 }
                 $links[$url] = [
-                    'url' => $url,
+                    'name' => self::videoName($url),
                     'href' => route('freezer-provider-videos.show', ['video' => $video->id, 'index' => $offset + $i]),
                     'seconds' => $copy->duration_ms !== null ? (int) round($copy->duration_ms / 1000) : null,
                 ];

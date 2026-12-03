@@ -489,17 +489,17 @@
                       <span v-if="row.result_seconds !== null" class="text-xs text-gray-500 whitespace-nowrap" tabindex="0" v-tooltip="$t('How long the AI result took, from when the videos reached us')">Δ {{ shortDuration(row.result_seconds) }}</span>
                     </div>
                     <div class="mt-2 flex flex-col space-y-1 text-xs">
-                      <a v-for="(url, urlIndex) in row.videos" :key="url" :href="row.video_links?.[url]?.href ?? url" target="_blank" rel="noopener noreferrer"
+                      <a v-for="(url, urlIndex) in row.videos" :key="url" :href="row.video_links?.[url]?.href" target="_blank" rel="noopener noreferrer"
                         class="text-blue-600 hover:underline whitespace-nowrap"
                         :title="$t('The service provider\'s video, sent to the AI')"
                       >
                         ▶ {{ videoLabel(url, urlIndex) }}<span v-if="row.video_links?.[url]?.seconds != null"> · {{ row.video_links[url].seconds }}s</span>
                       </a>
-                      <a v-for="extra in row.extra_videos ?? []" :key="'extra-' + extra.url" :href="extra.href" target="_blank" rel="noopener noreferrer"
+                      <a v-for="extra in row.extra_videos ?? []" :key="'extra-' + extra.name" :href="extra.href" target="_blank" rel="noopener noreferrer"
                         class="text-blue-600 hover:underline whitespace-nowrap"
                         :title="$t('The service provider\'s video, not sent to the AI')"
                       >
-                        ▶ {{ videoLabel(extra.url, 0) }}<span v-if="extra.seconds != null"> · {{ extra.seconds }}s</span>
+                        ▶ {{ videoLabel(extra.name, 0) }}<span v-if="extra.seconds != null"> · {{ extra.seconds }}s</span>
                       </a>
                       <a v-for="clip in row.clips" :key="'clip-' + clip.id" :href="clip.url" target="_blank" rel="noopener noreferrer"
                         class="text-emerald-700 hover:underline whitespace-nowrap"

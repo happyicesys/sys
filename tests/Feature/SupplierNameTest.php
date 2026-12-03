@@ -27,6 +27,8 @@ class SupplierNameTest extends TestCase
         $this->assertSame('service provider host: 18 lines', SupplierName::hide('Zijia host: 18 lines'));
         $this->assertSame('无服务商', str_replace('service provider', '服务商', SupplierName::hide('无智佳')));
         $this->assertSame('cURL error 28 for https://service-provider/a?token=***', SupplierName::hide('cURL error 28 for https://vms4.zjoyvd.cn/a?token=abc123'));
+        $this->assertSame('bind service-provider failed', SupplierName::hide('bind com.jishi.box failed'));
+        $this->assertSame('https://service-provider/boxapp/1.mp4', SupplierName::hide('https://jishi1.oss-cn-hangzhou.aliyuncs.com/boxapp/1.mp4'));
         $this->assertNull(SupplierName::hide(null));
 
         $json = json_encode(SupplierName::hideDetail([

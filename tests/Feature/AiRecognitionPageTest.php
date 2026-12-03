@@ -406,7 +406,7 @@ class AiRecognitionPageTest extends TestCase
                 ->where('recognitions.data.0.vend_label', '50001')
                 ->where('recognitions.data.0.trade_id', 'SDK1790732333409')
                 ->where('recognitions.data.0.session_ref', 'SF-50001-1790732333-1')
-                ->where('recognitions.data.0.videos.0', 'https://oss.example.cn/SDK1790732333409-d1c3-25f-1280x720.mp4')
+                ->where('recognitions.data.0.videos.0', 'SDK1790732333409-d1c3-25f-1280x720.mp4')
                 ->where('recognitions.data.0.items.0', ['code' => '9726436016148', 'name' => 'Magnum', 'number' => 2])
                 ->where('recognitions.data.0.verdict', 'took_more')
                 ->where('recognitions.data.0.verdict_lines.0.name', 'Magnum')

@@ -218,21 +218,16 @@ class ZijiaVideoCopier
     }
 
     /**
-     * Where a viewer should be sent for $url: their link while it answers, else a short-lived signed
-     * link to our copy, else null (gone everywhere). Their answer is cached a few minutes per URL.
+     * Where a viewer should be sent for $url: a short-lived signed link to our copy, so the browser never
+     * shows the supplier's host (Brian, 2026-12-03); else, for our own staff only ($allowTheirs), their link
+     * while it answers; else null. Their answer is cached a few minutes per URL.
      */
-    public function playUrl(string $url): ?string
+    public function playUrl(string $url, bool $allowTheirs): ?string
     {
-        if ($this->theirsAnswers($url)) {
-            return $url;
-        }
         $copy = SmartFreezerVideoCopy::where('url_hash', SmartFreezerVideoCopy::hashOf($url))->first();
-        if (! $copy?->isCopied()) {
-            return null;
-        }
         $disk = Storage::disk();
-        if (! $disk->exists($copy->path)) {
-            return null;
+        if (! $copy?->isCopied() || ! $disk->exists($copy->path)) {
+            return $allowTheirs && $this->theirsAnswers($url) ? $url : null;
         }
 
         return $disk->providesTemporaryUrls()
@@ -282,7 +277,7 @@ class ZijiaVideoCopier
     {
         $name = preg_replace('/[^A-Za-z0-9._-]/', '_', basename((string) parse_url($url, PHP_URL_PATH))) ?: 'video.mp4';
 
-        return sprintf('freezer-videos/%s/zijia/%d-%s-%s', $video->vend_id ?? 'unknown', $video->id, substr(SmartFreezerVideoCopy::hashOf($url), 0, 8), $name);
+        return sprintf('freezer-videos/%s/door/%d-%s-%s', $video->vend_id ?? 'unknown', $video->id, substr(SmartFreezerVideoCopy::hashOf($url), 0, 8), $name);
     }
 
     /** @param  array<string, mixed>|null  $copied */

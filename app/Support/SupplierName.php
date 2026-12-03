@@ -9,7 +9,7 @@ namespace App\Support;
  */
 class SupplierName
 {
-    private const HOSTS = '#\b[\w.-]*(?:zjoyvd|jishi\d*)[\w.-]*\.(?:cn|com)\b#i';
+    private const HOSTS = '#\b(?!com\.)[\w.-]*(?:zjoyvd|jishi\d*)[\w.-]*\.(?:cn|com)\b#i';
 
     /** Detail keys never shown: the signed request and the address (with its token) the supplier calls back. */
     private const PRIVATE_KEYS = ['envelope', 'callbackUrl', 'callback_url', 'sign', 'appId', 'token'];
@@ -21,6 +21,8 @@ class SupplierName
         }
         $text = preg_replace('#([?&]token=)[^&\s"\']+#i', '$1***', $text);
         $text = preg_replace(self::HOSTS, 'service-provider', $text);
+        $text = preg_replace('#\bcom\.jishi(?:\.\w+)*#i', 'service-provider', $text);
+        $text = preg_replace('#\bjishi\d*\b#i', 'service-provider', $text);
         $text = preg_replace('#\bzijia-sku\b#i', 'freezer-sku', $text);
 
         return preg_replace('#zijia|智佳#iu', 'service provider', $text);

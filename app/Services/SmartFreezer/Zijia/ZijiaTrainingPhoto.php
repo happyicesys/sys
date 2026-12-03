@@ -23,7 +23,7 @@ use Throwable;
  * 12 MP phone photo would otherwise send four times the pixels for nothing. EXIF rotation is applied
  * first (image.options.autoOrientation), so a portrait phone shot is squared upright.
  *
- * Squared files live in `sys/zijia-sku/{product}/square/{sha1}.{jpg|png}` — that folder IS the
+ * Squared files live in `sys/freezer-sku/{product}/square/{sha1}.{jpg|png}` — that folder IS the
  * proof a photo is square, so isSquare() costs no download. The original upload is kept beside it
  * (`…/original/`), so a later change of Zijia's rules can be re-applied without a re-shoot.
  */
@@ -52,7 +52,7 @@ class ZijiaTrainingPhoto
     {
         $original = (string) file_get_contents($file->getRealPath());
         $square = $this->square($original);
-        $originalPath = "sys/zijia-sku/{$productId}/original/".sha1($original).'.'.$this->extension($file);
+        $originalPath = "sys/freezer-sku/{$productId}/original/".sha1($original).'.'.$this->extension($file);
 
         return $this->store($square, $productId) + [
             'original_url' => $this->put($originalPath, $original),
@@ -82,7 +82,7 @@ class ZijiaTrainingPhoto
     {
         $path = (string) parse_url((string) $url, PHP_URL_PATH);
 
-        return (bool) preg_match('#/zijia-sku/\d+/square/[0-9a-f]{40}\.(jpg|png)$#', $path);
+        return (bool) preg_match('#/(?:freezer|zijia)-sku/\d+/square/[0-9a-f]{40}\.(jpg|png)$#', $path);
     }
 
     /**
@@ -110,7 +110,7 @@ class ZijiaTrainingPhoto
     /** @return array{url: string, from: string, to: string, bytes: int} */
     private function store(array $square, int $productId): array
     {
-        $path = "sys/zijia-sku/{$productId}/square/".sha1($square['bytes']).'.'.$square['ext'];
+        $path = "sys/freezer-sku/{$productId}/square/".sha1($square['bytes']).'.'.$square['ext'];
 
         return ['url' => $this->put($path, $square['bytes']), 'from' => $square['from'], 'to' => $square['to'], 'bytes' => strlen($square['bytes'])];
     }

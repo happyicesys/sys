@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\FreezerControlCommand;
 use App\Models\FreezerSetpointSchedule;
+use App\Models\Scopes\OperatorVendFilterScope;
 use App\Models\SmartFreezerClip;
 use App\Models\Vend;
 use App\Services\Freezer\FreezerControlService;
@@ -309,7 +310,7 @@ class FreezerControlController extends Controller
     {
         abort_unless($command->vend_id === $vend->id, 404);
 
-        return response()->json(['log' => $command->response_log, 'log_scope' => $command->log_scope]);
+        return response()->json(['log' => self::viewerText($command->response_log), 'log_scope' => $command->log_scope]);
     }
 
     /**
@@ -322,6 +323,7 @@ class FreezerControlController extends Controller
         $gz = Storage::get($command->log_path);
         $text = @gzdecode($gz);
         abort_if($text === false, 404);
+        $text = (string) self::viewerText($text);
         $q = trim((string) $request->query('q', ''));
         if ($q !== '') {
             $text = implode("\n", array_values(array_filter(explode("\n", $text), fn ($l) => mb_stripos($l, $q) !== false)));
@@ -490,6 +492,12 @@ class FreezerControlController extends Controller
             'status' => $command->status,
             'expires_at' => $command->expires_at->toIso8601String(),
         ], 202);
+    }
+
+    /** A machine log as the viewer may read it: raw for our own staff, without the supplier's name for an operator. */
+    private static function viewerText(?string $text): ?string
+    {
+        return OperatorVendFilterScope::viewerOperatorId() === null ? $text : SupplierName::hide($text);
     }
 
     /** The op as the page names it: the wire's own name carries the supplier's (SupplierName). */

@@ -30,7 +30,7 @@ class ZijiaVideoController extends Controller
         $url = $index < count($pushed) ? ($pushed[$index] ?? null) : (ZijiaVideoCopier::extraUrls($video)[$index - count($pushed)] ?? null);
         abort_unless(is_string($url) && $url !== '', 404);
 
-        $play = $copier->playUrl($url);
+        $play = $copier->playUrl($url, $operatorId === null);
         abort_if($play === null, 404, __('This video is no longer available from the service provider, and we hold no copy of it.'));
 
         return redirect()->away($play);

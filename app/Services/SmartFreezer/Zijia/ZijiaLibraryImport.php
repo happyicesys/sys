@@ -133,7 +133,7 @@ class ZijiaLibraryImport
                     throw new \RuntimeException("HTTP {$response->status()}");
                 }
                 $ext = strtolower(pathinfo((string) parse_url($url, PHP_URL_PATH), PATHINFO_EXTENSION)) ?: 'jpg';
-                $path = "sys/zijia-sku/{$product->id}/vms4/".sha1($url).'.'.preg_replace('/[^a-z0-9]/', '', $ext);
+                $path = "sys/freezer-sku/{$product->id}/vms4/".sha1($url).'.'.preg_replace('/[^a-z0-9]/', '', $ext);
                 Storage::put($path, $response->body(), 'public');
 
                 return $copies[$url] = Storage::url($path);

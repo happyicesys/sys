@@ -116,7 +116,7 @@ class ZijiaTrainingPhotoSquareTest extends TestCase
 
         $app = ZijiaSkuApplication::sole();
         $url = $app->model_pics['high'][0];
-        $this->assertMatchesRegularExpression("#/sys/zijia-sku/{$this->product->id}/square/[0-9a-f]{40}\\.jpg$#", $url);
+        $this->assertMatchesRegularExpression("#/sys/freezer-sku/{$this->product->id}/square/[0-9a-f]{40}\\.jpg$#", $url);
         $img = $this->stored($url);
         $this->assertSame([400, 400], [$img->width(), $img->height()]);
 
@@ -131,7 +131,7 @@ class ZijiaTrainingPhotoSquareTest extends TestCase
         // The original is kept for a later re-process, and the save is logged with both sizes.
         $added = $app->events()->where('event', 'draft.saved')->sole()->detail['photos_added'][0];
         $this->assertSame(['400×300', '400×400'], [$added['from'], $added['to']]);
-        $this->assertStringContainsString("/sys/zijia-sku/{$this->product->id}/original/", $added['original_url']);
+        $this->assertStringContainsString("/sys/freezer-sku/{$this->product->id}/original/", $added['original_url']);
         $this->assertSame(self::halves(400, 300), Storage::get(substr($added['original_url'], strlen(self::SPACE) + 1)));
     }
 

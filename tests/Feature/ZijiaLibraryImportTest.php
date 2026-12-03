@@ -88,7 +88,7 @@ class ZijiaLibraryImportTest extends TestCase
         foreach ([...$app->model_pics['high'], $app->package_image_url] as $url) {
             $this->assertStringNotContainsString('oss.test', $url, 'our copy, not their link');
         }
-        $this->assertCount(3, Storage::allFiles("sys/zijia-sku/{$this->chocolate->id}/vms4"));
+        $this->assertCount(3, Storage::allFiles("sys/freezer-sku/{$this->chocolate->id}/vms4"));
         $this->assertSame('vms4.imported', $app->events()->sole()->event);
     }
 

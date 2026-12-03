@@ -135,7 +135,7 @@ class ZijiaAiTrainingTest extends TestCase
                 && $sku['category'] === 4 && $sku['packageType'] === 3
                 && str_ends_with($sku['callbackUrl'], '/api/smart-freezer/zijia/sku/notify?token=sku-token')
                 // The product photo, squared (1:1) into our own storage before it is sent.
-                && str_starts_with($sku['packageImageUrl'], "https://space.test/sys/zijia-sku/{$this->product->id}/square/")
+                && str_starts_with($sku['packageImageUrl'], "https://space.test/sys/freezer-sku/{$this->product->id}/square/")
                 && count($sku['skuModelPic']['high']) === 2;
         });
         $app->refresh();

@@ -1505,6 +1505,14 @@ Brian 2026-09-28) follows each sale machine → rail → bank. All rules live in
 
 ## Smart Freezer videos + AI recognition (Zijia)
 
+**The supplier's name never reaches a browser** (Brian, 2026-12-03: freezers may be shared with other operators). Screens,
+translations, page keys, URLs and JS file names say "service provider" (服务商 / penyedia layanan); stored or machine text
+passes `App\Support\SupplierName::hide`. Code, tables, env, the wire op `zijiaai` and the webhook URLs keep their names
+(`config/ziggy.php` leaves the webhooks out of `@routes`). Door videos play OUR copy first; the supplier's link goes only to
+an unrestricted (HIPL) viewer when we hold no copy. Files stored before are under `/zijia/` and `zijia-sku` folders until
+`smart-freezer:rename-supplier-paths --apply` (copies, never deletes). A changed callback token: the old one goes in
+`ZIJIA_SKU_CALLBACK_TOKEN_PREVIOUS` until no open application carries it. Regression coverage: `tests/Feature/SupplierNameTest.php`.
+
 `POST /api/smart-freezer/zijia/videos` (`SmartFreezer\ZijiaVideoWebhookController`)
 receives the door-session camera video URLs Zijia's servers push. Static shared
 token (`config('smart_freezer.zijia.video_webhook_token')`, env
@@ -1593,11 +1601,11 @@ unrecognised). Rules:
   `jishi1.oss-cn-hangzhou.aliyuncs.com`) behind OPEN links with no agreed lifetime. Each push queues `CopyZijiaVideo`
   (`low`, 30 s after the row is stored — a push or an early fetch alike, from `SmartFreezerVideo`'s `created` hook — 4
   tries) and `ZijiaVideoCopier` (only writer of `smart_freezer_video_copies`, one row per
-  URL by `url_hash`) downloads each file and stores it PRIVATE on our default disk under `freezer-videos/{vend}/zijia/`
+  URL by `url_hash`) downloads each file and stores it PRIVATE on our default disk under `freezer-videos/{vend}/door/`
   — https on `ZIJIA_VIDEO_COPY_HOSTS` only (default `.aliyuncs.com` = any subdomain), no redirects, video content type,
   ≤ `ZIJIA_VIDEO_COPY_MAX_BYTES` (100 MB). The AI is still sent THEIR link. AI Recognition's "▶ Door n · Cam n" links go
-  through `/freezer-zijia-videos/{video}/{index}` (`read ai-recognition` + operator boundary): their link while a HEAD
-  answers 200 (cached `probe_cache_minutes`), else a 30-min signed link to our copy, else 404. The copy also records the
+  through `/freezer-provider-videos/{video}/{index}` (`read ai-recognition` + operator boundary): a 30-min signed link
+  to our copy, else (HIPL viewers only) their link while a HEAD answers 200 (cached `probe_cache_minutes`), else 404. The copy also records the
   file's length (`duration_ms`, ffprobe at copy time, `smart_freezer.clips.ffprobe_bin`), shown as "▶ Door 1 · Cam 3 · 10s"
   like our camera-5 clips; the page does not say whether a copy exists (Brian, 2026-11-09: staff need not know), and it no
   longer shows "n pushes" (an early fetch + their push made every 50001 sale read "2 pushes"). Missed or failed files, and
@@ -1690,7 +1698,7 @@ unrecognised). Rules:
   request to Zijia for an exact key: `ZIJIA_SKU_LINKS_2026-11-03.md`. **Barcode first, then the name** (Brian, 2026-11-29: E-02
   "Italian Coffee Tiramisu Eclair" here, "Italian Tiramisu Eclair" in the portal, never linked). Their library
   carries the barcode but never the 商品编码, so the barcode is the only exact key: Product → Edit → AI Training's
-  "Barcode for Zijia's portal" box (`ZijiaPlannedBarcode`, `POST /products/{id}/zijia-barcode`, `update products`)
+  "Barcode for Zijia's portal" box (`ZijiaPlannedBarcode`, `POST /products/{id}/provider-barcode`, `update products`)
   generates one (`{Ymd}NN`, skipping any code a product, application, our library copy or their live library
   holds) or takes a typed one, kept in `products.zijia_planned_barcode` — NEVER `products.barcode`, which goes into
   goodsList, where a code their library lacks rejects the whole sale. Staff type it as 商品条形码 in the portal; each
@@ -1733,7 +1741,7 @@ unrecognised). Rules:
   **Smart Freezer AI Training** (Product → Edit, 2026-10-06; `ZijiaSkuApplicationService`, only
   writer of `zijia_sku_applications` + `zijia_sku_application_events`): staff draft a product's
   modelling application (name, barcode, brand, spec, §5.3 category / package type, package photo,
-  model photos per angle — `high` required), saved to DO Spaces `sys/zijia-sku/{product}`; Submit
+  model photos per angle — `high` required), saved to DO Spaces `sys/freezer-sku/{product}`; Submit
   sends `sys.sku.sync.put` with `applicationNo` (ours, digits), `attach` = products.code and
   `callbackUrl` = our `/sku/notify`. Every exchange is an event (draft, photos, the exact signed
   envelope, their answer, the §7 callback, the barcode outcome) shown as the section's activity
@@ -1758,7 +1766,7 @@ unrecognised). Rules:
   are squared on save (before the DB transaction; original kept under `…/original/`); a link a draft
   starts with (product thumbnail, photos copied from an earlier / vms4 application) is squared on the
   next save and again at submit; one still not square is listed (`missing()['photos.square']`), not refused.
-  The folder `sys/zijia-sku/{product}/square/{sha1}` IS the proof (`isSquare()`, no download), so never
+  The folder `sys/freezer-sku/{product}/square/{sha1}` IS the proof (`isSquare()`, no download), so never
   put a file there by any other route. vms4 mirrors stay as Zijia approved them. Prod PHP's
   `max_file_uploads` is 20 and drops extra files silently, so the page caps one save at that
   (`max_files_per_save`). Regression coverage: `tests/Feature/ZijiaTrainingPhotoSquareTest.php`.
@@ -1767,7 +1775,7 @@ unrecognised). Rules:
   other product whose barcode is in `zijia_library_skus`, so it has photos before it goes on a freezer):
   what a product was approved with in Zijia's vms4 portal is read from their public library by
   barcode and kept as a `source = vms4`, approved application — name, brand, spec, category,
-  package type, package + model photos COPIED to DO Spaces `sys/zijia-sku/{product}/vms4/`
+  package type, package + model photos COPIED to DO Spaces `sys/freezer-sku/{product}/vms4/`
   (their link kept only when a copy fails, logged as a warning). Refreshed when their
   `updatedTime` moves (only new photos downloaded); skipped when mark1 itself already has an
   approved application for that barcode. A draft or pending application always stays the

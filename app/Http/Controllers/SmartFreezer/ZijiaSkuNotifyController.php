@@ -83,7 +83,9 @@ class ZijiaSkuNotifyController extends Controller
 
             return $this->reply(500, 'token');
         }
-        if (! hash_equals($token, (string) ($request->query('token') ?? $request->header('X-Api-Key', '')))) {
+        $given = (string) ($request->query('token') ?? $request->header('X-Api-Key', ''));
+        $previous = (string) config('smart_freezer.zijia.sku_callback_token_previous');
+        if (! hash_equals($token, $given) && ! ($previous !== '' && hash_equals($previous, $given))) {
             ZijiaSkuNotification::query()->create(['raw_body' => $raw, 'payload' => $payload, 'verified' => false, 'outcome' => 'refused_token']);
             Log::warning('zijia sku approval callback refused: token', ['ip' => $request->ip()]);
 
