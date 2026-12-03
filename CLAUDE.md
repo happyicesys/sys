@@ -293,6 +293,15 @@ Operator filter on a product list (Products index, Warehouse Qty + export, Produ
 HIPL's products) and the Access Product(s) lists on User / Operator edit read it. The user's own product allow-list
 (`ProductAccess`) still narrows on top. Regression coverage: `tests/Feature/ProductOperatorGroupVisibilityTest.php`.
 
+**The same SKU for another operator = a replicated product** (Brian, 2026-12-03). The warehouse ledger, unit cost, prices,
+Available tick and pick limit are per PRODUCT with no operator in them, so operators never share one: Product → Edit
+"Replicate" (`App\Services\Product\ProductReplicator`, `create products`) copies it for another operator under a code
+that is new in the whole table (CMS quantities, CMS invoices and Zijia find a product by code). Never copied: stock,
+remarks, Available tick, pick limit, CMS link, barcode / Zijia / look-alike links, sketch; blind and CityBox-owned
+products are refused. A new product's "Qty in Warehouse from" defaults by owner, `WarehouseQtySource::defaultFor()`:
+HIPL = CMS API, everyone else = self-system ledger (existing products untouched).
+Regression coverage: `tests/Feature/ProductReplicateTest.php`.
+
 **What a user may see: three levels, in order — operator, products, machines** (Brian, 2026-10-27; User edit shows
 them in that order). Operator = the rules above. Products = Access Product(s) (`App\Support\ProductAccess`).
 Machines = `App\Support\VendAccess`, the ONE reader for every machine limit (the transaction / record / UI Setting /
