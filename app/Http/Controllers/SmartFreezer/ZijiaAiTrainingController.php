@@ -49,7 +49,6 @@ class ZijiaAiTrainingController extends Controller
             $request->file('package_image'),
             array_values((array) ($data['remove'] ?? [])),
             $request->user(),
-            (bool) ($data['start_new'] ?? false),
         );
 
         return back()->with('success', __('AI training draft saved.'));

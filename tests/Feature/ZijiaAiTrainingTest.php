@@ -280,6 +280,40 @@ class ZijiaAiTrainingTest extends TestCase
         $this->assertSame('no_answer', $app->fresh()->state());
     }
 
+    /** Brian, 2026-12-03: no second application for a SKU until they decide the first. */
+    public function test_a_sku_with_the_service_provider_takes_no_new_application(): void
+    {
+        $app = $this->submitted();
+        $this->save(['start_new' => 1])->assertSessionHasErrors('application');
+        $app->update(['status' => ZijiaSkuApplication::STATUS_DRAFT, 'submitted_at' => now(), 'last_error' => ZijiaSkuApplication::PROCESSING]);
+        $this->save(['start_new' => 1])->assertSessionHasErrors('application');
+        $this->assertSame(1, ZijiaSkuApplication::query()->count());
+
+        // A draft beside it (made before this rule), and a replica whose planned code is under review.
+        $draft = $app->replicate()->fill(['application_no' => '999', 'submitted_at' => null, 'last_error' => null, 'product_code' => null]);
+        $draft->save();
+        $submit = fn () => app(\App\Services\SmartFreezer\Zijia\ZijiaSkuApplicationService::class)->queueSubmit($draft->fresh(), $this->user);
+        $refused = function () use ($submit) {
+            try {
+                $submit();
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                return str_contains($e->getMessage(), 'already with the service provider');
+            }
+
+            return false;
+        };
+        $this->assertTrue($refused());
+        $other = Product::withoutGlobalScopes()->find($this->product->id)->replicate()->fill(['code' => 'REPLICA-1']);
+        $other->zijia_planned_barcode = $app->product_code;
+        $other->save();
+        $draft->update(['product_id' => $other->id]);
+        $this->assertTrue($refused());
+
+        $app->update(['status' => ZijiaSkuApplication::STATUS_REJECTED]);
+        \Illuminate\Support\Facades\Queue::fake();
+        $this->assertFalse($refused());
+    }
+
     public function test_a_send_whose_worker_died_becomes_a_no_answer(): void
     {
         $app = $this->fullDraft();

@@ -1,4 +1,5 @@
 {
+    "This SKU is already with the service provider (application :no). Wait for their decision before submitting it again.": "SKU ini sudah ada di penyedia layanan (pengajuan :no). Tunggu keputusan mereka sebelum mengirim lagi.",
     "The service provider is still processing this application. Their library is checked 10 minutes after the send; check back then.": "Penyedia layanan masih memproses pengajuan ini. Pustaka mereka diperiksa 10 menit setelah pengiriman; periksa lagi nanti.",
     "The service provider is processing it.": "Penyedia layanan sedang memprosesnya.",
     "They did not answer in time, but usually have it within 6 minutes. ConnectVend keeps checking their library and does a final check 10 minutes after the send; check back then.": "Mereka tidak menjawab tepat waktu, tetapi biasanya menerimanya dalam 6 menit. ConnectVend terus memeriksa pustaka mereka dan melakukan pemeriksaan terakhir 10 menit setelah pengiriman; periksa lagi nanti.",

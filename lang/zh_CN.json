@@ -1,4 +1,5 @@
 {
+    "This SKU is already with the service provider (application :no). Wait for their decision before submitting it again.": "此SKU已提交给服务商（申请 :no）。请等待其审核结果后再提交。",
     "The service provider is still processing this application. Their library is checked 10 minutes after the send; check back then.": "服务商仍在处理此申请。发送 10 分钟后会查询其商品库，请稍后再查看。",
     "The service provider is processing it.": "服务商正在处理。",
     "They did not answer in time, but usually have it within 6 minutes. ConnectVend keeps checking their library and does a final check 10 minutes after the send; check back then.": "服务商未及时回应，但通常 6 分钟内会收到。ConnectVend 会持续查询其商品库，并在发送 10 分钟后做最后一次查询，请届时再查看。",

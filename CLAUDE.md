@@ -1750,7 +1750,8 @@ unrecognised). Rules:
   envelope, their answer, the §7 callback, the barcode outcome) shown as the section's activity
   log. The §7 callback (tokened) finds the application by `applicationNo`; approving the barcode we submitted
   sets it on the product (no library check needed), anything else is library-checked; a rejection
-  keeps their `msg`. Submitted = locked; a new application copies the last one (new number).
+  keeps their `msg`. Submitted = locked, and the same SKU (or a replica whose planned code is in review) takes no new application until
+  they decide (`assertNoneUndecided`, 2026-12-03); after a rejection a new one copies the last (new number).
   Permission `update products`. The barcode is NEVER set at submit — only on approval. **We block nothing in its
   content** (Brian, 2026-12-02): `missing()` is advice on the page, any barcode is sent (one digit included), and Zijia's
   refusal is put in front of the person (alert + red panel + log). Their library is shared and short codes are taken

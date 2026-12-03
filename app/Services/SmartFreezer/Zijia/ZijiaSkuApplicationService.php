@@ -144,13 +144,13 @@ class ZijiaSkuApplicationService
      * @param  array<string, list<UploadedFile>>  $photos  angle => files
      * @param  list<string>  $removeUrls
      */
-    public function saveDraft(Product $product, array $data, array $photos, ?UploadedFile $packageImage, array $removeUrls, ?User $user, bool $startNew = false): ZijiaSkuApplication
+    public function saveDraft(Product $product, array $data, array $photos, ?UploadedFile $packageImage, array $removeUrls, ?User $user): ZijiaSkuApplication
     {
         // Refused before any photo is processed (one indexed read, no event log); checked again
         // under the transaction.
         $this->assertWritable(ZijiaSkuApplication::query()->where('product_id', $product->id)
             ->whereIn('status', [ZijiaSkuApplication::STATUS_DRAFT, ZijiaSkuApplication::STATUS_SUBMITTED])
-            ->latest('id')->first(), $startNew);
+            ->latest('id')->first());
 
         // Squaring and uploading take ~0.1–0.7 s a photo, so they run before the transaction: a
         // batch never holds the application row open. Files are content-named, so a retried save
@@ -165,10 +165,10 @@ class ZijiaSkuApplicationService
             $added[] = ['angle' => 'package', 'name' => $packageImage->getClientOriginalName()] + $this->photos->storeUpload($packageImage, $product->id);
         }
 
-        $app = DB::transaction(function () use ($product, $data, $added, $removeUrls, $user, $startNew) {
+        $app = DB::transaction(function () use ($product, $data, $added, $removeUrls, $user) {
             $current = $this->current($product);
             if ($current === null || ! $current->isEditable()) {
-                $this->assertWritable($current, $startNew);
+                $this->assertWritable($current);
                 $seed = $current ? $current->only(['sku_name', 'brand_name', 'spec', 'category', 'package_type', 'product_code', 'package_image_url', 'model_pics'])
                     : $this->defaults($product);
                 $current = ZijiaSkuApplication::query()->create($seed + [
@@ -284,10 +284,10 @@ class ZijiaSkuApplicationService
     }
 
     /** @param  ?ZijiaSkuApplication  $current  the application current() would show */
-    private function assertWritable(?ZijiaSkuApplication $current, bool $startNew): void
+    private function assertWritable(?ZijiaSkuApplication $current): void
     {
         $this->assertNotPending($current);
-        if ($current?->status === ZijiaSkuApplication::STATUS_SUBMITTED && ! $startNew) {
+        if ($current?->status === ZijiaSkuApplication::STATUS_SUBMITTED) {
             throw ValidationException::withMessages(['application' => __('This product is waiting for the service provider\'s review; it cannot be changed until they answer.')]);
         }
     }
@@ -454,9 +454,26 @@ class ZijiaSkuApplicationService
         }
     }
 
+    /**
+     * One application per SKU until Zijia decide (Brian, 2026-12-03: TEST-001 sits in their library twice). The same SKU
+     * = this product, or the product it was replicated from (its code in review is our planned code).
+     */
+    private function assertNoneUndecided(ZijiaSkuApplication $app): void
+    {
+        $planned = trim((string) $app->product?->zijia_planned_barcode);
+        $other = ZijiaSkuApplication::query()->where('source', ZijiaSkuApplication::SOURCE_MARK1)->whereKeyNot($app->id)
+            ->where(fn ($q) => $q->where('product_id', $app->product_id)->when($planned !== '', fn ($q) => $q->orWhere('product_code', $planned)))
+            ->whereIn('status', [ZijiaSkuApplication::STATUS_DRAFT, ZijiaSkuApplication::STATUS_SUBMITTED])->get()
+            ->first(fn (ZijiaSkuApplication $a) => $a->status === ZijiaSkuApplication::STATUS_SUBMITTED || $a->isPending());
+        if ($other !== null) {
+            throw ValidationException::withMessages(['application' => __('This SKU is already with the service provider (application :no). Wait for their decision before submitting it again.', ['no' => $other->application_no])]);
+        }
+    }
+
     private function assertSendable(ZijiaSkuApplication $app): void
     {
         $this->assertNotPending($app);
+        $this->assertNoneUndecided($app);
         if (! $app->isEditable()) {
             throw ValidationException::withMessages(['application' => __('Only a draft can be submitted (this one is :status).', ['status' => $app->status])]);
         }
