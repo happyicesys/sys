@@ -2,8 +2,8 @@
   <Head :title="$t('Edit Product')" />
   <BreezeAuthenticatedLayout>
     <template #header>
-      <div class="flex items-center justify-between">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight">
+      <div class="flex items-center justify-between gap-4">
+        <h2 class="font-semibold text-lg sm:text-xl text-gray-800 leading-tight">
          {{ $t('Edit Product') }}
         </h2>
         <HistoryButton v-if="product" type="Product" :id="product.id" />
