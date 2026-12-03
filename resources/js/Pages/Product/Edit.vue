@@ -102,7 +102,7 @@
                 <p class="mt-1 text-xs text-gray-500">
                   <b>{{ $t('CMS API') }}</b> {{ $t('= pulled from CMS by product code (vending fleet default).') }}
                   <b>{{ $t('Manual (self-system ledger)') }}</b> {{ $t('= you key incoming stock in Product Management › Warehouse Qty (self-system ledger); picks deduct it.') }}
-                  <span v-if="isCityboxEnabled">{{ $t('CityBox SKUs are ledger; everything else CMS.') }}</span>
+                  {{ $t('New products: HIPL is CMS API, every other operator is the self-system ledger.') }}
                 </p>
                 <div class="text-sm text-red-600" v-if="form.errors.warehouse_qty_source">
                   {{ form.errors.warehouse_qty_source }}
@@ -736,6 +736,11 @@
                     </span>
                   </div>
                 </Button>
+                <ReplicateProduct
+                  v-if="form.id && permissions.includes('create products') && !isCityboxOwned && !product.is_parent_sku"
+                  :product="product"
+                  :operators="props.operatorOptions.data"
+                />
                 <Button type="submit" v-if="permissions.includes('update products')" class="bg-green-500 hover:bg-green-600 text-white flex space-x-1">
                   <CheckCircleIcon class="w-4 h-4"></CheckCircleIcon>
                   <span>
@@ -783,6 +788,7 @@ import FormInput from '@/Components/FormInput.vue';
 import FormTextarea from '@/Components/FormTextarea.vue';
 import moment from 'moment';
 import MultiSelect from '@/Components/MultiSelect.vue';
+import ReplicateProduct from '@/Components/Product/ReplicateProduct.vue';
 import FlavourBinding from '@/Pages/Product/FlavourBinding.vue';
 import ZijiaAiTraining from '@/Pages/Product/ZijiaAiTraining.vue';
 import WelcomeSketch from '@/Pages/Product/WelcomeSketch.vue';
@@ -838,7 +844,6 @@ const operatorOptions = ref([]);
 const operatorRole = usePage().props.auth.operatorRole;
 const permissions = usePage().props.auth.permissions
 const isCmsUrlSet = !!usePage().props.isCmsUrlSet
-const isCityboxEnabled = !!usePage().props.isCityboxEnabled
 const priceTypeOptions = ref([]);
 const product = ref([]);
 const productTagOptions = ref([]);

@@ -881,6 +881,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::post('/store', [ProductController::class, 'store']);
         Route::post('/{id}/update', [ProductController::class, 'update']);
         Route::post('/{id}/children', [ProductController::class, 'saveChildren']);
+        Route::post('/{id}/replicate', [ProductController::class, 'replicate'])->whereNumber('id')->name('products.replicate');
         // Smart Freezer AI Training: modelling application to Zijia (§5) and its log.
         Route::post('/{id}/ai-training', [\App\Http\Controllers\SmartFreezer\ZijiaAiTrainingController::class, 'save'])
             ->middleware('can:update products')->whereNumber('id');

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\WarehouseQtySource;
 use App\Exports\ProductAvailabilityExport;
 use App\Http\Resources\CategoryGroupResource;
 use App\Http\Resources\CategoryResource;
@@ -27,6 +28,7 @@ use App\Models\VendChannel;
 use App\Services\CmsService;
 use App\Services\Grab\Menu\GrabMenuService;
 use App\Services\Product\ProductAiPhotos;
+use App\Services\Product\ProductReplicator;
 use App\Services\TagBindingService;
 use App\Services\VendChannelService;
 use App\Services\VendTransactionSalesAggregator;
@@ -99,6 +101,7 @@ class ProductController extends Controller
         // rather than 'read' - prod_owner reads the page and cannot pull it.
         $this->middleware(['permission:export product-availability'])
             ->only('exportAvailability');
+        $this->middleware(['permission:create products'])->only('replicate');
     }
 
     public function index(Request $request)
@@ -229,6 +232,9 @@ class ProductController extends Controller
         if (! $request->measurement_count) {
             $product->measurement_count = 1;
         }
+        if (! $request->filled('warehouse_qty_source')) {
+            $product->warehouse_qty_source = WarehouseQtySource::defaultFor($product->operator_id)->value;
+        }
         $product->save();
 
         if ($request->hasFile('thumbnail')) {
@@ -249,6 +255,33 @@ class ProductController extends Controller
         }
 
         return redirect()->route('products.edit', ['id' => $product->id])->with('success', __('Product saved successfully'));
+    }
+
+    /** Replicate: the same SKU for another operator, as its own product with its own code (ProductReplicator). */
+    public function replicate(Request $request, ProductReplicator $replicator, $productId)
+    {
+        $product = Product::with('cityboxProducts:id,product_id,citybox_product_id')->findOrFail($productId);
+
+        $data = $request->validate([
+            'code' => ['required', 'string', 'max:255'],
+            'operator_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('operators', 'id'),
+                ...($replicator->allowedOperators() === null ? [] : [\Illuminate\Validation\Rule::in($replicator->allowedOperators())])],
+            'warehouse_qty_source' => ['nullable', \Illuminate\Validation\Rule::in(['cms', 'ledger'])],
+            'with_unit_cost' => ['required', 'boolean'],
+        ], [
+            'operator_id.required' => __('Please choose the operator.'),
+        ]);
+
+        $copy = $replicator->replicate(
+            $product,
+            $data['code'],
+            (int) $data['operator_id'],
+            WarehouseQtySource::tryFrom((string) ($data['warehouse_qty_source'] ?? '')) ?? WarehouseQtySource::defaultFor($data['operator_id']),
+            (bool) $data['with_unit_cost'],
+            auth()->id()
+        );
+
+        return redirect()->route('products.edit', ['id' => $copy->id])->with('success', __('Product replicated as :code', ['code' => $copy->code]));
     }
 
     /**
