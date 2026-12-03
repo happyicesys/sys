@@ -253,6 +253,7 @@ class ZijiaAiTrainingTest extends TestCase
     public function test_their_approval_callback_closes_our_application_and_sets_the_barcode(): void
     {
         $app = $this->submitted();
+        $this->travelTo('2026-12-04 09:15:30');
 
         $this->postJson('/api/smart-freezer/zijia/sku/notify?token=sku-token', ['pass' => true, 'msg' => null, 'sku' => [
             'applicationNo' => $app->application_no, 'productCode' => '0726436016209', 'skuName' => 'Basque Cheesecake - Chocolate',
@@ -262,6 +263,8 @@ class ZijiaAiTrainingTest extends TestCase
         $app->refresh();
         $this->assertSame(ZijiaSkuApplication::STATUS_APPROVED, $app->status);
         $this->assertSame('1791006205910842', $app->sys_sku_id);
+        $this->assertSame('2026-12-04 09:15:30', $app->decided_at->format('Y-m-d H:i:s'), 'when they approved is kept');
+        $this->assertSame('2026-12-04 09:15', app(\App\Services\Product\ProductAiPhotos::class)->forProducts(collect([$this->product->fresh()]))[$this->product->id]['freezer']['approved_at']);
         $this->assertSame('0726436016209', $this->product->fresh()->barcode);
         $this->assertSame(['callback.approved', 'barcode.set'], $app->events()->reorder('id')->whereIn('event', ['callback.approved', 'barcode.set'])->pluck('event')->all());
         $this->assertSame($app->id, ZijiaSkuNotification::sole()->zijia_sku_application_id);
@@ -448,6 +451,18 @@ class ZijiaAiTrainingTest extends TestCase
         $this->actingAs($this->user)->get("/products/{$this->product->id}/edit")->assertInertia(fn (AssertableInertia $page) => $page
             ->where('aiTraining.application.source', 'vms4')->where('aiTraining.application.status', 'approved'));
         $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasErrors('application');
+    }
+
+    public function test_a_code_their_reviewer_corrected_is_the_one_approved(): void
+    {
+        $app = $this->submitted();
+        Http::fake(['algo.test/core/*' => Http::response(['list' => [['productCode' => '8881300895037', 'skuName' => 'x']], 'totalCount' => 1, 'totalPage' => 1, 'currentPage' => 1])]);
+        $this->postJson('/api/smart-freezer/zijia/sku/notify?token=sku-token', ['pass' => true, 'sku' => [
+            'applicationNo' => $app->application_no, 'productCode' => '8881300895037', 'sysSkuId' => 1]])->assertOk();
+
+        $this->assertSame('8881300895037', $this->product->fresh()->barcode);
+        $this->assertSame('8881300895037', $app->fresh()->product_code);
+        $this->assertTrue(app(\App\Services\Product\ProductAiPhotos::class)->forProducts(collect([$this->product->fresh()]))[$this->product->id]['freezer']['approved']);
     }
 
     private function putOnFreezer(): void

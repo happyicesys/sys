@@ -101,7 +101,8 @@ class ZijiaLibraryImport
 
         $before = $mirror->only(['sku_name', 'brand_name', 'spec', 'category', 'package_type', 'product_code', 'package_image_url', 'model_pics', 'sys_sku_id']);
         // Their rejection closed it (withdrawRejectedMirrors); the barcode is on the product again, so it counts.
-        $mirror->update($fields + ['status' => ZijiaSkuApplication::STATUS_APPROVED, 'decision_msg' => null, 'library_entry' => $libraryEntry, 'library_updated_at' => $updatedAt]);
+        $restored = $mirror->status !== ZijiaSkuApplication::STATUS_APPROVED ? ['decided_at' => now()] : [];
+        $mirror->update($fields + $restored + ['status' => ZijiaSkuApplication::STATUS_APPROVED, 'decision_msg' => null, 'library_entry' => $libraryEntry, 'library_updated_at' => $updatedAt]);
         $changed = array_keys(array_filter($fields, fn ($v, $k) => ($before[$k] ?? null) !== $v, ARRAY_FILTER_USE_BOTH));
         $this->applications->event($mirror, 'vms4.updated', null, [
             'changed' => $changed ?: null, 'library_updated' => $entry['updatedTime'] ?? null, 'photos_not_copied' => $failed ?: null,

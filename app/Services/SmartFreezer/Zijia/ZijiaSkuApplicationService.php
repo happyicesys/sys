@@ -497,7 +497,9 @@ class ZijiaSkuApplicationService
             'decision_msg' => isset($payload['msg']) && is_scalar($payload['msg']) ? mb_substr((string) $payload['msg'], 0, 2000) : null,
             'sys_sku_id' => isset($sku['sysSkuId']) ? (string) $sku['sysSkuId'] : $app->sys_sku_id,
             'decided_at' => now(),
-        ]);
+        ] + ($approved && filled($sku['productCode'] ?? null) && in_array($outcome, ['set', 'already_set'], true)
+            // Their reviewer may correct the code while approving: the approval is of the code the product now carries.
+            ? ['product_code' => (string) $sku['productCode']] : []));
         $this->event($app, $approved ? 'callback.approved' : 'callback.rejected', null, ['payload' => $payload], $approved ? 'info' : 'warning');
         if (! $approved) {
             $this->withdrawMirrorsOf($app);
