@@ -298,4 +298,90 @@ class ZijiaAiTrainingTest extends TestCase
         $this->actingAs($viewer)->post("/products/{$this->product->id}/ai-training", ['sku_name' => 'x'])->assertForbidden();
         $this->assertSame(0, ZijiaSkuApplication::count());
     }
+
+    /** Their library, as the query API answers (every recent entry is `status` 0, approved ones included). */
+    private function fakeLibrary(string $name): void
+    {
+        Http::fake(['algo.test/*' => fn (HttpRequest $r) => str_ends_with($r->url(), '/api/algorithm/api')
+            ? throw new \Illuminate\Http\Client\ConnectionException('cURL error 28: Operation timed out')
+            : Http::response(['list' => [['skuName' => $name, 'productCode' => '0726436016209', 'sysSkuId' => 1796222762851804, 'status' => 0, 'updatedTime' => '2026-12-02 22:46:02']],
+                'totalPage' => 1, 'currentPage' => 1, 'totalCount' => 1])]);
+    }
+
+    private function sentWithoutAnswer(): ZijiaSkuApplication
+    {
+        $app = $this->fullDraft();
+        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit");
+
+        return $app->fresh();
+    }
+
+    public function test_an_unanswered_application_in_their_library_is_received_not_approved(): void
+    {
+        $this->fakeLibrary('basque cheesecake chocolate');
+        $app = $this->sentWithoutAnswer();
+
+        $this->artisan('smart-freezer:zijia-receipts')->assertSuccessful();
+
+        $app->refresh();
+        $this->assertSame(ZijiaSkuApplication::STATUS_SUBMITTED, $app->status);
+        $this->assertSame('1796222762851804', $app->sys_sku_id);
+        $this->assertNull($app->last_error);
+        $this->assertTrue($app->events()->where('event', 'library.received')->exists());
+        $this->assertNull($this->product->fresh()->barcode);
+    }
+
+    public function test_another_customers_entry_under_the_same_code_is_not_ours(): void
+    {
+        $this->fakeLibrary('红球');
+        $app = $this->sentWithoutAnswer();
+
+        $this->artisan('smart-freezer:zijia-receipts')->assertSuccessful();
+
+        $this->assertSame(ZijiaSkuApplication::STATUS_DRAFT, $app->fresh()->status);
+    }
+
+    public function test_listed_is_not_approved_for_our_own_application(): void
+    {
+        $this->fakeLibrary('Basque Cheesecake - Chocolate');
+        $this->putOnFreezer();
+        $this->sentWithoutAnswer();
+
+        $this->artisan('smart-freezer:zijia-barcode-sync')->assertSuccessful();
+        $this->assertNull($this->product->fresh()->barcode, 'sent, undecided');
+
+        ZijiaSkuApplication::query()->update(['status' => ZijiaSkuApplication::STATUS_REJECTED]);
+        $this->save(['start_new' => 1])->assertSessionHasNoErrors();
+        $this->artisan('smart-freezer:zijia-barcode-sync')->assertSuccessful();
+        $this->assertNull($this->product->fresh()->barcode, 'rejected, and a new unsent draft changes nothing');
+
+        ZijiaSkuApplication::query()->oldest('id')->first()->update(['status' => ZijiaSkuApplication::STATUS_APPROVED]);
+        $this->artisan('smart-freezer:zijia-barcode-sync')->assertSuccessful();
+        $this->assertSame('0726436016209', $this->product->fresh()->barcode, 'approved by them');
+    }
+
+    public function test_a_rejected_application_takes_its_approved_mirror_along_until_the_barcode_is_back(): void
+    {
+        $this->fakeLibrary('Basque Cheesecake - Chocolate');
+        $this->putOnFreezer();
+        $app = $this->sentWithoutAnswer();
+        $app->update(['status' => ZijiaSkuApplication::STATUS_REJECTED, 'decision_msg' => '条码错误']);
+        $mirror = ZijiaSkuApplication::query()->create(['product_id' => $this->product->id, 'application_no' => 'vms4-1796222762851804',
+            'status' => ZijiaSkuApplication::STATUS_APPROVED, 'source' => ZijiaSkuApplication::SOURCE_VMS4, 'sku_name' => 'x', 'product_code' => '0726436016209']);
+
+        $this->artisan('smart-freezer:zijia-barcode-sync')->assertSuccessful();
+        $this->assertSame(ZijiaSkuApplication::STATUS_REJECTED, $mirror->fresh()->status);
+        $this->assertSame('条码错误', $mirror->fresh()->decision_msg);
+
+        Product::withoutGlobalScopes()->whereKey($this->product->id)->update(['barcode' => '0726436016209']); // a person's decision
+        $this->artisan('smart-freezer:zijia-barcode-sync')->assertSuccessful();
+        $this->assertSame(ZijiaSkuApplication::STATUS_APPROVED, $mirror->fresh()->status);
+    }
+
+    private function putOnFreezer(): void
+    {
+        $vend = new \App\Models\Vend;
+        $vend->forceFill(['code' => 50001, 'machine_type' => \App\Models\Vend::MACHINE_TYPE_SMART_FREEZER, 'is_active' => 1, 'operator_id' => 1, 'vend_model_id' => 1])->save();
+        \Illuminate\Support\Facades\DB::table('vend_channels')->insert(['vend_id' => $vend->id, 'code' => 11, 'product_id' => $this->product->id, 'amount' => 100]);
+    }
 }

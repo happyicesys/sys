@@ -7,6 +7,7 @@ use App\Models\Scopes\OperatorVendFilterScope;
 use App\Models\User;
 use App\Models\Vend;
 use App\Models\ZijiaLibrarySku;
+use App\Models\ZijiaSkuApplication;
 use Carbon\CarbonInterface;
 use DomainException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -206,6 +207,7 @@ class ZijiaSkuLinks
     private function unlinkedEntries(bool $dismissed = false): Collection
     {
         return ZijiaLibrarySku::query()->unlinked()
+            ->whereNotIn('product_code', ZijiaSkuApplication::unapprovedCodes())
             ->when($dismissed, fn ($q) => $q->whereNotNull('dismissed_at'), fn ($q) => $q->whereNull('dismissed_at'))
             ->orderBy('sku_name')->get()
             ->filter(fn (ZijiaLibrarySku $e) => $e->looksOurs())->values();

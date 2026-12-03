@@ -63,6 +63,7 @@
     <!-- Where the application stands -->
     <div v-if="app && !app.editable" class="mt-3 rounded border p-3 text-sm space-y-1" :class="statusPanelClass(app.status)">
       <div v-if="app.status === 'submitted'">
+        <span v-if="app.sys_sku_id" class="font-semibold">{{ $t('Received by Zijia (it is in their library), not approved yet.') }}&nbsp;</span>
         {{ $t('Waiting for Zijia\'s review — submitted :time', { time: app.submitted_at }) }}<span v-if="app.submitted_by"> {{ $t('by :name', { name: app.submitted_by }) }}</span>.
         {{ $t('The barcode') }} <span class="font-mono">{{ app.product_code }}</span> {{ $t('is set on the product when they approve.') }}
       </div>
@@ -212,7 +213,7 @@
         </ul>
       </div>
       <div v-if="app && app.last_error" class="sm:col-span-6 rounded border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
-        {{ $t('Zijia gave no answer in time (sent :time). They may have received it; submit again to send the same application.', { time: app.submitted_at || '' }) }}
+        {{ $t('Zijia gave no answer in time (sent :time). They may have received it: their library is checked every 5 minutes. Submit again to send the same application.', { time: app.submitted_at || '' }) }}
         <div class="mt-1 text-xs break-all">{{ app.last_error }}</div>
       </div>
       <div v-if="err('application')" class="sm:col-span-6 text-sm text-red-600">{{ err('application') }}</div>
@@ -436,6 +437,8 @@ function statusPanelClass(s) {
 const EVENTS = {
   'vms4.imported': t('Imported from vms4 (Zijia library) — details and photos copied to mark1'),
   'vms4.updated': t('Updated from vms4 (changed in Zijia\'s portal)'),
+  'vms4.rejected': t('No longer approved — Zijia rejected our application'),
+  'library.received': t('Received by Zijia — found in their library, waiting for their review'),
   'draft.created': t('Draft started'),
   'draft.saved': t('Draft saved'),
   'photos.squared': t('Photos made square (1:1) for Zijia'),

@@ -5,6 +5,7 @@ namespace App\Services\SmartFreezer\Zijia;
 use App\Models\Product;
 use App\Models\Vend;
 use App\Models\ZijiaLibrarySku;
+use App\Models\ZijiaSkuApplication;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +48,7 @@ class ZijiaBarcodeSync
         private readonly ZijiaAlgorithmClient $client,
         private readonly ZijiaLibraryImport $import,
         private readonly ZijiaLibraryMirror $mirror,
+        private readonly ZijiaSkuApplicationService $applications,
     ) {}
 
     /**
@@ -64,12 +66,16 @@ class ZijiaBarcodeSync
             report($e);
         }
 
+        $this->applications->withdrawRejectedMirrors();
+        // Listed is not approved for a code of our own application: their callback decides that one.
+        $unapproved = ZijiaSkuApplication::unapprovedCodes();
+
         // Barcode first (Brian, 2026-11-29): a barcode a person chose in mark1 and typed in the portal is the exact
         // key. Then the name, for a product with none or whose barcode their library does not list yet.
-        $results = $this->linkPlanned();
-        $library = ZijiaLibrarySku::query()->whereNull('dismissed_at')->get()->groupBy('name_key');
+        $results = $this->linkPlanned($unapproved);
+        $library = ZijiaLibrarySku::query()->whereNull('dismissed_at')->whereNotIn('product_code', $unapproved)->get()->groupBy('name_key');
         foreach ($this->productsWithoutBarcode() as $product) {
-            $byName = $this->syncOne($product, $library);
+            $byName = $this->syncOne($product, $library, $unapproved);
             $planned = $results[$product->id] ?? null;
             if ($planned !== null && $byName['outcome'] === 'not_in_library') {
                 continue; // the barcode's own outcome says more: Zijia has not approved it yet
@@ -139,9 +145,10 @@ class ZijiaBarcodeSync
 
     /**
      * @param  Collection<string, Collection<int, ZijiaLibrarySku>>  $library  by name_key
+     * @param  list<string>  $unapproved
      * @return array{product_id: int, name: string, outcome: string, barcode?: string, candidates?: list<string>}
      */
-    private function syncOne(Product $product, Collection $library): array
+    private function syncOne(Product $product, Collection $library, array $unapproved): array
     {
         $base = ['product_id' => $product->id, 'name' => $product->name];
         $want = self::normalise($product->name);
@@ -155,7 +162,7 @@ class ZijiaBarcodeSync
         $codes = $codes->merge(collect($page['list'] ?? [])
             ->filter(fn ($sku) => self::normalise((string) ($sku['skuName'] ?? '')) === $want)
             ->pluck('productCode')->filter()->map(fn ($c) => (string) $c))
-            ->unique()->values();
+            ->unique()->reject(fn (string $c) => in_array($c, $unapproved, true))->values();
 
         if ($codes->isEmpty()) {
             return $base + ['outcome' => 'not_in_library'];
@@ -176,9 +183,10 @@ class ZijiaBarcodeSync
      * barcode yet: linked the moment their library lists that exact barcode — our copy first, then their live search
      * (the copy refreshes only the recent end, incrementally). Never by name, never over another product's barcode.
      *
+     * @param  list<string>  $unapproved
      * @return array<int, array{product_id: int, name: string, outcome: string, planned: string, barcode?: string, candidates?: list<string>}>
      */
-    private function linkPlanned(): array
+    private function linkPlanned(array $unapproved): array
     {
         $results = [];
         $products = Product::withoutGlobalScopes()
@@ -188,6 +196,11 @@ class ZijiaBarcodeSync
         foreach ($products as $product) {
             $code = trim((string) $product->zijia_planned_barcode);
             $base = ['product_id' => $product->id, 'name' => (string) $product->name, 'planned' => $code];
+            if (in_array($code, $unapproved, true)) {
+                $results[$product->id] = $base + ['outcome' => self::OUTCOME_WAITING_FOR_ZIJIA];
+
+                continue;
+            }
             $listed = ZijiaLibrarySku::query()->where('product_code', $code)->exists();
             if (! $listed) {
                 $page = $this->client->querySkus(1, 20, null, $code);

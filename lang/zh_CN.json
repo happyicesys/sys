@@ -1,4 +1,8 @@
 {
+    "No longer approved — Zijia rejected our application": "不再视为已通过 — Zijia 拒绝了我们的申请",
+    "Received by Zijia (it is in their library), not approved yet.": "Zijia 已收到（已在其商品库中），尚未审核通过。",
+    "Received by Zijia — found in their library, waiting for their review": "Zijia 已收到 — 已在其商品库中，等待审核",
+    "Zijia gave no answer in time (sent :time). They may have received it: their library is checked every 5 minutes. Submit again to send the same application.": "Zijia 未在限定时间内答复（发送于 :time），对方可能已收到：系统每 5 分钟查询一次其商品库。再次提交会发送同一份申请。",
     "\":name\" covers 0 of this machine's :count active slot(s).": "“:name”覆盖此机器 :count 个启用货道中的 0 个。",
     "\":name\" is not an .apk file.": "“:name” 不是 .apk 文件。",
     "\"Avg:\" — average monthly sales of the SITE this machine stands at: lifetime sales / the number of calendar months the site has been operating (from its begin date, floored at the app reporting floor, counting both the begin month and this month). A lifetime average, so it moves slowly. Same number the Machine page shows for this machine. Two machines at the same site show the same figure — do not add the lines up.   \"L30d:\" — that same site's sales over the last 30 days (rolling, includes today). Moved here from the Binded Vending Machines column so it sits under the average it is measured against. It is coloured to match its arrow, so the figure and the arrow always say the same thing.   ▲ ▼ • = the L30d line vs the Avg line above it: ▲ green = the last 30 days are running ABOVE this site's average month, ▼ red = below, • grey = within ±1% of it. No arrow at all means there is nothing to compare. Hover the L30d figure or the arrow for the exact gap.": "“平均：”——此机器所在点位的月均销售额：累计销售额 / 点位已运营的自然月数（从开始日期算起，以系统报表起始日为下限，开始月份和本月都计入）。这是累计平均值，所以变化较慢。与机器页面为此机器显示的数字相同。同一点位的两台机器显示相同的数字——请勿把各行相加。   “近 30 天：”——同一点位最近 30 天的销售额（滚动计算，包含今天）。从“已绑定的售货机”列移到这里，以便显示在它所比较的平均值下方。它的颜色与箭头一致，所以数字和箭头总是表达同一意思。   ▲ ▼ • = 近 30 天这一行与上方平均值的对比：▲ 绿色 = 最近 30 天高于此点位的平均月份，▼ 红色 = 低于，• 灰色 = 相差在 ±1% 以内。没有箭头表示没有可比较的数据。将鼠标悬停在近 30 天数字或箭头上可查看确切差距。",
@@ -7551,7 +7555,6 @@
     "Zijia did not accept the application": "Zijia 未受理申请",
     "Zijia did not accept the submission:": "Zijia 未受理此次提交：",
     "Zijia gave no answer in time": "Zijia 未在限定时间内答复",
-    "Zijia gave no answer in time (sent :time). They may have received it; submit again to send the same application.": "Zijia 未在限定时间内答复（发送于 :time），对方可能已收到；再次提交会发送同一份申请。",
     "Zijia gave no answer in time. They may have received it; submit again to send the same application.": "Zijia 未在限定时间内答复，对方可能已收到；再次提交会发送同一份申请。",
     "Zijia has not answered, or was not asked.": "智佳尚未回复，或未被询问。",
     "Zijia matched the paid order": "智佳与付款订单一致",

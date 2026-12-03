@@ -66,6 +66,26 @@ class ZijiaSkuApplication extends Model
         return $this->belongsTo(User::class, 'submitted_by');
     }
 
+    /**
+     * Barcodes of our applications Zijia has not approved: sent and undecided, or rejected. Their library
+     * lists such a product from the moment they receive it (`status` 0, like every recent entry, approved
+     * ones included), so being listed is not an approval and nothing links it on its own. The newest one
+     * sent under a code decides; an unsent draft, and one they refused at submit, say nothing about it.
+     *
+     * @return list<string>
+     */
+    public static function unapprovedCodes(): array
+    {
+        return self::query()->where('source', self::SOURCE_MARK1)
+            ->whereNotNull('product_code')->where('product_code', '!=', '')
+            ->where(fn ($q) => $q->whereIn('status', [self::STATUS_SUBMITTED, self::STATUS_APPROVED, self::STATUS_REJECTED])
+                ->orWhere(fn ($q) => $q->where('status', self::STATUS_DRAFT)->whereNotNull('submitted_at')))
+            ->orderBy('id')->get(['product_code', 'status'])
+            ->keyBy(fn (self $a) => trim((string) $a->product_code)) // the newest wins
+            ->reject(fn (self $a) => $a->status === self::STATUS_APPROVED)
+            ->keys()->map(fn ($code) => (string) $code)->values()->all();
+    }
+
     public function isEditable(): bool
     {
         return $this->status === self::STATUS_DRAFT;

@@ -158,6 +158,8 @@ class Kernel extends ConsoleKernel
         $schedule->command('smart-freezer:zijia-evaluate-pending')->everyTenMinutes()->withoutOverlapping();
         // Claude's shadow counts whose sale landed after them (no call made, no cost).
         $schedule->command('smart-freezer:claude-recognition --evaluate --days=7')->everyTenMinutes()->withoutOverlapping(60);
+        // Applications Zijia gave no answer to: are they in their library? No call when there is none.
+        $schedule->command('smart-freezer:zijia-receipts')->everyFiveMinutes()->withoutOverlapping(5);
         // Freezer product barcodes from Zijia's SKU library (unique exact name match only) until
         // Zijia offers an approval callback — a product with no barcode is never sent to their AI.
         $schedule->command('smart-freezer:zijia-barcode-sync')->cron('*/30 * * * *')->withoutOverlapping(5);

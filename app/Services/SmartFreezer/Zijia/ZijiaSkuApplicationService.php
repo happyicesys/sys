@@ -335,7 +335,8 @@ class ZijiaSkuApplicationService
             'attach' => mb_substr((string) $app->product?->code, 0, 50),
         ], fn ($v) => $v !== null && $v !== '');
 
-        $app->update(['attach' => $sku['attach'] ?? null, 'callback_url' => $sku['callbackUrl'], 'submitted_by' => $user?->id, 'submitted_at' => now()]);
+        $app->update(['attach' => $sku['attach'] ?? null, 'callback_url' => $sku['callbackUrl'], 'submitted_by' => $user?->id, 'submitted_at' => now(),
+            'last_error' => null]); // a send in progress is not an unanswered one (checkReceipts)
         [$envelope, $answer] = $this->client->applySku($sku);
         $this->event($app, 'submit.sent', $user, ['method' => ZijiaAlgorithmClient::METHOD_SKU_APPLY, 'envelope' => $envelope, 'sku' => $sku]);
 
@@ -376,7 +377,73 @@ class ZijiaSkuApplicationService
             'decided_at' => now(),
         ]);
         $this->event($app, $approved ? 'callback.approved' : 'callback.rejected', null, ['payload' => $payload], $approved ? 'info' : 'warning');
+        if (! $approved) {
+            $this->withdrawMirrorsOf($app);
+        }
         $this->event($app, 'barcode.'.$outcome, null, ['product_code' => $sku['productCode'] ?? null], in_array($outcome, ['set', 'already_set', 'cleared', 'not_ours'], true) ? 'info' : 'warning');
+    }
+
+    /**
+     * The library mirrors that called a since rejected application approved: they were made while it was
+     * only listed (prod, 2026-12-02: EZ-001 / EZ-002). Run by each sync too, so old ones are put right.
+     */
+    public function withdrawRejectedMirrors(): void
+    {
+        $rejected = ZijiaSkuApplication::query()->where('source', ZijiaSkuApplication::SOURCE_MARK1)
+            ->where('status', ZijiaSkuApplication::STATUS_REJECTED)
+            ->whereIn('product_code', ZijiaSkuApplication::unapprovedCodes())->orderBy('id')->get();
+        foreach ($rejected as $app) {
+            $this->withdrawMirrorsOf($app);
+        }
+    }
+
+    private function withdrawMirrorsOf(ZijiaSkuApplication $app): void
+    {
+        if (blank($app->product_code) || trim((string) $app->product()->value('barcode')) === $app->product_code) {
+            return; // a person, or a later approval, put the code on the product
+        }
+        $mirrors = ZijiaSkuApplication::query()->where('product_id', $app->product_id)
+            ->where('source', ZijiaSkuApplication::SOURCE_VMS4)->where('status', ZijiaSkuApplication::STATUS_APPROVED)
+            ->where('product_code', $app->product_code)->get();
+        foreach ($mirrors as $mirror) {
+            $mirror->update(['status' => ZijiaSkuApplication::STATUS_REJECTED, 'decision_msg' => $app->decision_msg, 'decided_at' => $app->decided_at]);
+            $this->event($mirror, 'vms4.rejected', null, ['application_no' => $app->application_no], 'warning');
+        }
+    }
+
+    /**
+     * Sent without an answer: their library shows whether they received it (exact barcode AND name — the
+     * library is shared and short codes are taken). Received = waiting for their review, not approved.
+     *
+     * @return int how many were found
+     */
+    public function checkReceipts(): int
+    {
+        $found = 0;
+        $apps = ZijiaSkuApplication::query()->where('source', ZijiaSkuApplication::SOURCE_MARK1)
+            ->where('status', ZijiaSkuApplication::STATUS_DRAFT)->whereNotNull('last_error')
+            ->where('submitted_at', '>=', now()->subDays(7))
+            ->whereNotNull('product_code')->where('product_code', '!=', '')->orderBy('id')->get();
+        foreach ($apps as $app) {
+            $code = trim((string) $app->product_code);
+            $page = $this->client->querySkus(1, 20, null, $code);
+            $entry = collect($page['list'] ?? [])->first(fn ($s) => (string) ($s['productCode'] ?? '') === $code
+                && ZijiaBarcodeSync::normalise((string) ($s['skuName'] ?? '')) === ZijiaBarcodeSync::normalise((string) $app->sku_name));
+            if ($entry === null) {
+                continue;
+            }
+            // Conditional: a person may be sending it again, or their callback may have just decided it.
+            $updated = ZijiaSkuApplication::query()->whereKey($app->id)->where('status', ZijiaSkuApplication::STATUS_DRAFT)
+                ->where('submitted_at', $app->submitted_at)->where('product_code', $app->product_code)
+                ->update(['status' => ZijiaSkuApplication::STATUS_SUBMITTED, 'last_error' => null,
+                    'sys_sku_id' => isset($entry['sysSkuId']) ? (string) $entry['sysSkuId'] : null, 'updated_at' => now()]);
+            if ($updated === 1) {
+                $this->event($app, 'library.received', null, ['library_entry' => $entry]);
+                $found++;
+            }
+        }
+
+        return $found;
     }
 
     public function event(ZijiaSkuApplication $app, string $event, ?User $user, array $detail = [], string $level = 'info'): void
