@@ -35,6 +35,18 @@ class ZijiaSkuApplication extends Model
     /** Longer than a send can take (SubmitZijiaSkuApplication): past it the worker died, so it is a "no answer". */
     public const SENDING_MINUTES = 10;
 
+    /**
+     * `last_error` after a send they did not answer: their gateway gives up at 60 s while they go on copying our photos,
+     * and the product shows in their library minutes later. Sending again meanwhile could make a second one there.
+     */
+    public const PROCESSING = 'No answer yet: the service provider is processing it.';
+
+    /** When CheckZijiaSkuReceipt looks in their library; not there = it may be sent again. */
+    public const RECEIPT_CHECK_MINUTES = 10;
+
+    /** The check never came, or their library never answered: it may be sent again anyway. */
+    public const PROCESSING_MINUTES = 15;
+
     /** Made in mark1 (Product → Edit) or mirrored from a product approved in Zijia's vms4 portal. */
     public const SOURCE_MARK1 = 'mark1';
 
@@ -95,7 +107,7 @@ class ZijiaSkuApplication extends Model
     /** Sent, and neither an answer nor a reason came back: sent again as it is, under the same number. */
     public function isUnanswered(): bool
     {
-        return $this->status === self::STATUS_DRAFT && $this->submitted_at !== null && filled($this->last_error) && ! $this->isSending();
+        return $this->status === self::STATUS_DRAFT && $this->submitted_at !== null && filled($this->last_error) && ! $this->isPending();
     }
 
     /** Queued or with Zijia right now. */
@@ -105,11 +117,25 @@ class ZijiaSkuApplication extends Model
             && $this->submitted_at?->gt(now()->subMinutes(self::SENDING_MINUTES)) === true;
     }
 
+    /** Sent, not answered, and not yet known to be missing from their library. */
+    public function isProcessing(): bool
+    {
+        return $this->status === self::STATUS_DRAFT && $this->last_error === self::PROCESSING
+            && $this->submitted_at?->gt(now()->subMinutes(self::PROCESSING_MINUTES)) === true;
+    }
+
+    /** With Zijia one way or the other: neither edited nor sent again. */
+    public function isPending(): bool
+    {
+        return $this->isSending() || $this->isProcessing();
+    }
+
     /** What a person is shown (Brian, 2026-12-03): the status, with an unanswered send told apart from a draft. */
     public function state(): string
     {
         return match (true) {
             $this->isSending() => 'sending',
+            $this->isProcessing() => 'processing',
             $this->isUnanswered() => 'no_answer',
             default => $this->status,
         };

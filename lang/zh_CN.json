@@ -1,4 +1,9 @@
 {
+    "The service provider is still processing this application. Their library is checked 10 minutes after the send; check back then.": "服务商仍在处理此申请。发送 10 分钟后会查询其商品库，请稍后再查看。",
+    "The service provider is processing it.": "服务商正在处理。",
+    "They did not answer in time, but usually have it within 6 minutes. ConnectVend keeps checking their library and does a final check 10 minutes after the send; check back then.": "服务商未及时回应，但通常 6 分钟内会收到。ConnectVend 会持续查询其商品库，并在发送 10 分钟后做最后一次查询，请届时再查看。",
+    "Service provider is processing": "服务商处理中",
+    "Not in the service provider's library 10 minutes after the send — it can be sent again": "发送 10 分钟后仍不在服务商商品库中——可重新发送",
     "Sending to the service provider in the background.": "正在后台发送给服务商。",
     "They can take several minutes. You may leave this page and check back later; it updates by itself while open.": "可能需要几分钟。您可以离开此页稍后再查看；页面打开时会自动更新。",
     "Sending to the service provider in the background. They can take several minutes; you may leave this page and check back later.": "正在后台发送给服务商，可能需要几分钟；您可以离开此页稍后再查看。",

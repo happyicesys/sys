@@ -1,4 +1,9 @@
 {
+    "The service provider is still processing this application. Their library is checked 10 minutes after the send; check back then.": "Penyedia layanan masih memproses pengajuan ini. Pustaka mereka diperiksa 10 menit setelah pengiriman; periksa lagi nanti.",
+    "The service provider is processing it.": "Penyedia layanan sedang memprosesnya.",
+    "They did not answer in time, but usually have it within 6 minutes. ConnectVend keeps checking their library and does a final check 10 minutes after the send; check back then.": "Mereka tidak menjawab tepat waktu, tetapi biasanya menerimanya dalam 6 menit. ConnectVend terus memeriksa pustaka mereka dan melakukan pemeriksaan terakhir 10 menit setelah pengiriman; periksa lagi nanti.",
+    "Service provider is processing": "Penyedia layanan memproses",
+    "Not in the service provider's library 10 minutes after the send — it can be sent again": "Tidak ada di pustaka penyedia layanan 10 menit setelah pengiriman — dapat dikirim lagi",
     "Sending stopped by an error": "Pengiriman terhenti karena kesalahan",
     "Sending to the service provider in the background.": "Sedang dikirim ke penyedia layanan di latar belakang.",
     "They can take several minutes. You may leave this page and check back later; it updates by itself while open.": "Bisa memakan waktu beberapa menit. Anda boleh meninggalkan halaman ini dan memeriksanya nanti; halaman diperbarui otomatis selama terbuka.",

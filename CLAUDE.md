@@ -1754,8 +1754,9 @@ unrecognised). Rules:
   Permission `update products`. The barcode is NEVER set at submit — only on approval. **We block nothing in its
   content** (Brian, 2026-12-02): `missing()` is advice on the page, any barcode is sent (one digit included), and Zijia's
   refusal is put in front of the person (alert + red panel + log). Their library is shared and short codes are taken
-  ("1" is 红球). No answer from Zijia (`sku_apply_timeout` 50 s) is not a refusal: it stays the draft (`submit.no_answer`) and is
-  sent again under the same application number. Meanwhile `smart-freezer:zijia-receipts` (every 5 min, no call when none
+  ("1" is 红球). No answer from Zijia (their gateway 504s at ~60 s) is not a refusal: it stays the draft (`submit.no_answer`),
+  shown as "Service provider is processing" and locked (2026-12-03). `CheckZijiaSkuReceipt` looks in their library 10 min
+  later: found = submitted, absent = "Send again" under the same application number, library down = Send again at 15 min. Meanwhile `smart-freezer:zijia-receipts` (every 5 min, no call when none
   waits) looks for it in their library by exact barcode AND name; found = `submitted` + `library.received` ("Received
   by Zijia, not approved yet"). **Listed is not approved for our own applications** (2026-12-03: both EZ rice products
   were linked while undecided, then rejected): a code whose newest SENT application is undecided or rejected

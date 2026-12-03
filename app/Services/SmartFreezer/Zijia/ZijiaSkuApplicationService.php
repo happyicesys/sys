@@ -2,6 +2,7 @@
 
 namespace App\Services\SmartFreezer\Zijia;
 
+use App\Jobs\CheckZijiaSkuReceipt;
 use App\Jobs\SubmitZijiaSkuApplication;
 use App\Models\Product;
 use App\Models\User;
@@ -285,9 +286,7 @@ class ZijiaSkuApplicationService
     /** @param  ?ZijiaSkuApplication  $current  the application current() would show */
     private function assertWritable(?ZijiaSkuApplication $current, bool $startNew): void
     {
-        if ($current?->isSending()) {
-            throw ValidationException::withMessages(['application' => __('This application is being sent right now. Wait for the answer.')]);
-        }
+        $this->assertNotPending($current);
         if ($current?->status === ZijiaSkuApplication::STATUS_SUBMITTED && ! $startNew) {
             throw ValidationException::withMessages(['application' => __('This product is waiting for the service provider\'s review; it cannot be changed until they answer.')]);
         }
@@ -445,11 +444,19 @@ class ZijiaSkuApplicationService
         }
     }
 
-    private function assertSendable(ZijiaSkuApplication $app): void
+    private function assertNotPending(?ZijiaSkuApplication $app): void
     {
-        if ($app->isSending()) {
+        if ($app?->isSending()) {
             throw ValidationException::withMessages(['application' => __('This application is being sent right now. Wait for the answer.')]);
         }
+        if ($app?->isProcessing()) {
+            throw ValidationException::withMessages(['application' => __('The service provider is still processing this application. Their library is checked 10 minutes after the send; check back then.')]);
+        }
+    }
+
+    private function assertSendable(ZijiaSkuApplication $app): void
+    {
+        $this->assertNotPending($app);
         if (! $app->isEditable()) {
             throw ValidationException::withMessages(['application' => __('Only a draft can be submitted (this one is :status).', ['status' => $app->status])]);
         }
@@ -535,8 +542,12 @@ class ZijiaSkuApplicationService
             // No answer is not a refusal: they may hold it. It stays this draft, so sending it again keeps its
             // application number (never a second application) and their callback still finds it.
             $said = filled($answer->message) ? (string) $answer->message : "{$answer->code}: ".json_encode($answer->raw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            $app->update(['last_error' => mb_substr($said, 0, 1000)]);
+            $silent = $answer->code === AlgorithmResponse::TRANSPORT_FAILURE;
+            $app->update(['last_error' => $silent ? ZijiaSkuApplication::PROCESSING : mb_substr($said, 0, 1000)]);
             $this->event($app, 'submit.no_answer', null, ['msg' => $said], 'warning');
+            if ($silent) {
+                CheckZijiaSkuReceipt::dispatch($app->id, $app->submitted_at)->delay(now()->addMinutes(ZijiaSkuApplication::RECEIPT_CHECK_MINUTES));
+            }
         } else {
             $reason = filled($answer->message) ? $answer->message : json_encode($answer->raw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             $app->update(['status' => ZijiaSkuApplication::STATUS_FAILED, 'last_error' => mb_substr("{$answer->code}: {$reason}", 0, 1000)]);
@@ -632,14 +643,33 @@ class ZijiaSkuApplicationService
         return $found;
     }
 
-    /** Whether their library holds this unanswered send; then it is waiting for their review. */
-    private function receive(ZijiaSkuApplication $app): bool
+    /** Ten minutes after a send they did not answer: in their library, or free to be sent again. */
+    public function checkReceipt(ZijiaSkuApplication $app): void
+    {
+        if ($this->receive($app) !== false) {
+            return; // received, or their library did not answer: the 5-minute check goes on
+        }
+        $said = data_get($app->events()->where('event', 'submit.no_answer')->first()?->detail, 'msg') ?: ZijiaSkuApplication::PROCESSING;
+        $updated = ZijiaSkuApplication::query()->whereKey($app->id)->where('status', ZijiaSkuApplication::STATUS_DRAFT)
+            ->where('submitted_at', $app->submitted_at)->where('last_error', ZijiaSkuApplication::PROCESSING)
+            ->update(['last_error' => mb_substr((string) $said, 0, 1000), 'updated_at' => now()]);
+        if ($updated === 1) {
+            $this->event($app, 'library.not_found', null, [], 'warning');
+        }
+    }
+
+    /** Whether their library holds this unanswered send (then it is waiting for their review); null = it did not say. */
+    private function receive(ZijiaSkuApplication $app): ?bool
     {
         $code = trim((string) $app->product_code);
         if ($code === '') {
             return false;
         }
-        $entry = collect($this->client->entriesByCode($code) ?? [])->first(fn ($s) => ZijiaBarcodeSync::normalise((string) ($s['skuName'] ?? '')) === ZijiaBarcodeSync::normalise((string) $app->sku_name));
+        $entries = $this->client->entriesByCode($code);
+        if ($entries === null) {
+            return null;
+        }
+        $entry = collect($entries)->first(fn ($s) => ZijiaBarcodeSync::normalise((string) ($s['skuName'] ?? '')) === ZijiaBarcodeSync::normalise((string) $app->sku_name));
         if ($entry === null) {
             return false;
         }
@@ -694,7 +724,7 @@ class ZijiaSkuApplicationService
             'status' => $app->state(),
             'source' => $app->source,
             'library_updated_at' => $app->library_updated_at?->format('ymd h:i a'),
-            'editable' => $app->isEditable() && ! $app->isSending(),
+            'editable' => $app->isEditable() && ! $app->isPending(),
             'sku_name' => $app->sku_name,
             'brand_name' => $app->brand_name,
             'spec' => $app->spec,

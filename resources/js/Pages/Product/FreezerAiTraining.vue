@@ -79,6 +79,11 @@
         {{ $t('They can take several minutes. You may leave this page and check back later; it updates by itself while open.') }}
         <span v-if="app.submitted_at" class="block text-xs">{{ $t('Submitted :time', { time: app.submitted_at }) }}<span v-if="app.submitted_by"> {{ $t('by :name', { name: app.submitted_by }) }}</span></span>
       </div>
+      <div v-else-if="app.status === 'processing'">
+        <span class="font-semibold">{{ $t('The service provider is processing it.') }}</span>
+        {{ $t('They did not answer in time, but usually have it within 6 minutes. ConnectVend keeps checking their library and does a final check 10 minutes after the send; check back then.') }}
+        <span v-if="app.submitted_at" class="block text-xs">{{ $t('Submitted :time', { time: app.submitted_at }) }}<span v-if="app.submitted_by"> {{ $t('by :name', { name: app.submitted_by }) }}</span></span>
+      </div>
       <div v-else-if="app.status === 'submitted'">
         <span v-if="app.sys_sku_id" class="font-semibold">{{ $t('Received by the service provider (it is in their library), not approved yet.') }}&nbsp;</span>
         {{ $t('Waiting for the service provider\'s review — submitted :time', { time: app.submitted_at }) }}<span v-if="app.submitted_by"> {{ $t('by :name', { name: app.submitted_by }) }}</span>.
@@ -106,7 +111,7 @@
         {{ $t('The service provider did not accept the submission:') }} <span class="font-medium">{{ app.last_error }}</span>
         <span class="block">{{ $t('Fix what the service provider says, then send it again.') }}</span>
       </div>
-      <div v-if="canEdit && !['submitted', 'sending'].includes(app.status) && app.source !== 'vms4'" class="pt-1">
+      <div v-if="canEdit && !['submitted', 'sending', 'processing'].includes(app.status) && app.source !== 'vms4'" class="pt-1">
         <Button type="button" class="bg-sky-700 hover:bg-sky-800 text-white disabled:opacity-50 disabled:cursor-not-allowed" :disabled="busy" @click="startNew">
           {{ app.status === 'failed' ? $t('Fix and send again') : $t('Start a new application') }}
         </Button>
@@ -443,7 +448,7 @@ function submit() {
 
 // While it is being sent, follow it: only this section's data is read again.
 let poll = null;
-watch(() => app.value?.status === 'sending', (sending) => {
+watch(() => ['sending', 'processing'].includes(app.value?.status), (sending) => {
   clearInterval(poll);
   poll = sending ? setInterval(() => { if (!busy.value && !document.hidden) router.reload({ only: ['aiTraining'] }); }, 10000) : null;
 }, { immediate: true });
@@ -452,6 +457,7 @@ onBeforeUnmount(() => clearInterval(poll));
 const STATUS = {
   draft: [t('Draft'), 'bg-gray-100 text-gray-700 border-gray-300'],
   no_answer: [t('No answer, send again'), 'bg-amber-50 text-amber-800 border-amber-300'],
+  processing: [t('Service provider is processing'), 'bg-sky-50 text-sky-800 border-sky-300'],
   sending: [t('Sending…'), 'bg-sky-50 text-sky-800 border-sky-300'],
   submitted: [t('Waiting for the service provider'), 'bg-amber-50 text-amber-800 border-amber-300'],
   approved: [t('Approved'), 'bg-green-50 text-green-700 border-green-300'],
@@ -461,7 +467,7 @@ const STATUS = {
 function statusLabel(s) { return (STATUS[s] || [s])[0]; }
 function statusClass(s) { return (STATUS[s] || [s, 'bg-gray-100 text-gray-700 border-gray-300'])[1]; }
 function statusPanelClass(s) {
-  return { sending: 'border-sky-200 bg-sky-50', submitted: 'border-amber-200 bg-amber-50', approved: 'border-green-200 bg-green-50', rejected: 'border-red-200 bg-red-50', failed: 'border-red-200 bg-red-50' }[s] || 'border-gray-200';
+  return { processing: 'border-sky-200 bg-sky-50', sending: 'border-sky-200 bg-sky-50', submitted: 'border-amber-200 bg-amber-50', approved: 'border-green-200 bg-green-50', rejected: 'border-red-200 bg-red-50', failed: 'border-red-200 bg-red-50' }[s] || 'border-gray-200';
 }
 
 const EVENTS = {
@@ -469,6 +475,7 @@ const EVENTS = {
   'vms4.updated': t('Updated from their portal (changed in the service provider\'s portal)'),
   'vms4.rejected': t('No longer approved — the service provider rejected our application'),
   'library.received': t('Received by the service provider — found in their library, waiting for their review'),
+  'library.not_found': t('Not in the service provider\'s library 10 minutes after the send — it can be sent again'),
   'draft.created': t('Draft started'),
   'draft.saved': t('Draft saved'),
   'photos.squared': t('Photos made square (1:1) for the service provider'),

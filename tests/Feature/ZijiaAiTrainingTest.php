@@ -230,6 +230,56 @@ class ZijiaAiTrainingTest extends TestCase
         $this->assertSame(ZijiaSkuApplication::STATUS_SUBMITTED, $app->fresh()->status);
     }
 
+    /** Brian, 2026-12-03: a 504 is Zijia still working; sending again meanwhile could make a second one there. */
+    public function test_a_gateway_timeout_is_processing_until_their_library_is_checked_ten_minutes_later(): void
+    {
+        $app = $this->fullDraft();
+        \Illuminate\Support\Facades\Queue::fake();
+        $library = [];
+        $up = true;
+        Http::fake(['algo.test/api/algorithm/api' => Http::response('<html>504</html>', 504),
+            'algo.test/core/*' => function () use (&$library, &$up) {
+                return $up ? Http::response(['list' => $library, 'totalCount' => count($library), 'totalPage' => 1, 'currentPage' => 1]) : Http::response('', 500);
+            }]);
+        $submit = fn () => $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit");
+        $submit();
+        app()->call([\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\SubmitZijiaSkuApplication::class)->sole(), 'handle']);
+
+        $this->assertSame('processing', $app->fresh()->state());
+        $submit()->assertSessionHasErrors('application');
+        $this->save(['sku_name' => 'Changed'])->assertSessionHasErrors('application');
+        $check = \Illuminate\Support\Facades\Queue::pushed(\App\Jobs\CheckZijiaSkuReceipt::class)->sole();
+        $this->assertEqualsWithDelta(600, now()->diffInSeconds($check->delay), 5);
+
+        // A send since is not this check's to judge.
+        app()->call([new \App\Jobs\CheckZijiaSkuReceipt($app->id, now()->subHour()), 'handle']);
+        $this->assertSame('processing', $app->fresh()->state());
+
+        $up = false; // their library does not answer: absence is not proven
+        app()->call([$check, 'handle']);
+        $this->assertSame('processing', $app->fresh()->state());
+
+        $up = true;
+        app()->call([$check, 'handle']);
+        $this->assertSame('no_answer', $app->fresh()->state());
+        $this->assertTrue($app->events()->where('event', 'library.not_found')->exists());
+
+        $app->update(['last_error' => ZijiaSkuApplication::PROCESSING]);
+        $app->refresh();
+        $library = [['productCode' => $app->product_code, 'skuName' => $app->sku_name, 'sysSkuId' => '9']];
+        app()->call([$check, 'handle']);
+        $this->assertSame('submitted', $app->fresh()->state());
+    }
+
+    public function test_processing_ends_by_itself_when_the_check_never_runs(): void
+    {
+        $app = $this->fullDraft();
+        $app->update(['submitted_at' => now(), 'last_error' => ZijiaSkuApplication::PROCESSING]);
+        $this->assertSame('processing', $app->fresh()->state());
+        $this->travel(16)->minutes();
+        $this->assertSame('no_answer', $app->fresh()->state());
+    }
+
     public function test_a_send_whose_worker_died_becomes_a_no_answer(): void
     {
         $app = $this->fullDraft();
@@ -348,6 +398,7 @@ class ZijiaAiTrainingTest extends TestCase
 
     private function sentWithoutAnswer(): ZijiaSkuApplication
     {
+        \Illuminate\Support\Facades\Queue::fake([\App\Jobs\CheckZijiaSkuReceipt::class]);
         $app = $this->fullDraft();
         $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit");
         $this->travel(3)->minutes(); // the receipt check leaves a send under way alone
@@ -470,6 +521,7 @@ class ZijiaAiTrainingTest extends TestCase
     {
         $this->fakeLibrary('Basque Cheesecake - Chocolate');
         $app = $this->sentWithoutAnswer();
+        $this->travel(16)->minutes();
         $sent = fn () => $app->events()->where('event', 'submit.sent')->count();
         $before = $sent();
         $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasNoErrors();
@@ -555,6 +607,7 @@ class ZijiaAiTrainingTest extends TestCase
 
     public function test_a_send_that_was_cut_off_can_be_sent_again(): void
     {
+        \Illuminate\Support\Facades\Queue::fake([\App\Jobs\CheckZijiaSkuReceipt::class]);
         $app = $this->fullDraft();
         $this->mock(\App\Services\SmartFreezer\Zijia\ZijiaAlgorithmClient::class, function ($m) {
             $m->shouldReceive('isConfigured')->andReturn(true);
@@ -562,8 +615,8 @@ class ZijiaAiTrainingTest extends TestCase
             $m->shouldReceive('querySkus')->andReturn(null);
         });
         $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasNoErrors();
-        $this->assertSame('no_answer', $app->fresh()->state());
-        $this->assertStringContainsString('worker killed', $app->fresh()->last_error);
+        $this->assertSame('processing', $app->fresh()->state());
+        $this->assertStringContainsString('worker killed', json_encode($app->events()->where('event', 'submit.no_answer')->sole()->detail));
     }
 
     private function putOnFreezer(): void

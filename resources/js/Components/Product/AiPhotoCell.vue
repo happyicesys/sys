@@ -17,6 +17,7 @@ defineProps({
     <span v-if="cell.has_ai && !cell.photo_url" class="text-xs text-gray-600 whitespace-nowrap">{{ $t('No photo copy') }}</span>
     <span v-if="cell.note === 'draft'" class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-700 whitespace-nowrap">{{ $t('Draft') }}</span>
     <span v-else-if="cell.note === 'sending'" class="rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800 whitespace-nowrap">{{ $t('Sending…') }}</span>
+    <span v-else-if="cell.note === 'processing'" class="rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800 whitespace-nowrap">{{ $t('Service provider is processing') }}</span>
     <span v-else-if="cell.note === 'no_answer'" class="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 whitespace-nowrap">{{ $t('No answer, send again') }}</span>
     <span v-else-if="cell.note === 'submitted'" class="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 whitespace-nowrap">{{ $t('Waiting for approval') }}</span>
     <span v-else-if="cell.note === 'rejected'" class="rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-800 whitespace-nowrap">{{ $t('Declined') }}</span>
