@@ -1720,6 +1720,9 @@ unrecognised). Rules:
   Zijia reviews our application the sync never links that product by name. Zijia, 2026-12-03: the last callback counts,
   `pass` = usable, `status` is not used, a rejected product is corrected by their reviewer (who may also change a portal
   product's name and barcode), not submitted again.
+  After each sync `ZijiaSkuLinks::refreshSuggestions` caches "is this the same product in Zijia?" pairs (names compared
+  without the trailing size Zijia's reviewer adds, "（65g）"; ≥ 85 %, or ≥ 70 % with the same size; each other's best match
+  only), asked on Product → Edit and flagged on Products; a person links. A code keyed in there links at once (`pullPlanned`).
   **Smart Freezer AI Training** (Product → Edit, 2026-10-06; `ZijiaSkuApplicationService`, only
   writer of `zijia_sku_applications` + `zijia_sku_application_events`): staff draft a product's
   modelling application (name, barcode, brand, spec, §5.3 category / package type, package photo,

@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\Vend;
 use App\Models\ZijiaSkuApplication;
 use App\Services\SmartFreezer\Zijia\ZijiaBarcodeSync;
+use App\Services\SmartFreezer\Zijia\ZijiaSkuLinks;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -25,7 +26,7 @@ class ProductAiPhotos
 
     public const NOTE_DELISTED = 'delisted';
 
-    public function __construct(private readonly ZijiaBarcodeSync $sync) {}
+    public function __construct(private readonly ZijiaBarcodeSync $sync, private readonly ZijiaSkuLinks $links) {}
 
     /**
      * @param  Collection<int, Product>  $products
@@ -46,11 +47,14 @@ class ProductAiPhotos
         $onChiller = $this->onMachines($ids, Vend::MACHINE_TYPE_SMART_CHILLER);
         $unknownBarcodes = array_flip($this->sync->barcodesNotInLibrary());
 
+        $suggested = $this->links->suggestionsForProducts($products->filter(fn ($p) => blank($p->barcode))->pluck('id')->all());
+
         $out = [];
         foreach ($products as $product) {
             $listed = filled($product->barcode) && ! isset($unknownBarcodes[$product->id]);
             $out[$product->id] = [
-                'freezer' => $this->freezerCell($applications->get($product->id, collect()), $listed, isset($onFreezer[$product->id])),
+                'freezer' => $this->freezerCell($applications->get($product->id, collect()), $listed, isset($onFreezer[$product->id]))
+                    + (isset($suggested[$product->id]) ? ['suggested' => true, 'product_id' => $product->id] : []),
                 'chiller' => $this->chillerCell($catalogue->get($product->id, collect()), isset($onChiller[$product->id])),
             ];
         }

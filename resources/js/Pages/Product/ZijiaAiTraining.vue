@@ -30,6 +30,21 @@
       <p class="mt-0.5 text-xs text-sky-800">
         {{ $t('Key in its product code from their portal (商品条形码, not 商品编码). ConnectVend then pulls the product from Zijia, even if the name there is different. Not created there yet? Leave this blank and submit below.') }}
       </p>
+      <div v-for="s in data.suggestions || []" :key="s.id" class="mt-2 rounded border border-indigo-300 bg-white p-2">
+        <div class="font-medium text-indigo-900">{{ $t('Is this the same product in Zijia?') }}</div>
+        <div class="mt-1 text-gray-800">
+          {{ s.name }} <span class="font-mono text-xs text-gray-600">{{ s.product_code }}</span>
+          <span v-if="s.spec" class="text-xs text-gray-600">{{ s.spec }}</span>
+        </div>
+        <div class="mt-1 flex flex-wrap items-center gap-2 text-xs">
+          <span class="text-gray-600">{{ $t('Name :score% similar', { score: s.score }) }}</span>
+          <span v-if="s.same_size === true" class="text-green-700">{{ $t('Same size') }}</span>
+          <span v-else-if="s.same_size === false" class="text-amber-700">{{ $t('Size is different, please check') }}</span>
+          <button v-if="canEdit" type="button" class="rounded bg-indigo-600 px-2 py-1 font-medium text-white hover:bg-indigo-700 disabled:opacity-50" :disabled="busy || dirty" @click="linkSuggestion(s)">
+            {{ $t('Yes, link this product code') }}
+          </button>
+        </div>
+      </div>
       <div v-if="plannedBarcode && !editingPlanned" class="mt-2 flex flex-wrap items-center gap-2">
         <span class="rounded border border-sky-400 bg-white px-2 py-1 font-mono text-base font-semibold text-gray-900 select-all">{{ plannedBarcode }}</span>
         <button type="button" class="rounded border border-sky-300 bg-white px-2 py-1 text-xs text-sky-800 hover:bg-sky-100" @click="copyPlanned">
@@ -387,6 +402,10 @@ const copied = ref(false);
 watch(() => props.data.planned_barcode, () => { editingPlanned.value = false; plannedInput.value = ''; });
 function savePlanned() {
   post(`/products/${props.productId}/zijia-barcode`, { action: 'set', code: plannedInput.value.trim() });
+}
+function linkSuggestion(s) {
+  if (!confirm(t('Link this product to Zijia\'s ":name" (:code)?', { name: s.name, code: s.product_code }))) return;
+  post(`/products/${props.productId}/zijia-barcode`, { action: 'set', code: s.product_code });
 }
 function clearPlanned() {
   if (!confirm(t('Clear the product code :barcode? The product will then only be linked by its name.', { barcode: plannedBarcode.value }))) return;

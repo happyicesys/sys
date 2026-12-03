@@ -332,4 +332,37 @@ class ZijiaSkuLinksTest extends TestCase
 
         $this->assertSame([], app(ZijiaSkuLinks::class)->unlinkedLibrary());
     }
+
+    /** Brian, 2026-12-03: created in their portal, nothing keyed in here — ask, never link by itself. */
+    public function test_a_product_that_looks_registered_is_asked_about_and_its_sibling_is_not(): void
+    {
+        $this->onFreezer('Anything', '111');
+        $vanilla = $this->product('Vanilla Ice Cream Cup');
+        $vanilla->forceFill(['measurement_value' => 40, 'measurement_unit' => 'g', 'is_active' => true])->save();
+        $lime = $this->product('Lime Ice Cream Cup');
+        $lime->forceFill(['measurement_value' => 35, 'measurement_unit' => 'g', 'is_active' => true])->save();
+        $this->registered('Vanilla Ice Cream Cup（35g）', '8859003207723');
+        ZijiaLibrarySku::query()->update(['spec' => '35克']);
+
+        $this->artisan('smart-freezer:zijia-barcode-sync')->assertSuccessful();
+        ZijiaLibrarySku::query()->where('product_code', '8859003207723')->update(['spec' => '35克']);
+        $links = app(ZijiaSkuLinks::class);
+        $links->refreshSuggestions();
+
+        $this->assertNull($vanilla->fresh()->barcode, 'asked, not linked');
+        $found = $links->suggestionsForProducts([$vanilla->id, $lime->id]);
+        $this->assertSame([$vanilla->id], array_keys($found), 'similar and the same size, but plainly the other product\'s');
+        $this->assertSame(100, $found[$vanilla->id][0]['score']);
+        $this->assertFalse($found[$vanilla->id][0]['same_size'], 'the size differs: the person is told');
+
+        $vanilla->forceFill(['barcode' => '8859003207723'])->save();
+        $this->assertSame([], $links->suggestionsForProducts([$vanilla->id]), 'linked: no longer asked');
+    }
+
+    public function test_sizes_are_compared_across_units(): void
+    {
+        $this->assertTrue(\App\Services\SmartFreezer\Zijia\ZijiaSkuMatcher::sameSize('0.35', 'kg', '350克'));
+        $this->assertTrue(\App\Services\SmartFreezer\Zijia\ZijiaSkuMatcher::sameSize(320, 'ml', '320毫升'));
+        $this->assertNull(\App\Services\SmartFreezer\Zijia\ZijiaSkuMatcher::sameSize(null, null, '35克'));
+    }
 }

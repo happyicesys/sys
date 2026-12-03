@@ -34,6 +34,13 @@ class ZijiaSkuLinks
 
     private const MAX_SUGGESTIONS = 3;
 
+    /** Asked on the product itself: a near-identical name, or a similar one with the same size. */
+    private const ASK_SCORE = 85;
+
+    private const ASK_SCORE_SAME_SIZE = 70;
+
+    private const SUGGESTIONS_CACHE_KEY = 'zijia-sku-links:suggestions';
+
     public function __construct(
         private readonly ZijiaBarcodeSync $sync,
         private readonly ZijiaAlgorithmClient $client,
@@ -179,6 +186,67 @@ class ZijiaSkuLinks
         // Saved through the model so UserLogger records who linked it.
         $product->barcode = $code;
         $product->save();
+    }
+
+    /**
+     * "Is this yours?" (Brian, 2026-12-03): a product created in Zijia's portal whose code nobody keyed in here. Run
+     * after each half-hourly sync. Only a pair that is each other's best match is asked about, so a sibling flavour is
+     * never offered a SKU that is plainly another product's. A suggestion only: a person links it.
+     *
+     * @return int how many products have one
+     */
+    public function refreshSuggestions(): int
+    {
+        $entries = $this->unlinkedEntries();
+        $reviewing = ZijiaSkuApplication::query()->where('source', ZijiaSkuApplication::SOURCE_MARK1)
+            ->where('status', ZijiaSkuApplication::STATUS_SUBMITTED)->pluck('product_id');
+        $products = $entries->isEmpty() ? collect() : Product::withoutGlobalScopes()->where('is_active', true)
+            ->whereNotNull('name')->where('name', '!=', '')
+            ->where(fn ($q) => $q->whereNull('barcode')->orWhere('barcode', ''))
+            ->whereNotIn('id', $reviewing)->get(['id', 'name', 'measurement_value', 'measurement_unit']);
+
+        $pairs = [];
+        $bestOfEntry = [];
+        $bestOfProduct = [];
+        foreach ($entries as $entry) {
+            foreach ($products as $product) {
+                $score = ZijiaSkuMatcher::score((string) $product->name, (string) $entry->sku_name);
+                $same = ZijiaSkuMatcher::sameSize($product->measurement_value, $product->measurement_unit, $entry->spec);
+                $bestOfEntry[$entry->id] = max($bestOfEntry[$entry->id] ?? 0, $score);
+                $bestOfProduct[$product->id] = max($bestOfProduct[$product->id] ?? 0, $score);
+                if ($score >= self::ASK_SCORE || ($score >= self::ASK_SCORE_SAME_SIZE && $same === true)) {
+                    $pairs[] = [$product->id, $entry, $score, $same];
+                }
+            }
+        }
+
+        $out = [];
+        foreach ($pairs as [$productId, $entry, $score, $same]) {
+            if ($score === $bestOfEntry[$entry->id] && $score === $bestOfProduct[$productId]) {
+                $out[$productId][] = self::present($entry) + ['score' => $score, 'same_size' => $same];
+            }
+        }
+        Cache::put(self::SUGGESTIONS_CACHE_KEY, $out, now()->addDay());
+
+        return count($out);
+    }
+
+    /**
+     * The last run's suggestions still open: the product has no code and nobody linked or dismissed the SKU since.
+     *
+     * @param  list<int>  $productIds  of products without a code
+     * @return array<int, list<array<string, mixed>>> by product id
+     */
+    public function suggestionsForProducts(array $productIds): array
+    {
+        $cached = array_intersect_key((array) Cache::get(self::SUGGESTIONS_CACHE_KEY, []), array_flip($productIds));
+        if ($cached === []) {
+            return [];
+        }
+        $open = ZijiaLibrarySku::query()->unlinked()->whereNull('dismissed_at')
+            ->whereIn('id', collect($cached)->flatten(1)->pluck('id'))->pluck('id')->flip();
+
+        return array_filter(array_map(fn (array $list) => array_values(array_filter($list, fn (array $s) => $open->has($s['id']))), $cached));
     }
 
     public function dismiss(ZijiaLibrarySku $entry, User $by, ?CarbonInterface $at = null): void

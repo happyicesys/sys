@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\SmartFreezer\Zijia\ZijiaBarcodeSync;
+use App\Services\SmartFreezer\Zijia\ZijiaSkuLinks;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
@@ -47,6 +48,8 @@ class ZijiaBarcodeSyncCommand extends Command
                 $this->line(sprintf('%-6s %-45s vms4: %s', $r['product_id'], mb_substr($r['name'], 0, 45), $r['outcome']));
             }
         }
+        // Last, what is still unlinked and looks like one of our products: asked on the product (never linked here).
+        $this->line('suggestions: '.app(ZijiaSkuLinks::class)->refreshSuggestions());
 
         return self::SUCCESS;
     }

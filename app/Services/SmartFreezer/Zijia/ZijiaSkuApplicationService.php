@@ -67,6 +67,8 @@ class ZijiaSkuApplicationService
             'product_barcode' => $product->barcode ?: null,
             // The barcode chosen in mark1 for Zijia's portal, waiting for their approval (ZijiaPlannedBarcode).
             'planned_barcode' => $product->zijia_planned_barcode ?: null,
+            // Registered with Zijia and looks like this product: asked, never linked by itself.
+            'suggestions' => blank($product->barcode) ? (app(ZijiaSkuLinks::class)->suggestionsForProducts([$product->id])[$product->id] ?? []) : [],
             'planned_barcode_at' => $product->zijia_planned_barcode_at?->format('Y-m-d H:i'),
             'application' => $current ? $this->present($current) : null,
             'history' => ZijiaSkuApplication::query()->where('product_id', $product->id)->orderByDesc('id')
