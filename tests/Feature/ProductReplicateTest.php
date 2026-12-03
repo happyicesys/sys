@@ -258,12 +258,13 @@ class ProductReplicateTest extends TestCase
         $version('a.webp', 'generated');
         $live = $version('b.webp', 'upload');
         $version('c.webp', 'generated', ['status' => 'failed', 'path' => null, 'url' => null]);
+        $version('d.webp', 'generated'); // newer, not the one live
         ProductWelcomeSketch::create(['product_id' => $this->u01->id, 'version_id' => $live->id, 'status' => 'ready', 'source' => 'upload', 'path' => 'b.webp', 'url' => 'https://x.test/b.webp', 'selected_by' => 7]);
 
         $this->replicate()->assertSessionHasNoErrors();
 
         $copy = $this->copy();
-        $this->assertSame(['a.webp', 'b.webp'], ProductWelcomeSketchVersion::where('product_id', $copy->id)->orderBy('id')->pluck('path')->all());
+        $this->assertSame(['a.webp', 'b.webp', 'd.webp'], ProductWelcomeSketchVersion::where('product_id', $copy->id)->orderBy('id')->pluck('path')->all());
         $sketch = ProductWelcomeSketch::where('product_id', $copy->id)->sole();
         $this->assertSame(['b.webp', 'upload', 7], [$sketch->path, $sketch->source, (int) $sketch->selected_by]);
         $this->assertSame('b.webp', ProductWelcomeSketchVersion::find($sketch->version_id)->path);
