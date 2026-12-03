@@ -2986,7 +2986,7 @@ function getPickOptions(channel) {
 // subtotals
 function getSubtotalNeeded() {
   return channels.value.filter(c => !c.is_replaced).reduce((acc, channel) => {
-    return acc + (Number(channel.capacity) - Number(channel.qty));
+    return acc + (Number(channel.capacity) - baseQty(channel));
   }, 0);
 }
 
