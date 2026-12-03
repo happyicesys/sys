@@ -196,7 +196,7 @@ const props = defineProps({
 
   const MACHINE_TYPE_HINTS = {
     vending_machine: t('Our terminal APK on a VMC board, identified by its Machine ID.'),
-    smart_freezer: t('Our freezer APK on Zijia hardware, identified by its Machine ID.'),
+    smart_freezer: t('Our freezer APK on the service provider\'s hardware, identified by its Machine ID.'),
     smart_chiller: t('Pick a device from the CityBox fleet and bind it to a site.'),
   }
 

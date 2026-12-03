@@ -130,7 +130,7 @@ class FreezerRecognitionService
             ! $this->client->isConfigured() => 'algorithm credentials not configured',
             $recognition->vend_id === null => 'freezer not recognised from the push (no IMEI / device no / session ref match)',
             $this->videoUrls($recognition) === [] => 'the push carried no video URL',
-            $this->candidateCodes($recognition->vend) === [] => 'none of this freezer\'s products has a barcode (Zijia 商品条形码)',
+            $this->candidateCodes($recognition->vend) === [] => 'none of this freezer\'s products has a barcode (service provider 商品条形码)',
             default => null,
         };
     }

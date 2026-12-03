@@ -70,12 +70,12 @@
               <span class="inline-flex items-center gap-1"><LinkBulb :link="LINK.DOWN" /> {{ $t('offline') }}</span>
               <span class="inline-flex items-center gap-1"><LinkBulb :link="LINK.UNKNOWN" /> {{ $t('not known now') }}</span>
               <span>{{ data.is_online
-                ? $t('Each part as the machine last reported it. Parts read through the Zijia host show grey while the host is down.')
+                ? $t('Each part as the machine last reported it. Parts read through the service provider\'s host show grey while the host is down.')
                 : $t('The machine is offline, so no part can be confirmed now.') }}</span>
             </p>
 
             <p v-if="status.identity" class="mt-2 text-xs text-gray-500">
-              {{ $t('Zijia device no.') }} <span class="font-mono text-gray-700">{{ status.identity.deviceNo || '—' }}</span>
+              {{ $t('Service provider device no.') }} <span class="font-mono text-gray-700">{{ status.identity.deviceNo || '—' }}</span>
               · {{ $t('modem IMEI') }} <span class="font-mono text-gray-700">{{ status.identity.imei || '—' }}</span>
               <template v-if="status.identity.hostVersion"> · {{ $t('host :version', { version: status.identity.hostVersion }) }}</template>
               <template v-if="status.identity.pluginVersion"> · {{ $t('plugin :version', { version: status.identity.pluginVersion }) }}</template>
@@ -189,13 +189,13 @@
                 Who decides the charge (app 64+, Brian 2026-11-29): On = Zijia's AI, as always; Off = our own HappyIce AI
                 decides, Zijia only as the backup. The freezer holds it; its Freezer care panel switches the same one.
               -->
-              <ControlRow v-if="data.supported_zijia_ai" :label="$t('Zijia AI recognition')" :busy="busyOp === 'zijiaai'" :state="onOff(status.zijiaAi)"
-                          :tone="status.zijiaAi === false ? 'warn' : boolTone(status.zijiaAi)"
-                          :note="status.zijiaAi === false ? $t('HappyIce AI decides the charge, Zijia only as backup') : $t('Zijia\'s AI decides the charge')"
+              <ControlRow v-if="data.supported_provider_ai" :label="$t('Service provider AI recognition')" :busy="busyOp === 'providerai'" :state="onOff(status.providerAi)"
+                          :tone="status.providerAi === false ? 'warn' : boolTone(status.providerAi)"
+                          :note="status.providerAi === false ? $t('HappyIce AI decides the charge, the service provider only as backup') : $t('The service provider\'s AI decides the charge')"
                           :reason="data.can_door ? blockedReason : $t('Admins only')">
-                <ControlButton :disabled="!canSend || !data.can_door" :active="status.zijiaAi === true" @click="send('zijiaai', { on: true })">{{ $t('On') }}</ControlButton>
-                <ControlButton :disabled="!canSend || !data.can_door" :active="status.zijiaAi === false"
-                               @click="ask('zijiaai', { on: false }, $t('Let HappyIce AI decide this freezer\'s charges?'), $t('Our own AI on the office Macs then decides what each customer is charged. Zijia\'s AI is only the backup when no Mac answers in time. A person still decides any answer that is unsure, unsigned, or from a session with a camera drop.'))">{{ $t('Off') }}</ControlButton>
+                <ControlButton :disabled="!canSend || !data.can_door" :active="status.providerAi === true" @click="send('providerai', { on: true })">{{ $t('On') }}</ControlButton>
+                <ControlButton :disabled="!canSend || !data.can_door" :active="status.providerAi === false"
+                               @click="ask('providerai', { on: false }, $t('Let HappyIce AI decide this freezer\'s charges?'), $t('Our own AI on the office Macs then decides what each customer is charged. The service provider\'s AI is only the backup when no Mac answers in time. A person still decides any answer that is unsure, unsigned, or from a session with a camera drop.'))">{{ $t('Off') }}</ControlButton>
               </ControlRow>
 
               <!--
@@ -465,7 +465,7 @@
                     <input v-model.trim="sdkCall.params" type="text" maxlength="512" placeholder='{"doorId":1}'
                            class="w-80 rounded-md border-gray-300 py-1 font-mono text-xs" :disabled="!canSendBatch2" />
                     <ControlButton tone="danger" class="rounded-md" :disabled="!canSendBatch2 || !sdkCall.action"
-                                   @click="ask('sdkcall', { action: sdkCall.action, params: sdkCall.params || '{}' }, $t('Send raw action :action?', { action: sdkCall.action }), $t('This hands the action straight to the Zijia host. Whatever it does, it does — the reply is shown in the timeline.'), true)">
+                                   @click="ask('sdkcall', { action: sdkCall.action, params: sdkCall.params || '{}' }, $t('Send raw action :action?', { action: sdkCall.action }), $t('This hands the action straight to the service provider\'s host. Whatever it does, it does — the reply is shown in the timeline.'), true)">
                       <ArrowPathIcon v-if="busyOp === 'sdkcall'" class="mr-1 h-4 w-4 animate-spin" /> {{ $t('Send') }}
                     </ControlButton>
                   </div>

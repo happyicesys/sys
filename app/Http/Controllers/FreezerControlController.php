@@ -9,6 +9,7 @@ use App\Models\Vend;
 use App\Services\Freezer\FreezerControlService;
 use App\Services\Freezer\FreezerPasscodes;
 use App\Services\Freezer\FreezerPhotoThumbnail;
+use App\Support\SupplierName;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,9 @@ use Illuminate\Validation\Rule;
  */
 class FreezerControlController extends Controller
 {
+    /** The page's name for the wire op `zijiaai`. */
+    public const PAGE_OP_PROVIDER_AI = 'providerai';
+
     /** Opening the door remotely is unmetered stock access, so it has its own permission. */
     public const DOOR_PERMISSION = 'update freezer-remote-door';
 
@@ -62,6 +66,10 @@ class FreezerControlController extends Controller
         if (is_string($status)) {
             $status = json_decode($status, true);
         }
+        if (is_array($status) && array_key_exists('zijiaAi', $status)) {
+            $status['providerAi'] = $status['zijiaAi'];
+            unset($status['zijiaAi']);
+        }
         $periodic = $vend->freezer_status_json;
         if (is_string($periodic)) {
             $periodic = json_decode($periodic, true);
@@ -91,7 +99,7 @@ class FreezerControlController extends Controller
             // Choosing how the demist fan runs (APK 49).
             'supported_demist_mode' => (int) $vend->apk_version_code >= FreezerControlService::MIN_APK_VERSION_CODE_DEMIST_MODE,
             // Whether Zijia's AI decides the door sessions (APK 64); off = HappyIce AI decides (OwnAiJudge).
-            'supported_zijia_ai' => (int) $vend->apk_version_code >= FreezerControlService::MIN_APK_VERSION_CODE_ZIJIA_AI,
+            'supported_provider_ai' => (int) $vend->apk_version_code >= FreezerControlService::MIN_APK_VERSION_CODE_ZIJIA_AI,
             // The welcome bear's event costume on / off (APK 59).
             'supported_event_costume' => (int) $vend->apk_version_code >= FreezerControlService::MIN_APK_VERSION_CODE_EVENT_COSTUME,
             // Camera clip check (APK 33): records and uploads one of our own door clips.
@@ -127,11 +135,11 @@ class FreezerControlController extends Controller
             ],
             'commands' => $commands->map(fn (FreezerControlCommand $c) => [
                 'id' => $c->id,
-                'op' => $c->op,
+                'op' => self::pageOp($c->op),
                 'args' => $c->args,
                 'source' => $c->source,
                 'status' => $c->displayStatus($now),
-                'message' => $c->response_msg,
+                'message' => SupplierName::hide($c->response_msg),
                 // The excerpt itself is fetched on demand (excerpt route): 30 rows × 12 KB on
                 // every 20 s poll would be most of the page's traffic for text nobody opened.
                 'has_log' => $c->response_log !== null && $c->response_log !== '',
@@ -446,6 +454,9 @@ class FreezerControlController extends Controller
             return response()->json(['message' => __('This machine has no code.')], 422);
         }
 
+        if ($request->input('op') === self::PAGE_OP_PROVIDER_AI) {
+            $request->merge(['op' => FreezerControlService::ZIJIA_AI_OPS[0]]);
+        }
         $data = $request->validate([
             'op' => ['required', 'string', 'in:'.implode(',', FreezerControlService::OPS)],
             'args' => ['nullable', 'array'],
@@ -475,9 +486,15 @@ class FreezerControlController extends Controller
 
         return response()->json([
             'id' => $command->id,
-            'op' => $command->op,
+            'op' => self::pageOp($command->op),
             'status' => $command->status,
             'expires_at' => $command->expires_at->toIso8601String(),
         ], 202);
+    }
+
+    /** The op as the page names it: the wire's own name carries the supplier's (SupplierName). */
+    private static function pageOp(string $op): string
+    {
+        return in_array($op, FreezerControlService::ZIJIA_AI_OPS, true) ? self::PAGE_OP_PROVIDER_AI : $op;
     }
 }

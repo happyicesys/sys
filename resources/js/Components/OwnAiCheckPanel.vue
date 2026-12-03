@@ -28,7 +28,7 @@
             <tr>
               <th class="px-3 py-2 text-left">{{ $t('Product') }}</th>
               <th class="px-2 py-2 text-center">{{ $t('Paid') }}</th>
-              <th class="px-2 py-2 text-center whitespace-nowrap">{{ $t('Zijia AI') }}</th>
+              <th class="px-2 py-2 text-center whitespace-nowrap">{{ $t('Service provider AI') }}</th>
               <th class="px-2 py-2 text-center whitespace-nowrap">{{ $t('HappyIce AI') }}</th>
               <th class="px-2 py-2 text-center whitespace-nowrap">{{ $t('Really taken') }}</th>
             </tr>
@@ -46,7 +46,7 @@
                 </div>
               </td>
               <td class="px-2 text-center text-gray-700">{{ line.paid }}</td>
-              <td class="px-2 text-center text-gray-700">{{ editor.zijia_answered ? line.zijia : '—' }}</td>
+              <td class="px-2 text-center text-gray-700">{{ editor.provider_answered ? line.provider : '—' }}</td>
               <td class="px-2 text-center font-semibold text-emerald-800">{{ line.happyice }}</td>
               <td class="px-2">
                 <div class="mx-auto flex w-max items-center overflow-hidden rounded-lg border border-gray-300 bg-white shadow-sm">
@@ -117,7 +117,7 @@ const message = ref('');
 const saved = ref('');            // the server's confirmation, shown in the form before it closes
 
 const url = () => `/ai-recognition/${props.recognitionId}/happyice-check`;
-const inPlay = (line) => line.paid > 0 || line.zijia > 0 || line.happyice > 0 || line.taken > 0 || added.value.includes(line.product_id);
+const inPlay = (line) => line.paid > 0 || line.provider > 0 || line.happyice > 0 || line.taken > 0 || added.value.includes(line.product_id);
 const shown = computed(() => lines.value.filter(inPlay));
 const others = computed(() => lines.value.filter((line) => !inPlay(line)));
 const changed = computed(() => lines.value.some((line) => line.taken !== line.happyice));

@@ -67,7 +67,7 @@
       </section>
 
       <section v-if="seesLibrary" class="bg-white rounded-md border p-3">
-        <h3 class="text-base font-semibold text-gray-800">{{ $t('Registered with Zijia, not linked to a product') }}</h3>
+        <h3 class="text-base font-semibold text-gray-800">{{ $t('Registered with the service provider, not linked to a product') }}</h3>
         <p class="mt-1 text-xs text-gray-500">
           {{ $t('A SKU whose name matches exactly one product links by itself within 30 minutes. These need a person, because a wrong link makes the AI name the wrong product and can charge the wrong amount.') }}
         </p>
@@ -159,7 +159,7 @@ function post(url, data = {}) {
 
 function link(product, entry) {
   const productId = product.product_id
-  const message = t('Link :product :name to Zijia\'s ":entry" (:barcode)? The AI will look for it from the next door session on.', {
+  const message = t('Link :product :name to the service provider\'s ":entry" (:barcode)? The AI will look for it from the next door session on.', {
     product: product.code, name: product.name, entry: entry.name, barcode: entry.product_code,
   })
   if (confirm(message)) {
@@ -169,19 +169,19 @@ function link(product, entry) {
 
 function reasonLabel(product) {
   if (product.reason === 'barcode_unknown') {
-    return t('Barcode :barcode is not in Zijia\'s library', { barcode: product.barcode })
+    return t('Barcode :barcode is not in the service provider\'s library', { barcode: product.barcode })
   }
-  if (product.reason === 'waiting_for_zijia') {
-    return t('Waiting for Zijia to approve barcode :barcode', { barcode: product.planned_barcode })
+  if (product.reason === 'waiting_for_provider') {
+    return t('Waiting for the service provider to approve barcode :barcode', { barcode: product.planned_barcode })
   }
-  return product.reason === 'possible_match' ? t('Possible match below') : t('Not registered with Zijia')
+  return product.reason === 'possible_match' ? t('Possible match below') : t('Not registered with the service provider')
 }
 
 function reasonClass(reason) {
   if (reason === 'barcode_unknown') {
     return 'bg-red-50 text-red-800 border border-red-300'
   }
-  if (reason === 'waiting_for_zijia') {
+  if (reason === 'waiting_for_provider') {
     return 'bg-sky-50 text-sky-800 border border-sky-300'
   }
   return reason === 'possible_match' ? 'bg-amber-50 text-amber-800 border border-amber-300' : 'bg-gray-100 text-gray-700 border border-gray-300'

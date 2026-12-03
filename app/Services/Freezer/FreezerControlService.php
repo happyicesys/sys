@@ -144,7 +144,7 @@ class FreezerControlService
         'network' => 'Network — interfaces, routes, modem registration',
         'processes' => 'Processes — ours, the host, memory',
         'load' => 'Load — CPU, top processes',
-        'host' => 'Zijia host — package version, services, its log files',
+        'host' => 'Service provider host — package version, services, its log files',
     ];
 
     /** `beep`: seconds of "find the machine" pulses (RemoteControlParser on the APK). */

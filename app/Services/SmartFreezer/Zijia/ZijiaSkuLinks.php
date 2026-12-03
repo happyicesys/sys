@@ -30,7 +30,7 @@ class ZijiaSkuLinks
     public const REASON_BARCODE_UNKNOWN = 'barcode_unknown';
 
     /** A barcode was chosen in mark1 (ZijiaPlannedBarcode) and their library does not list it yet. */
-    public const REASON_WAITING_FOR_ZIJIA = 'waiting_for_zijia';
+    public const REASON_WAITING_FOR_ZIJIA = 'waiting_for_provider';
 
     private const MAX_SUGGESTIONS = 3;
 
@@ -177,10 +177,10 @@ class ZijiaSkuLinks
         }
         $page = $this->client->querySkus(1, 20, null, $code);
         if ($page === null) {
-            throw new DomainException(__('Zijia\'s library did not answer. Nothing was changed; try again.'));
+            throw new DomainException(__('The service provider\'s library did not answer. Nothing was changed; try again.'));
         }
         if (! collect($page['list'])->contains(fn ($s) => (string) ($s['productCode'] ?? '') === $code)) {
-            throw new DomainException(__('Zijia\'s library no longer lists :barcode. Nothing was changed.', ['barcode' => $code]));
+            throw new DomainException(__('The service provider\'s library no longer lists :barcode. Nothing was changed.', ['barcode' => $code]));
         }
 
         // Saved through the model so UserLogger records who linked it.

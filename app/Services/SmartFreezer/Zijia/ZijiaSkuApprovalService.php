@@ -301,7 +301,7 @@ class ZijiaSkuApprovalService
         // A webhook has no web user; record the change by hand so the product's history says who.
         DB::table('user_logs')->insert([
             'user_id' => null,
-            'user_name' => 'Zijia approval',
+            'user_name' => 'Service provider approval',
             'event' => 'updated',
             'auditable_type' => Product::class,
             'auditable_id' => $product->id,

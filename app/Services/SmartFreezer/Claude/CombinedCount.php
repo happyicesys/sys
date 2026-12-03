@@ -49,17 +49,17 @@ final class CombinedCount
             return self::person(__('Claude saw something that is not on this freezer'));
         }
         if (self::same($zijia, $paid)) {
-            return ['outcome' => self::SETTLE, 'reason' => __('Zijia matched the paid order')];
+            return ['outcome' => self::SETTLE, 'reason' => __('The service provider matched the paid order')];
         }
         $zijiaTotal = array_sum($zijia);
         $paidTotal = array_sum($paid);
         // Claude's exact match is strong (8 of 8 right where a person checked, 2026-11-15: its misses are too FEW,
         // never a whole extra product), unless Zijia saw more units than were paid for.
         if (self::same($claude, $paid) && $zijiaTotal <= $paidTotal) {
-            return ['outcome' => self::SETTLE, 'reason' => __('Claude matched the paid order and Zijia saw no more')];
+            return ['outcome' => self::SETTLE, 'reason' => __('Claude matched the paid order and the service provider saw no more')];
         }
         if ($zijiaTotal !== $paidTotal) {
-            return self::person(__('Zijia counted :n, :paid paid for', ['n' => $zijiaTotal, 'paid' => $paidTotal]));
+            return self::person(__('The service provider counted :n, :paid paid for', ['n' => $zijiaTotal, 'paid' => $paidTotal]));
         }
         $claudeSet = array_keys($claude);
         $paidSet = array_keys($paid);
@@ -69,7 +69,7 @@ final class CombinedCount
             return self::person(__('Claude saw other products than those paid for'));
         }
         if (count($paid) === 1) {
-            return ['outcome' => self::SETTLE, 'reason' => __('Zijia\'s count and Claude\'s product agree with the paid order')];
+            return ['outcome' => self::SETTLE, 'reason' => __('The service provider\'s count and Claude\'s product agree with the paid order')];
         }
 
         return self::person(__('Several products: the units per product are not confirmed'));

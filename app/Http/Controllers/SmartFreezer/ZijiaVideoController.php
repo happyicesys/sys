@@ -31,7 +31,7 @@ class ZijiaVideoController extends Controller
         abort_unless(is_string($url) && $url !== '', 404);
 
         $play = $copier->playUrl($url);
-        abort_if($play === null, 404, __('This video is no longer available from Zijia, and we hold no copy of it.'));
+        abort_if($play === null, 404, __('This video is no longer available from the service provider, and we hold no copy of it.'));
 
         return redirect()->away($play);
     }

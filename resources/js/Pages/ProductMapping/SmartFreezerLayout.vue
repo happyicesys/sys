@@ -221,7 +221,7 @@
                     href="/ai-recognition/sku-links"
                     target="_blank"
                     class="mt-0.5 inline-flex rounded border border-amber-300 bg-amber-50 px-1 py-px text-[10px] font-semibold leading-4 text-amber-800 hover:underline"
-                    :title="$t('The AI cannot name this product until it is linked to a SKU registered with Zijia')"
+                    :title="$t('The AI cannot name this product until it is linked to a SKU registered with the service provider')"
                     @click.stop
                     @mousedown.stop
                   >

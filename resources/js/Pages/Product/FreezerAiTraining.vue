@@ -10,14 +10,14 @@
       <div>
         <h3 class="text-base font-semibold text-gray-900">{{ $t('Smart Freezer AI Training') }}</h3>
         <p class="text-xs text-gray-500">
-          {{ $t('Submit this product to Zijia so the freezer\'s camera AI can recognise it. Once Zijia approves, its barcode is set here automatically and freezer sales of it are checked by the AI.') }}
+          {{ $t('Submit this product to the service provider so the freezer\'s camera AI can recognise it. Once the service provider approves, its barcode is set here automatically and freezer sales of it are checked by the AI.') }}
         </p>
       </div>
       <div v-if="app" class="flex flex-wrap items-center gap-2 text-xs">
         <span class="rounded px-2 py-0.5 font-semibold border" :class="statusClass(app.status)">{{ statusLabel(app.status) }}</span>
         <span v-if="app.source === 'vms4'" class="rounded px-2 py-0.5 font-semibold border bg-indigo-50 text-indigo-700 border-indigo-300"
               
-              :title="$t('Created in Zijia\'s portal, not submitted by us')">{{ $t('From Zijia\'s portal') }}</span>
+              :title="$t('Created in the service provider\'s portal, not submitted by us')">{{ $t('From the service provider\'s portal') }}</span>
         <span class="text-gray-500">{{ $t('Application') }} <span class="font-mono">{{ app.application_no }}</span></span>
       </div>
     </div>
@@ -27,12 +27,12 @@
       gives us the barcode but never the 商品编码, so this — not the name — is what links the product once approved.
     -->
     <div v-if="!productBarcode" class="mt-3 rounded border border-sky-300 bg-sky-50 p-3 text-sm">
-      <div class="font-medium text-sky-900">{{ $t('Already created in Zijia\'s portal?') }}</div>
+      <div class="font-medium text-sky-900">{{ $t('Already created in the service provider\'s portal?') }}</div>
       <p class="mt-0.5 text-xs text-sky-800">
-        {{ $t('Key in its product code from their portal (商品条形码, not 商品编码). ConnectVend then pulls the product from Zijia, even if the name there is different. Not created there yet? Leave this blank and submit below.') }}
+        {{ $t('Key in its product code from their portal (商品条形码, not 商品编码). ConnectVend then pulls the product from the service provider, even if the name there is different. Not created there yet? Leave this blank and submit below.') }}
       </p>
       <div v-for="s in data.suggestions || []" :key="s.id" class="mt-2 rounded border border-indigo-300 bg-white p-2">
-        <div class="font-medium text-indigo-900">{{ $t('Is this the same product in Zijia?') }}</div>
+        <div class="font-medium text-indigo-900">{{ $t('Is this the same product at the service provider?') }}</div>
         <div class="mt-1 text-gray-800">
           {{ s.name }} <span class="font-mono text-xs text-gray-600">{{ s.product_code }}</span>
           <span v-if="s.spec" class="text-xs text-gray-600">{{ s.spec }}</span>
@@ -51,7 +51,7 @@
         <button type="button" class="rounded border border-sky-300 bg-white px-2 py-1 text-xs text-sky-800 hover:bg-sky-100" @click="copyPlanned">
           {{ copied ? $t('Copied') : $t('Copy') }}
         </button>
-        <span class="text-xs text-gray-600">{{ $t('Not found in Zijia yet, checked every 30 minutes (set :time).', { time: data.planned_barcode_at || '' }) }}</span>
+        <span class="text-xs text-gray-600">{{ $t('Not found at the service provider yet, checked every 30 minutes (set :time).', { time: data.planned_barcode_at || '' }) }}</span>
         <template v-if="canEdit">
           <button type="button" class="text-xs text-sky-700 underline disabled:opacity-50" :disabled="busy || dirty" @click="startEditPlanned">{{ $t('Change') }}</button>
           <button type="button" class="text-xs text-red-700 underline disabled:opacity-50" :disabled="busy || dirty" @click="clearPlanned">{{ $t('Clear') }}</button>
@@ -69,18 +69,18 @@
     </div>
 
     <div v-if="!data.configured" class="mt-3 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
-      {{ $t('Zijia\'s algorithm service is not configured on this server, so nothing can be submitted.') }}
+      {{ $t('The service provider\'s algorithm service is not configured on this server, so nothing can be submitted.') }}
     </div>
 
     <!-- Where the application stands -->
     <div v-if="app && !app.editable" class="mt-3 rounded border p-3 text-sm space-y-1" :class="statusPanelClass(app.status)">
       <div v-if="app.status === 'submitted'">
-        <span v-if="app.sys_sku_id" class="font-semibold">{{ $t('Received by Zijia (it is in their library), not approved yet.') }}&nbsp;</span>
-        {{ $t('Waiting for Zijia\'s review — submitted :time', { time: app.submitted_at }) }}<span v-if="app.submitted_by"> {{ $t('by :name', { name: app.submitted_by }) }}</span>.
+        <span v-if="app.sys_sku_id" class="font-semibold">{{ $t('Received by the service provider (it is in their library), not approved yet.') }}&nbsp;</span>
+        {{ $t('Waiting for the service provider\'s review — submitted :time', { time: app.submitted_at }) }}<span v-if="app.submitted_by"> {{ $t('by :name', { name: app.submitted_by }) }}</span>.
         {{ $t('The barcode') }} <span class="font-mono">{{ app.product_code }}</span> {{ $t('is set on the product when they approve.') }}
       </div>
       <div v-else-if="app.status === 'approved' && app.source === 'vms4'">
-        <div class="font-semibold">{{ $t('From Zijia\'s portal, not submitted by us. It cannot be edited, sent or withdrawn here; changes are made in their portal.') }}</div>
+        <div class="font-semibold">{{ $t('From the service provider\'s portal, not submitted by us. It cannot be edited, sent or withdrawn here; changes are made in their portal.') }}</div>
         {{ $t('Details and photos below are mirrored from their library (last changed there :time) and kept in step every 30 minutes.', { time: app.library_updated_at || $t('unknown') }) }}
         {{ $t('Barcode') }} <span class="font-mono">{{ app.product_code }}</span> {{ $t('is on the AI\'s list.') }}
         <span v-if="productBarcode !== app.product_code" class="block text-red-700">
@@ -88,18 +88,18 @@
         </span>
       </div>
       <div v-else-if="app.status === 'approved'">
-        {{ $t('Approved by Zijia :time.', { time: app.decided_at }) }} {{ $t('Barcode') }} <span class="font-mono">{{ app.product_code }}</span> {{ $t('is on the AI\'s list.') }}
+        {{ $t('Approved by the service provider :time.', { time: app.decided_at }) }} {{ $t('Barcode') }} <span class="font-mono">{{ app.product_code }}</span> {{ $t('is on the AI\'s list.') }}
         <span v-if="productBarcode !== app.product_code" class="block text-red-700">
           {{ $t('The product\'s barcode is :barcode — see the log below.', { barcode: productBarcode || $t('empty') }) }}
         </span>
       </div>
       <div v-else-if="app.status === 'rejected'">
-        {{ $t('Rejected by Zijia :time:', { time: app.decided_at }) }} <span class="font-medium">{{ app.decision_msg || $t('no reason given') }}</span>
-        <span class="block">{{ $t('Tell Zijia\'s reviewer what to correct. They change it on their side and approve it, and this page follows. Sending it again may be declined as a duplicate.') }}</span>
+        {{ $t('Rejected by the service provider :time:', { time: app.decided_at }) }} <span class="font-medium">{{ app.decision_msg || $t('no reason given') }}</span>
+        <span class="block">{{ $t('Tell the service provider\'s reviewer what to correct. They change it on their side and approve it, and this page follows. Sending it again may be declined as a duplicate.') }}</span>
       </div>
       <div v-else-if="app.status === 'failed'">
-        {{ $t('Zijia did not accept the submission:') }} <span class="font-medium">{{ app.last_error }}</span>
-        <span class="block">{{ $t('Fix what Zijia says, then send it again.') }}</span>
+        {{ $t('The service provider did not accept the submission:') }} <span class="font-medium">{{ app.last_error }}</span>
+        <span class="block">{{ $t('Fix what the service provider says, then send it again.') }}</span>
       </div>
       <div v-if="canEdit && app.status !== 'submitted' && app.source !== 'vms4'" class="pt-1">
         <Button type="button" class="bg-sky-700 hover:bg-sky-800 text-white disabled:opacity-50 disabled:cursor-not-allowed" :disabled="busy" @click="startNew">
@@ -112,7 +112,7 @@
     <!-- What this application was sent / approved with (read-only) -->
     <div v-if="app && !app.editable" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-6 text-sm">
       <div class="sm:col-span-3"><span class="text-gray-500">{{ $t('Name for the AI:') }}</span> {{ app.sku_name }}</div>
-      <div class="sm:col-span-3"><span class="text-gray-500">{{ $t('Zijia product code:') }}</span> <span class="font-mono">{{ app.product_code }}</span></div>
+      <div class="sm:col-span-3"><span class="text-gray-500">{{ $t('Service provider product code:') }}</span> <span class="font-mono">{{ app.product_code }}</span></div>
       <div class="sm:col-span-2"><span class="text-gray-500">{{ $t('Brand:') }}</span> {{ app.brand_name }}</div>
       <div class="sm:col-span-1"><span class="text-gray-500">{{ $t('Spec:') }}</span> {{ app.spec || '—' }}</div>
       <div class="sm:col-span-3"><span class="text-gray-500">{{ $t('Category / package:') }}</span> {{ optionName(data.categoryOptions, app.category) }} · {{ optionName(data.packageTypeOptions, app.package_type) }}</div>
@@ -138,9 +138,9 @@
         <p class="mt-1 text-xs text-red-600" v-if="err('sku_name')">{{ err('sku_name') }}</p>
       </div>
       <div class="sm:col-span-3">
-        <label class="block text-sm font-medium text-gray-700">{{ $t('Zijia product code') }}</label>
+        <label class="block text-sm font-medium text-gray-700">{{ $t('Service provider product code') }}</label>
         <input v-model="form.product_code" type="text" :disabled="!canEdit" :placeholder="$t('Generated when you submit')" class="mt-1 block w-full rounded-md border-gray-300 text-sm font-mono" />
-        <p class="mt-1 text-xs text-gray-500">{{ $t('The code ConnectVend and Zijia both know this product by. Leave it blank and one is made from the time you submit, or type the barcode printed on the pack.') }}</p>
+        <p class="mt-1 text-xs text-gray-500">{{ $t('The code ConnectVend and the service provider both know this product by. Leave it blank and one is made from the time you submit, or type the barcode printed on the pack.') }}</p>
         <p class="mt-1 text-xs text-red-600" v-if="err('product_code')">{{ err('product_code') }}</p>
       </div>
       <div class="sm:col-span-2">
@@ -191,7 +191,7 @@
       </div>
 
       <p class="sm:col-span-6 rounded border border-sky-200 bg-sky-50 p-2 text-xs text-sky-900">
-        {{ $t('Zijia needs every photo square (1:1). mark1 makes each one square when you save: the whole photo is kept and white space is added to the short side (nothing is cropped or stretched), up to :edge px. The previews show exactly what is sent — if a pack looks small in its square, take the photo closer.', { edge: data.square_edge || 2048 }) }}
+        {{ $t('The service provider needs every photo square (1:1). mark1 makes each one square when you save: the whole photo is kept and white space is added to the short side (nothing is cropped or stretched), up to :edge px. The previews show exactly what is sent — if a pack looks small in its square, take the photo closer.', { edge: data.square_edge || 2048 }) }}
       </p>
 
       <!-- Model photos per angle -->
@@ -222,13 +222,13 @@
 
       <!-- What Zijia is likely to refuse it for: advice only, Zijia does the blocking (Brian, 2026-12-02) -->
       <div v-if="missingList.length" class="sm:col-span-6 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
-        <div class="font-semibold">{{ $t('Zijia may refuse it for this (you can still submit):') }}</div>
+        <div class="font-semibold">{{ $t('The service provider may refuse it for this (you can still submit):') }}</div>
         <ul class="list-disc pl-5">
           <li v-for="m in missingList" :key="m">{{ m }}</li>
         </ul>
       </div>
       <div v-if="app && app.last_error" class="sm:col-span-6 rounded border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
-        {{ $t('Zijia gave no answer in time (sent :time). They may have received it: their library is checked every 5 minutes. Send it again any time: it goes as the same application.', { time: app.submitted_at || '' }) }}
+        {{ $t('The service provider gave no answer in time (sent :time). They may have received it: their library is checked every 5 minutes. Send it again any time: it goes as the same application.', { time: app.submitted_at || '' }) }}
         <div class="mt-1 text-xs break-all">{{ app.last_error }}</div>
       </div>
       <div v-if="err('application')" class="sm:col-span-6 text-sm text-red-600">{{ err('application') }}</div>
@@ -240,7 +240,7 @@
         </Button>
         <Button type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-40 disabled:cursor-not-allowed" :disabled="busy || !app || !data.configured || dirty" @click="submit"
                 :title="dirty ? $t('Save the draft first') : ''">
-          {{ app && app.status === 'no_answer' ? $t('Send again') : $t('Submit to Zijia') }}
+          {{ app && app.status === 'no_answer' ? $t('Send again') : $t('Submit to the service provider') }}
         </Button>
       </div>
       <p v-if="canEdit && dirty" class="sm:col-span-6 text-right text-xs text-gray-500">{{ $t('Unsaved changes — save the draft, then submit.') }}</p>
@@ -268,7 +268,7 @@
     <div v-if="data.history.length > 1" class="mt-3 text-xs text-gray-600">
       <span class="font-semibold">{{ $t('Earlier applications:') }}</span>
       <span v-for="h in data.history.slice(1)" :key="h.id" class="ml-2">
-        <span class="font-mono">{{ h.application_no }}</span> {{ statusLabel(h.status) }}<span v-if="h.source === 'vms4'"> ({{ $t('Zijia\'s portal') }})</span><span v-if="h.decided_at"> {{ h.decided_at }}</span>
+        <span class="font-mono">{{ h.application_no }}</span> {{ statusLabel(h.status) }}<span v-if="h.source === 'vms4'"> ({{ $t('The service provider\'s portal') }})</span><span v-if="h.decided_at"> {{ h.decided_at }}</span>
       </span>
     </div>
   </div>
@@ -297,7 +297,7 @@ const maxFiles = computed(() => props.data.max_files_per_save || 20);
 const pendingFiles = computed(() => Object.values(form.value.photos).reduce((n, list) => n + list.length, 0) + (form.value.package_image ? 1 : 0));
 
 const angles = [
-  { key: 'high', short: t('top'), label: t('Model photos — top view'), required: true, hint: t('At least 1; Zijia suggests 5–10, from above like the freezer cameras, different sides and angles, background removed (see an approved product).') },
+  { key: 'high', short: t('top'), label: t('Model photos — top view'), required: true, hint: t('At least 1; the service provider suggests 5–10, from above like the freezer cameras, different sides and angles, background removed (see an approved product).') },
   { key: 'horizontal', short: t('side'), label: t('Model photos — side view'), required: false, hint: t('Optional.') },
   { key: 'low', short: t('low'), label: t('Model photos — low angle'), required: false, hint: t('Optional.') },
 ];
@@ -405,15 +405,15 @@ const editingPlanned = ref(false);
 const copied = ref(false);
 watch(() => props.data.planned_barcode, () => { editingPlanned.value = false; plannedInput.value = ''; });
 function savePlanned() {
-  post(`/products/${props.productId}/zijia-barcode`, { action: 'set', code: plannedInput.value.trim() });
+  post(`/products/${props.productId}/provider-barcode`, { action: 'set', code: plannedInput.value.trim() });
 }
 function linkSuggestion(s) {
-  if (!confirm(t('Link this product to Zijia\'s ":name" (:code)?', { name: s.name, code: s.product_code }))) return;
-  post(`/products/${props.productId}/zijia-barcode`, { action: 'set', code: s.product_code });
+  if (!confirm(t('Link this product to the service provider\'s ":name" (:code)?', { name: s.name, code: s.product_code }))) return;
+  post(`/products/${props.productId}/provider-barcode`, { action: 'set', code: s.product_code });
 }
 function clearPlanned() {
   if (!confirm(t('Clear the product code :barcode? The product will then only be linked by its name.', { barcode: plannedBarcode.value }))) return;
-  post(`/products/${props.productId}/zijia-barcode`, { action: 'set', code: '' });
+  post(`/products/${props.productId}/provider-barcode`, { action: 'set', code: '' });
 }
 function startEditPlanned() {
   plannedInput.value = plannedBarcode.value;
@@ -429,7 +429,7 @@ async function copyPlanned() {
   }
 }
 function submit() {
-  if (!confirm(t('Submit ":name" (product code :code) to Zijia for AI modelling?', { name: form.value.sku_name, code: form.value.product_code || t('generated now') }))) return;
+  if (!confirm(t('Submit ":name" (product code :code) to the service provider for AI modelling?', { name: form.value.sku_name, code: form.value.product_code || t('generated now') }))) return;
   post(`/products/${props.productId}/ai-training/submit`, {}, {
     // The page stays where it is, so Zijia's refusal is put in front of the person (it also stays on the page).
     onSuccess: (page) => { if (page.props.flash?.error) alert(page.props.flash.error); },
@@ -440,9 +440,9 @@ function submit() {
 const STATUS = {
   draft: [t('Draft'), 'bg-gray-100 text-gray-700 border-gray-300'],
   no_answer: [t('No answer, send again'), 'bg-amber-50 text-amber-800 border-amber-300'],
-  submitted: [t('Waiting for Zijia'), 'bg-amber-50 text-amber-800 border-amber-300'],
+  submitted: [t('Waiting for the service provider'), 'bg-amber-50 text-amber-800 border-amber-300'],
   approved: [t('Approved'), 'bg-green-50 text-green-700 border-green-300'],
-  rejected: [t('Declined by Zijia'), 'bg-red-50 text-red-700 border-red-300'],
+  rejected: [t('Declined by the service provider'), 'bg-red-50 text-red-700 border-red-300'],
   failed: [t('Error, fix and send again'), 'bg-red-50 text-red-700 border-red-300'],
 };
 function statusLabel(s) { return (STATUS[s] || [s])[0]; }
@@ -452,19 +452,19 @@ function statusPanelClass(s) {
 }
 
 const EVENTS = {
-  'vms4.imported': t('Imported from vms4 (Zijia library) — details and photos copied to mark1'),
-  'vms4.updated': t('Updated from vms4 (changed in Zijia\'s portal)'),
-  'vms4.rejected': t('No longer approved — Zijia rejected our application'),
-  'library.received': t('Received by Zijia — found in their library, waiting for their review'),
+  'vms4.imported': t('Imported from the service provider\'s library — details and photos copied to mark1'),
+  'vms4.updated': t('Updated from their portal (changed in the service provider\'s portal)'),
+  'vms4.rejected': t('No longer approved — the service provider rejected our application'),
+  'library.received': t('Received by the service provider — found in their library, waiting for their review'),
   'draft.created': t('Draft started'),
   'draft.saved': t('Draft saved'),
-  'photos.squared': t('Photos made square (1:1) for Zijia'),
-  'submit.sent': t('Sent to Zijia (sys.sku.sync.put)'),
-  'submit.accepted': t('Zijia accepted the application for review'),
-  'submit.no_answer': t('Zijia gave no answer in time'),
-  'submit.refused': t('Zijia did not accept the application'),
-  'callback.approved': t('Zijia approved (callback received)'),
-  'callback.rejected': t('Zijia rejected (callback received)'),
+  'photos.squared': t('Photos made square (1:1) for the service provider'),
+  'submit.sent': t('Sent to the service provider'),
+  'submit.accepted': t('The service provider accepted the application for review'),
+  'submit.no_answer': t('The service provider gave no answer in time'),
+  'submit.refused': t('The service provider did not accept the application'),
+  'callback.approved': t('The service provider approved (callback received)'),
+  'callback.rejected': t('The service provider rejected (callback received)'),
   'approval.copied': t('Approval copied from the original product'),
   'code.generated': t('Product code generated'),
   'barcode.set': t('Barcode set on the product — on the AI\'s list now'),
@@ -472,8 +472,8 @@ const EVENTS = {
   'barcode.cleared': t('Barcode removed from the product'),
   'barcode.conflict': t('Barcode NOT set — the product has a different one'),
   'barcode.not_ours': t('Product barcode left unchanged'),
-  'barcode.not_in_library': t('Barcode NOT set — not found in Zijia\'s library'),
-  'barcode.library_unreachable': t('Barcode NOT set — Zijia\'s library did not answer'),
+  'barcode.not_in_library': t('Barcode NOT set — not found in the service provider\'s library'),
+  'barcode.library_unreachable': t('Barcode NOT set — the service provider\'s library did not answer'),
 };
 function eventLabel(e) { return EVENTS[e] || e; }
 function optionName(options, id) { return (options.find(o => o.id === id) || {}).name || '—'; }

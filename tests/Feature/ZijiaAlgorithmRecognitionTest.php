@@ -201,7 +201,7 @@ class ZijiaAlgorithmRecognitionTest extends TestCase
 
         $recognition = SmartFreezerRecognition::sole();
         $this->assertSame(SmartFreezerRecognition::STATUS_PENDING, $recognition->status);
-        $this->assertSame("none of this freezer's products has a barcode (Zijia 商品条形码)", $recognition->status_reason);
+        $this->assertSame("none of this freezer's products has a barcode (service provider 商品条形码)", $recognition->status_reason);
         Http::assertNothingSent();
     }
 

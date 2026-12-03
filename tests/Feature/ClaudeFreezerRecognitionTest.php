@@ -883,7 +883,7 @@ class ClaudeFreezerRecognitionTest extends TestCase
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('recognitions.data.0.claude.status', 'done')
                 ->where('recognitions.data.0.claude.items.0.name', 'Basque Cheesecake')
-                ->where('recognitions.data.0.claude.same_as_zijia', true)
+                ->where('recognitions.data.0.claude.same_as_provider', true)
                 ->where('recognitions.data.0.claude.cost_text', 'S$0.18')
                 // Claude counted where no Mac did: HappyIce AI's answer is Claude's (2026-11-19)
                 ->where('dashboard.happyice.by_claude', 1)

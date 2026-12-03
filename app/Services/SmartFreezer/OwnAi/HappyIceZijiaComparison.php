@@ -74,7 +74,7 @@ final class HappyIceZijiaComparison
             'together_judged' => 0, 'together_settle' => 0, 'together_settle_checked' => 0, 'together_settle_wrong' => 0,
             'cost_usd_micros' => (int) $claude->sum('cost_usd_micros'),
             'ours_correct_qty' => 0, 'ours_wrong_qty' => 0, 'ours_unchecked_qty' => 0,
-            'zijia_same_correct_qty' => 0, 'zijia_same_total_qty' => 0,
+            'provider_same_correct_qty' => 0, 'provider_same_total_qty' => 0,
         ];
 
         foreach ($recognitions as $r) {
@@ -101,8 +101,8 @@ final class HappyIceZijiaComparison
                 }
                 if ($zijiaQty !== null) {
                     [$zRight, $zAdjusted, $zUnchecked] = $zijiaQty($r);
-                    $s['zijia_same_correct_qty'] += $zRight;
-                    $s['zijia_same_total_qty'] += $zRight + $zAdjusted + $zUnchecked;
+                    $s['provider_same_correct_qty'] += $zRight;
+                    $s['provider_same_total_qty'] += $zRight + $zAdjusted + $zUnchecked;
                 }
             }
             if ($zijia !== null) {
@@ -140,7 +140,7 @@ final class HappyIceZijiaComparison
         // Two decimals, as the Zijia box's own correct_pct, so the two boxes read alike.
         $pct2 = fn (int $n, int $of) => $of > 0 ? round($n / $of * 100, 2) : null;
         $s['ours_correct_pct'] = $pct2($s['ours_correct_qty'], $s['ours_total_qty']);
-        $s['zijia_same_correct_pct'] = $pct2($s['zijia_same_correct_qty'], $s['zijia_same_total_qty']);
+        $s['provider_same_correct_pct'] = $pct2($s['provider_same_correct_qty'], $s['provider_same_total_qty']);
         $calls = $claude->filter(fn (ClaudeRow $c) => $c->cost_usd_micros !== null)->count();
         $s['cost_text'] = ClaudeCostMoney::text($s['cost_usd_micros']);
         $s['cost_per_session_text'] = $calls > 0 ? ClaudeCostMoney::text(intdiv($s['cost_usd_micros'], $calls)) : null;

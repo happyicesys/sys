@@ -71,10 +71,10 @@ class OwnAiCheckTest extends TestCase
         $lines = collect($this->actingAs($this->checker())->getJson("/ai-recognition/{$this->r->id}/happyice-check")
             ->assertOk()->json('editor.lines'))->keyBy('product_id');
 
-        $this->assertSame(['paid' => 2, 'zijia' => 2, 'happyice' => 2, 'taken' => 2],
-            array_intersect_key($lines[$this->musang->id], array_flip(['paid', 'zijia', 'happyice', 'taken'])));
-        $this->assertSame(['paid' => 0, 'zijia' => 0, 'happyice' => 1, 'taken' => 1],
-            array_intersect_key($lines[$this->grape->id], array_flip(['paid', 'zijia', 'happyice', 'taken'])));
+        $this->assertSame(['paid' => 2, 'provider' => 2, 'happyice' => 2, 'taken' => 2],
+            array_intersect_key($lines[$this->musang->id], array_flip(['paid', 'provider', 'happyice', 'taken'])));
+        $this->assertSame(['paid' => 0, 'provider' => 0, 'happyice' => 1, 'taken' => 1],
+            array_intersect_key($lines[$this->grape->id], array_flip(['paid', 'provider', 'happyice', 'taken'])));
         $this->assertCount(3, $lines, 'the machine\'s other products can be added');
     }
 

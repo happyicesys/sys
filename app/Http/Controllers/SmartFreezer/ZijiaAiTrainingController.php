@@ -86,17 +86,17 @@ class ZijiaAiTrainingController extends Controller
             if ($result['outcome'] === 'set') {
                 dispatch(fn () => app(ZijiaBarcodeSync::class)->importOne($product))->afterResponse();
 
-                return back()->with('success', __('Linked to Zijia\'s ":name" (:code).', ['name' => $result['zijia_name'] ?? '?', 'code' => $code]));
+                return back()->with('success', __('Linked to the service provider\'s ":name" (:code).', ['name' => $result['zijia_name'] ?? '?', 'code' => $code]));
             }
 
             return back()->with('success', $result['outcome'] === 'unreachable'
-                ? __('Saved :code. Zijia did not answer; it is checked again every 30 minutes.', ['code' => $code])
-                : __('Saved :code. Zijia\'s library does not offer it yet; it is checked again every 30 minutes.', ['code' => $code]));
+                ? __('Saved :code. The service provider did not answer; it is checked again every 30 minutes.', ['code' => $code])
+                : __('Saved :code. The service provider\'s library does not offer it yet; it is checked again every 30 minutes.', ['code' => $code]));
         }
 
         return back()->with('success', $code
-            ? __('Barcode for Zijia saved: :barcode. Type it exactly so in their portal.', ['barcode' => $code])
-            : __('Barcode for Zijia cleared.'));
+            ? __('Barcode for the service provider saved: :barcode. Type it exactly so in their portal.', ['barcode' => $code])
+            : __('Barcode for the service provider cleared.'));
     }
 
     public function submit(Request $request, int $productId): RedirectResponse
@@ -108,12 +108,12 @@ class ZijiaAiTrainingController extends Controller
         $application = $this->applications->submit($application, $request->user());
 
         if ($application->status === 'draft') {
-            return back()->with('error', __('Zijia gave no answer, or no reason. They may have received it; send it again as the same application.'));
+            return back()->with('error', __('The service provider gave no answer, or no reason. They may have received it; send it again as the same application.'));
         }
 
         return back()->with($application->status === 'submitted' ? 'success' : 'error',
             $application->status === 'submitted'
-                ? "Submitted to Zijia as application {$application->application_no}. Their approval will update the barcode here."
-                : __('Zijia refused the application: :error', ['error' => $application->last_error]));
+                ? "Submitted to the service provider as application {$application->application_no}. Their approval will update the barcode here."
+                : __('The service provider refused the application: :error', ['error' => $application->last_error]));
     }
 }

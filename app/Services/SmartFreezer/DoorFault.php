@@ -63,7 +63,7 @@ final class DoorFault
             'STORAGE' => __('The controller is low on storage for its videos, so it would not open the door.'),
             'POWER' => __('The controller reported a mains power problem.'),
             'MACHINE' => __('The controller reported a problem with the machine itself.'),
-            'BUSINESS' => __('The controller would not sell: not activated, upgrading, or no network to Zijia.'),
+            'BUSINESS' => __('The controller would not sell: not activated, upgrading, or no network to the service provider.'),
             'SHOPLOCK' => __('The controller still held another shopping session on this door.'),
             'EXCEPTION' => __('The controller hit an unexpected error.'),
             self::NOT_DELIVERED => __('The app\'s open-door command never reached the controller.'),

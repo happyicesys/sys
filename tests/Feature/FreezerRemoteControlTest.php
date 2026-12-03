@@ -290,19 +290,19 @@ class FreezerRemoteControlTest extends TestCase
     {
         // Brian, 2026-11-29: per machine, off = our own HappyIce AI decides the charge (OwnAiJudge reads `zijiaAi`).
         $old = $this->freezer(['code' => 50063, 'apk_version_code' => 63]);
-        $this->assertFalse($this->getJson("/vends/{$old->id}/freezer-controls")->json('supported_zijia_ai'));
+        $this->assertFalse($this->getJson("/vends/{$old->id}/freezer-controls")->json('supported_provider_ai'));
         $this->user->givePermissionTo(Permission::findOrCreate(\App\Http\Controllers\FreezerControlController::DOOR_PERMISSION, 'web'));
-        $this->postJson("/vends/{$old->id}/freezer-controls", ['op' => 'zijiaai', 'args' => ['on' => false]])
+        $this->postJson("/vends/{$old->id}/freezer-controls", ['op' => 'providerai', 'args' => ['on' => false]])
             ->assertStatus(422)->assertJsonFragment(['message' => "This machine's app is too old for this control (needs versionCode 64)."]);
 
         $vend = $this->freezer(['code' => 50064, 'apk_version_code' => 64]);
-        $this->assertTrue($this->getJson("/vends/{$vend->id}/freezer-controls")->json('supported_zijia_ai'));
-        $this->postJson("/vends/{$vend->id}/freezer-controls", ['op' => 'zijiaai', 'args' => ['on' => false]])->assertStatus(202);
+        $this->assertTrue($this->getJson("/vends/{$vend->id}/freezer-controls")->json('supported_provider_ai'));
+        $this->postJson("/vends/{$vend->id}/freezer-controls", ['op' => 'providerai', 'args' => ['on' => false]])->assertStatus(202);
         [, $body] = $this->publishedFrame();
         $this->assertSame('zijiaai', $body['op']);
         $this->assertSame(['on' => false], $body['args']);
         $other = $this->freezer(['code' => 50065, 'apk_version_code' => 64]);
-        $this->postJson("/vends/{$other->id}/freezer-controls", ['op' => 'zijiaai', 'args' => ['on' => 'off']])
+        $this->postJson("/vends/{$other->id}/freezer-controls", ['op' => 'providerai', 'args' => ['on' => 'off']])
             ->assertStatus(422)->assertJsonValidationErrors(['args.on']);
 
         // Who decides a customer's charge is for admins only, like opening the door remotely.
@@ -311,7 +311,7 @@ class FreezerRemoteControlTest extends TestCase
             $staff->givePermissionTo(Permission::findOrCreate($p, 'web'));
         }
         $this->actingAs($staff);
-        $this->postJson("/vends/{$vend->id}/freezer-controls", ['op' => 'zijiaai', 'args' => ['on' => true]])->assertStatus(403);
+        $this->postJson("/vends/{$vend->id}/freezer-controls", ['op' => 'providerai', 'args' => ['on' => true]])->assertStatus(403);
         $this->assertSame(1, FreezerControlCommand::count());
     }
 

@@ -44,6 +44,7 @@ use App\Services\Stock\ChannelQtyAdjuster;
 use App\Services\Stock\QtyAdjustRefused;
 use App\Support\FreezerTestSale;
 use App\Support\Sales\CampaignLabelFilter;
+use App\Support\SupplierName;
 use App\Support\VendCode;
 use Carbon\Carbon;
 use DomainException;
@@ -404,7 +405,7 @@ class FreezerRecognitionController extends Controller
 
         return [
             'status' => $row->status,
-            'reason' => $row->status_reason,
+            'reason' => SupplierName::hide($row->status_reason),
             'items' => collect((array) $row->items)->map(fn ($n, $id) => [
                 'product_id' => (int) $id,
                 'name' => $claude['names'][(int) $id] ?? __('product :id', ['id' => $id]),
@@ -416,7 +417,7 @@ class FreezerRecognitionController extends Controller
             'unusual' => array_values(array_filter((array) (($row->answer ?? [])['unusual'] ?? []), 'is_array')),
             'combined' => ClaudeShadowRecognitionService::combined($row, $r, $counts),
             'verdict' => $row->verdict,
-            'same_as_zijia' => $same($counts['zijia']),
+            'same_as_provider' => $same($counts['zijia']),
             'same_as_person' => $same($counts['person']),
             'confidence' => $row->confidence,
             'needs_review' => $row->needs_review,
@@ -497,7 +498,7 @@ class FreezerRecognitionController extends Controller
             'confidence' => $answer->confidence,
             'auto' => $answer->auto_accept,
             'why_person' => $answer->why_person,
-            'same_as_zijia' => $same($zijia),
+            'same_as_provider' => $same($zijia),
             'same_as_person' => $same($person),
             'model' => $answer->model,
             'seconds' => $answer->latency_ms !== null ? (int) round($answer->latency_ms / 1000) : null,
@@ -864,8 +865,8 @@ class FreezerRecognitionController extends Controller
             'verdict' => $r->verdict,
             // Whose verdict that is (route A): null = Zijia, own_ai = HappyIce AI, zijia_fallback = Zijia because no
             // Mac answered in time; on a row HappyIce AI decides, Zijia's own verdict is zijia_verdict.
-            'judged_by' => $r->judged_by,
-            'zijia_verdict' => $r->judgedByOwnAi() ? $r->zijia_verdict : null,
+            'judged_by' => $r->judged_by === SmartFreezerRecognition::JUDGED_BY_ZIJIA_FALLBACK ? 'provider_fallback' : $r->judged_by,
+            'provider_verdict' => $r->judgedByOwnAi() ? $r->zijia_verdict : null,
             'verdict_lines' => collect((array) $r->verdict_lines)->map(fn ($line) => $line + [
                 'name' => isset($line['product_id']) ? ($names['by_id'][(int) $line['product_id']] ?? null) : null,
             ])->values()->all(),
@@ -1334,7 +1335,7 @@ class FreezerRecognitionController extends Controller
                     continue;
                 }
                 $links[$url] = [
-                    'href' => route('freezer-zijia-videos.show', ['video' => $video->id, 'index' => $index]),
+                    'href' => route('freezer-provider-videos.show', ['video' => $video->id, 'index' => $index]),
                     'seconds' => ($ms = $kept->get(\App\Models\SmartFreezerVideoCopy::hashOf($url))?->duration_ms) !== null ? (int) round($ms / 1000) : null,
                 ];
             }
@@ -1364,7 +1365,7 @@ class FreezerRecognitionController extends Controller
                 }
                 $links[$url] = [
                     'url' => $url,
-                    'href' => route('freezer-zijia-videos.show', ['video' => $video->id, 'index' => $offset + $i]),
+                    'href' => route('freezer-provider-videos.show', ['video' => $video->id, 'index' => $offset + $i]),
                     'seconds' => $copy->duration_ms !== null ? (int) round($copy->duration_ms / 1000) : null,
                 ];
             }

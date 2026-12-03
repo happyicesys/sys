@@ -53,7 +53,7 @@ class ZijiaPlannedBarcode
                 }
                 $listed = $this->listedByZijia($code);
                 if ($listed === null) {
-                    throw new DomainException(__('Zijia\'s library did not answer. Nothing was changed; try again.'));
+                    throw new DomainException(__('The service provider\'s library did not answer. Nothing was changed; try again.'));
                 }
                 if ($listed) {
                     continue;

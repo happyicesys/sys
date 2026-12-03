@@ -354,7 +354,7 @@ class ClaudeShadowRecognitionService
     public static function combined(ClaudeRow $row, ?SmartFreezerRecognition $zijia, array $counts): ?array
     {
         if ($row->status === ClaudeRow::STATUS_SKIPPED && $row->status_reason === self::ZIJIA_MATCHED) {
-            return ['outcome' => CombinedCount::SETTLE, 'reason' => __('Zijia matched the paid order')];
+            return ['outcome' => CombinedCount::SETTLE, 'reason' => __('The service provider matched the paid order')];
         }
         if ($row->status === ClaudeRow::STATUS_SKIPPED && $row->status_reason === self::OWN_AI_MATCHED) {
             return ['outcome' => CombinedCount::SETTLE, 'reason' => __('HappyIce AI matched the paid order')];

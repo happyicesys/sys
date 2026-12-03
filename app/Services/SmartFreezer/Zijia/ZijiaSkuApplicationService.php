@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\User;
 use App\Models\ZijiaSkuApplication;
 use App\Models\ZijiaSkuApplicationEvent;
+use App\Support\SupplierName;
 use DomainException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -75,7 +76,7 @@ class ZijiaSkuApplicationService
             'history' => ZijiaSkuApplication::query()->where('product_id', $product->id)->orderByDesc('id')
                 ->get(['id', 'application_no', 'status', 'source', 'product_code', 'submitted_at', 'decided_at', 'decision_msg', 'last_error'])
                 ->map(fn ($a) => ['id' => $a->id, 'application_no' => $a->application_no, 'status' => $a->state(), 'source' => $a->source, 'product_code' => $a->product_code,
-                    'submitted_at' => $a->submitted_at?->format('ymd h:i a'), 'decided_at' => $a->decided_at?->format('ymd h:i a'), 'decision_msg' => $a->decision_msg])
+                    'submitted_at' => $a->submitted_at?->format('ymd h:i a'), 'decided_at' => $a->decided_at?->format('ymd h:i a'), 'decision_msg' => SupplierName::hide($a->decision_msg)])
                 ->all(),
             'defaults' => $this->defaults($product),
             'categoryOptions' => self::options(self::CATEGORIES),
@@ -281,7 +282,7 @@ class ZijiaSkuApplicationService
     private function assertWritable(?string $currentStatus, bool $startNew): void
     {
         if ($currentStatus === ZijiaSkuApplication::STATUS_SUBMITTED && ! $startNew) {
-            throw ValidationException::withMessages(['application' => __('This product is waiting for Zijia\'s review; it cannot be changed until they answer.')]);
+            throw ValidationException::withMessages(['application' => __('This product is waiting for the service provider\'s review; it cannot be changed until they answer.')]);
         }
     }
 
@@ -368,11 +369,11 @@ class ZijiaSkuApplicationService
             $missing['package_image_url'] = __('A package photo (public https link) is required — upload one here or a product photo above.');
         }
         if (count($pics['high'] ?? []) < 1) {
-            $missing['model_pics.high'] = __('At least one top-view model photo is required (Zijia suggests 5–10).');
+            $missing['model_pics.high'] = __('At least one top-view model photo is required (the service provider suggests 5–10).');
         }
         $notSquare = count(array_filter($this->photoUrls($app), fn (string $url) => ! $this->photos->isSquare($url)));
         if ($notSquare > 0) {
-            $missing['photos.square'] = __(':count photo(s) could not be made square (1:1), which Zijia requires — remove them and upload again.', ['count' => $notSquare]);
+            $missing['photos.square'] = __(':count photo(s) could not be made square (1:1), which the service provider requires — remove them and upload again.', ['count' => $notSquare]);
         }
 
         return $missing;
@@ -410,12 +411,12 @@ class ZijiaSkuApplicationService
         $this->squareCarriedOver($app, $user);
         $app->refresh();
         if (! $this->client->isConfigured()) {
-            throw ValidationException::withMessages(['application' => __('Zijia\'s algorithm service is not configured on this server.')]);
+            throw ValidationException::withMessages(['application' => __('The service provider\'s algorithm service is not configured on this server.')]);
         }
         // Their answer (§7) is refused without our token (audit SF-02), so an application sent
         // without one could never be decided here.
         if ((string) config('smart_freezer.zijia.sku_callback_token') === '') {
-            throw ValidationException::withMessages(['application' => __('ZIJIA_SKU_CALLBACK_TOKEN is not set on this server, so Zijia\'s answer would be refused. Ask an admin to set it, then submit.')]);
+            throw ValidationException::withMessages(['application' => __('The product-approval callback token is not set on this server, so the service provider\'s answer would be refused. Ask an admin to set it, then submit.')]);
         }
 
         // The product code is the one reference both systems share (sync, AI request, AI answer), so none is ever
@@ -589,7 +590,7 @@ class ZijiaSkuApplicationService
             'event' => $event,
             'level' => $level,
             'detail' => $detail ?: null,
-            'user_name' => $user?->name ?? ($event === 'submit.sent' ? null : 'Zijia'),
+            'user_name' => $user?->name ?? ($event === 'submit.sent' ? null : 'Service provider'),
             'created_at' => now(),
         ]);
     }
@@ -631,17 +632,16 @@ class ZijiaSkuApplicationService
             'package_image_url' => $app->package_image_url,
             'model_pics' => array_merge(['high' => [], 'horizontal' => [], 'low' => []], (array) $app->model_pics),
             'attach' => $app->attach,
-            'zijia_sku_id' => $app->zijia_sku_id,
             'sys_sku_id' => $app->sys_sku_id,
-            'decision_msg' => $app->decision_msg,
-            'last_error' => $app->last_error,
+            'decision_msg' => SupplierName::hide($app->decision_msg),
+            'last_error' => SupplierName::hide($app->last_error),
             'submitted_by' => $app->submitter?->name,
             'submitted_at' => $app->submitted_at?->format('ymd h:i a'),
             'decided_at' => $app->decided_at?->format('ymd h:i a'),
             'missing' => $app->isEditable() ? $this->missing($app) : [],
             'events' => $app->events->map(fn (ZijiaSkuApplicationEvent $e) => [
-                'id' => $e->id, 'event' => $e->event, 'level' => $e->level, 'user_name' => $e->user_name,
-                'at' => $e->created_at?->format('ymd h:i a'), 'detail' => $e->detail,
+                'id' => $e->id, 'event' => $e->event, 'level' => $e->level, 'user_name' => SupplierName::hide($e->user_name),
+                'at' => $e->created_at?->format('ymd h:i a'), 'detail' => SupplierName::hideDetail($e->detail),
             ])->all(),
         ];
     }

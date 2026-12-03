@@ -111,7 +111,7 @@ class ZijiaAiTrainingTest extends TestCase
         Http::fake(['algo.test/*' => Http::response(['code' => 500, 'msg' => '包装类型不能为空'])]);
         $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('error', 'Zijia refused the application: 500: 包装类型不能为空');
+            ->assertSessionHas('error', 'The service provider refused the application: 500: 包装类型不能为空');
         Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'algo.test')
             && ! isset(json_decode(json_decode($r->body(), true)['bizContent'], true)['sku']['packageType']));
     }

@@ -350,7 +350,7 @@ You upload the card acquirer's daily report. ConnectVend matches each card line 
 For smart freezers only.
 
 **What it is for**
-Every freezer door visit is filmed. The supplier's AI (Zijia) counts what the customer took, and this page compares that count with what was paid.
+Every freezer door visit is filmed. The service provider's AI counts what the customer took, and this page compares that count with what was paid.
 
 For a card payment on the freezer's T05 terminal, the customer's card is only on hold at first. The final charge follows this check:
 - When the AI count matches what was paid, the customer is charged automatically.
@@ -390,7 +390,7 @@ There is one line per product: **Item**, **Price**, **Paid**, **AI saw**, **Verd
 - **N/A**: the sale failed, so there is nothing to check.
 
 Other notes in this column:
-- **Cannot judge**, **Unknown item** or **No verdict from Zijia**: the AI gave no usable count.
+- **Cannot judge**, **Unknown item** or **No verdict from the service provider**: the AI gave no usable count.
 - **AI result not in yet**: the paid items show, and the AI columns fill in later.
 - **Door error** and **Door did not complete**: the door failed. A timeline shows each try and how long the customer waited.
 - **Adjusted by** (blue): a person changed the count. **Confirmed by** (white): a person agreed with the AI.

@@ -19,7 +19,7 @@
       <div class="-mx-3 sm:-mx-6 lg:-mx-8 my-3">
       <span class="relative z-10 -mb-px inline-block rounded-t-md border border-b-white bg-white px-4 py-1.5 text-sm font-semibold text-gray-800">{{ $t('AI Dashboard') }}</span>
       <div class="bg-white rounded-b-md rounded-tr-md border px-3 md:px-3 py-3">
-        <span class="inline-flex items-center gap-1 text-xs text-gray-500" tabindex="0" v-tooltip="$t('Each row is one Smart Freezer door session: the camera videos Zijia pushed, what their AI saw taken, and how that compares with what the customer paid for. A sale paid on a T05 card terminal settles on its own only when the AI matches what was paid (charged) or saw nothing taken (the hold is released); anything else waits for a person to key in the charge. NETS and QR sales were charged at the machine.')">
+        <span class="inline-flex items-center gap-1 text-xs text-gray-500" tabindex="0" v-tooltip="$t('Each row is one Smart Freezer door session: the camera videos the service provider pushed, what their AI saw taken, and how that compares with what the customer paid for. A sale paid on a T05 card terminal settles on its own only when the AI matches what was paid (charged) or saw nothing taken (the hold is released); anything else waits for a person to key in the charge. NETS and QR sales were charged at the machine.')">
           <InformationCircleIcon class="h-4 w-4" aria-hidden="true" />{{ $t('About this page') }}
         </span>
 
@@ -179,7 +179,7 @@
             </div>
           </div>
           <div class="overflow-hidden rounded-lg bg-gray-100 px-4 py-3 shadow">
-            <p class="text-base font-bold text-gray-800" tabindex="0" v-tooltip="$t('Zijia\'s AI, counted in units: every product unit it saw, not sessions.')">{{ $t('Zijia AI') }}</p>
+            <p class="text-base font-bold text-gray-800" tabindex="0" v-tooltip="$t('The service provider\'s AI, counted in units: every product unit it saw, not sessions.')">{{ $t('Service provider AI') }}</p>
             <div class="mt-1 flex justify-between gap-2">
               <dt tabindex="0" v-tooltip="$t('Units the AI counted right: it matched what was paid, or a person\'s count agreed with it.')">{{ $t('Correct qty') }}:</dt>
               <dd class="font-semibold tabular-nums text-gray-900">
@@ -204,7 +204,7 @@
                Claude counted instead — in UNITS by the Zijia box's rule, so the two boxes read side by side; Zijia's units on
                the same sessions beside it. A trial: it decides nothing. -->
           <div v-if="dashboard.happyice" class="overflow-hidden rounded-lg bg-violet-50 px-4 py-3 shadow">
-            <p class="text-base font-bold text-violet-900" tabindex="0" v-tooltip="$t('HappyIce AI is our own AI: the office Mac counts every session, and Claude counts only when neither Zijia nor the Mac settled it. Counted in units like the Zijia AI box. It never charges, refunds or moves stock.')">{{ $t('HappyIce AI (trial)') }}</p>
+            <p class="text-base font-bold text-violet-900" tabindex="0" v-tooltip="$t('HappyIce AI is our own AI: the office Mac counts every session, and Claude counts only when neither the service provider nor the Mac settled it. Counted in units like the service provider AI box. It never charges, refunds or moves stock.')">{{ $t('HappyIce AI (trial)') }}</p>
             <div class="mt-1 flex justify-between gap-2">
               <dt tabindex="0" v-tooltip="$t('Units HappyIce AI counted right: a person\'s count agreed with it, or it matched what was paid.')">{{ $t('Correct qty') }}:</dt>
               <dd class="font-semibold tabular-nums text-gray-900">
@@ -225,10 +225,10 @@
               <dd class="font-semibold tabular-nums text-gray-900">{{ dashboard.happyice.ours_total_qty.toLocaleString() }}</dd>
             </div>
             <div class="mt-1 flex justify-between gap-2">
-              <dt tabindex="0" v-tooltip="$t('Zijia AI\'s correct units on the same sessions HappyIce AI answered, counted the same way.')">{{ $t('Zijia, same sessions') }}:</dt>
+              <dt tabindex="0" v-tooltip="$t('Service provider AI\'s correct units on the same sessions HappyIce AI answered, counted the same way.')">{{ $t('Service provider, same sessions') }}:</dt>
               <dd class="font-semibold tabular-nums text-gray-900">
-                {{ $t(':n of :of', { n: dashboard.happyice.zijia_same_correct_qty.toLocaleString(), of: dashboard.happyice.zijia_same_total_qty.toLocaleString() }) }}
-                <span v-if="dashboard.happyice.zijia_same_correct_pct !== null" class="text-xs font-normal text-gray-500">({{ dashboard.happyice.zijia_same_correct_pct.toFixed(2) }}%)</span>
+                {{ $t(':n of :of', { n: dashboard.happyice.provider_same_correct_qty.toLocaleString(), of: dashboard.happyice.provider_same_total_qty.toLocaleString() }) }}
+                <span v-if="dashboard.happyice.provider_same_correct_pct !== null" class="text-xs font-normal text-gray-500">({{ dashboard.happyice.provider_same_correct_pct.toFixed(2) }}%)</span>
               </dd>
             </div>
             <div class="mt-1 flex justify-between gap-2 border-t border-violet-200 pt-1">
@@ -280,7 +280,7 @@
       <!-- The Claude trial beside Zijia: which model counts, roughly what a session costs, and whether it is on (Brian, 2026-11-13). -->
       <div v-if="claudeModel" class="-mx-3 sm:-mx-6 lg:-mx-8 mt-3 bg-violet-50 rounded-md border border-violet-200 px-3 py-2">
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-violet-900">
-          <span class="font-medium" tabindex="0" v-tooltip="$t('Claude counts the same videos as a trial, to compare with Zijia. It never charges, refunds or moves stock.')">{{ $t('Claude trial') }}</span>
+          <span class="font-medium" tabindex="0" v-tooltip="$t('Claude counts the same videos as a trial, to compare with the service provider. It never charges, refunds or moves stock.')">{{ $t('Claude trial') }}</span>
           <span v-if="!claudeModel.on" class="rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-700" tabindex="0" v-tooltip="$t('Switched off on the server, or no Anthropic API key is set.')">{{ $t('Off') }}</span>
           <label for="claude-model" class="text-xs text-violet-800">{{ $t('Model') }}</label>
           <select id="claude-model" v-model="claudeModelPick" :disabled="!claudeModel.can_change || claudeModelSaving"
@@ -325,7 +325,7 @@
             <thead>
               <tr class="text-left text-gray-500">
                 <th class="py-1 pr-3 font-medium">{{ $t('Code') }}</th>
-                <th class="py-1 pr-3 font-medium">{{ $t('Zijia') }}</th>
+                <th class="py-1 pr-3 font-medium">{{ $t('Service provider') }}</th>
                 <th class="py-1 pr-3 font-medium">{{ $t('Shown as') }}</th>
                 <th class="py-1 pr-3 font-medium">{{ $t('In plain words') }}</th>
                 <th class="py-1 font-medium">{{ $t('Processed by') }}</th>
@@ -367,7 +367,7 @@
             <span class="inline-flex items-center gap-1"><QuestionMarkCircleIcon class="h-4 w-4 text-gray-400" aria-hidden="true" />{{ $t(CHECK_KINDS.unknown.meaning) }}</span>
           </p>
           <p class="mt-2 text-xs text-gray-500">
-            {{ $t('A finer reason may follow the dash, e.g. "recognition error — 503 goods not listed in the model (商品未上架)": Zijia\'s jsOrderStatus, using the same codes. Any code other than 0 leaves a T05 card hold for a person to key in the charge.') }}
+            {{ $t('A finer reason may follow the dash, e.g. "recognition error — 503 goods not listed in the model (商品未上架)": the service provider\'s jsOrderStatus, using the same codes. Any code other than 0 leaves a T05 card hold for a person to key in the charge.') }}
           </p>
         </div>
       </div>
@@ -402,7 +402,7 @@
                     {{ $t('Verification') }}
                   </TableHeadSort>
                   <TableHead v-if="verdictColumn">
-                    <span class="text-emerald-800" tabindex="0" v-tooltip="$t('HappyIce AI is our own AI on the office Macs. It counts every session first; Claude counts only when neither Zijia nor HappyIce AI settled it. Neither charges, refunds or moves stock.')">{{ $t('HappyIce AI') }}</span>
+                    <span class="text-emerald-800" tabindex="0" v-tooltip="$t('HappyIce AI is our own AI on the office Macs. It counts every session first; Claude counts only when neither the service provider nor HappyIce AI settled it. Neither charges, refunds or moves stock.')">{{ $t('HappyIce AI') }}</span>
                   </TableHead>
                   <TableHead>
                     {{ $t('Sale / Card charge') }}
@@ -454,8 +454,8 @@
                       <span v-if="row.sale?.is_test_sale"
                         class="inline-flex w-fit items-center rounded border border-fuchsia-300 bg-fuchsia-100 px-1 text-[10px] font-bold text-fuchsia-800 hover:cursor-help"
                         :title="$t('Testing Mode sale: every item $0.20, no stock deducted')">{{ $t('TEST') }}</span>
-                      <span class="whitespace-nowrap" :title="$t('Zijia\'s order no for the door session (tradeId sent to the AI)')">
-                        <span class="text-gray-500">Zijia:</span> <span class="font-mono">{{ row.trade_id }}</span>
+                      <span class="whitespace-nowrap" :title="$t('The service provider\'s order no for the door session (tradeId sent to the AI)')">
+                        <span class="text-gray-500">{{ $t('Service provider') }}:</span> <span class="font-mono">{{ row.trade_id }}</span>
                       </span>
                       <span v-if="row.session_ref" class="whitespace-nowrap" :title="$t('Our txnRef (SFREF on the TRADE)')">
                         <span class="text-gray-500">{{ $t('Ours:') }}</span> <span class="font-mono">{{ row.session_ref }}</span>
@@ -491,13 +491,13 @@
                     <div class="mt-2 flex flex-col space-y-1 text-xs">
                       <a v-for="(url, urlIndex) in row.videos" :key="url" :href="row.video_links?.[url]?.href ?? url" target="_blank" rel="noopener noreferrer"
                         class="text-blue-600 hover:underline whitespace-nowrap"
-                        :title="$t('Zijia\'s video, sent to the AI')"
+                        :title="$t('The service provider\'s video, sent to the AI')"
                       >
                         ▶ {{ videoLabel(url, urlIndex) }}<span v-if="row.video_links?.[url]?.seconds != null"> · {{ row.video_links[url].seconds }}s</span>
                       </a>
                       <a v-for="extra in row.extra_videos ?? []" :key="'extra-' + extra.url" :href="extra.href" target="_blank" rel="noopener noreferrer"
                         class="text-blue-600 hover:underline whitespace-nowrap"
-                        :title="$t('Zijia\'s video, not sent to the AI')"
+                        :title="$t('The service provider\'s video, not sent to the AI')"
                       >
                         ▶ {{ videoLabel(extra.url, 0) }}<span v-if="extra.seconds != null"> · {{ extra.seconds }}s</span>
                       </a>
@@ -556,15 +556,15 @@
                     <span v-if="row.judged_by === 'own_ai'"
                       class="mb-1 inline-flex w-fit cursor-help items-center rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800"
                       tabindex="0"
-                      v-tooltip="row.zijia_verdict ? $t('Zijia, beside it: :verdict', { verdict: $t(verdictLabels[row.zijia_verdict] || row.zijia_verdict) }) : $t('Zijia has not answered, or was not asked.')">{{ $t('HappyIce AI decides') }}</span>
-                    <span v-else-if="row.judged_by === 'zijia_fallback'"
-                      class="mb-1 inline-flex w-fit items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">{{ $t('Zijia decided: no HappyIce AI answer in time') }}</span>
+                      v-tooltip="row.provider_verdict ? $t('Service provider, beside it: :verdict', { verdict: $t(verdictLabels[row.provider_verdict] || row.provider_verdict) }) : $t('The service provider has not answered, or was not asked.')">{{ $t('HappyIce AI decides') }}</span>
+                    <span v-else-if="row.judged_by === 'provider_fallback'"
+                      class="mb-1 inline-flex w-fit items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">{{ $t('The service provider decided: no HappyIce AI answer in time') }}</span>
                     <!-- No AI answer yet: the paid items still show below (Brian, 2026-11-14), the AI columns wait. -->
                     <span v-if="row.ai_waiting"
                       :class="['mb-1 inline-flex w-fit cursor-help items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold', row.ai_waiting.long ? 'border-amber-300 bg-amber-100 text-amber-800' : 'border-gray-300 bg-gray-100 text-gray-700']"
                       tabindex="0"
                       v-tooltip="row.ai_waiting.long
-                        ? $t('Zijia usually answers within 10 minutes. These are the items paid for; Adjust Qty opens once the AI result arrives.')
+                        ? $t('The service provider usually answers within 10 minutes. These are the items paid for; Adjust Qty opens once the AI result arrives.')
                         : $t('These are the items paid for. The AI columns fill in when the result arrives.')">
                       <ClockIcon class="h-4 w-4" aria-hidden="true" />{{ $t('AI result not in yet · :time', { time: durationText(row.ai_waiting.seconds) }) }}
                     </span>
@@ -672,8 +672,8 @@
                       <span v-if="row.own_ai.judge_note" class="w-fit text-amber-800">{{ $t('A person decides the charge: :why', { why: row.own_ai.judge_note }) }}</span>
                       <span v-for="item in row.own_ai.items" :key="'o' + item.product_id">{{ item.number }} × {{ item.name }}</span>
                       <span v-if="!row.own_ai.items.length" class="text-gray-600">{{ $t('Nothing taken') }}</span>
-                      <span v-if="row.own_ai.same_as_zijia === true" class="font-semibold text-green-700">{{ $t('Same as Zijia') }}</span>
-                      <span v-else-if="row.own_ai.same_as_zijia === false" class="font-semibold text-red-700">{{ $t('Differs from Zijia') }}</span>
+                      <span v-if="row.own_ai.same_as_provider === true" class="font-semibold text-green-700">{{ $t('Same as the service provider') }}</span>
+                      <span v-else-if="row.own_ai.same_as_provider === false" class="font-semibold text-red-700">{{ $t('Differs from the service provider') }}</span>
                       <span v-if="row.own_ai.same_as_person === true" class="font-semibold text-green-700">{{ $t('Same as the person\'s count') }}</span>
                       <span v-else-if="row.own_ai.same_as_person === false" class="font-semibold text-red-700">{{ $t('Differs from the person\'s count') }}</span>
                       <span v-if="row.own_ai.auto === false" class="w-fit cursor-help text-amber-800" tabindex="0" v-tooltip="row.own_ai.why_person || ''">{{ $t('HappyIce AI: a person should check') }}</span>
@@ -718,8 +718,8 @@
                         <span v-for="item in row.claude.items" :key="item.product_id">{{ item.number }} × {{ item.name }}</span>
                         <span v-for="(item, i) in row.claude.unknown" :key="'u' + i" class="text-amber-800">{{ item.taken }} × {{ item.description }}</span>
                         <span v-if="!row.claude.items.length && !row.claude.unknown.length" class="text-gray-600">{{ $t('Nothing taken') }}</span>
-                        <span v-if="row.claude.same_as_zijia === true" class="font-semibold text-green-700">{{ $t('Same as Zijia') }}</span>
-                        <span v-else-if="row.claude.same_as_zijia === false" class="font-semibold text-red-700">{{ $t('Differs from Zijia') }}</span>
+                        <span v-if="row.claude.same_as_provider === true" class="font-semibold text-green-700">{{ $t('Same as the service provider') }}</span>
+                        <span v-else-if="row.claude.same_as_provider === false" class="font-semibold text-red-700">{{ $t('Differs from the service provider') }}</span>
                         <span v-if="row.claude.same_as_person === true" class="font-semibold text-green-700">{{ $t('Same as the person\'s count') }}</span>
                         <span v-else-if="row.claude.same_as_person === false" class="font-semibold text-red-700">{{ $t('Differs from the person\'s count') }}</span>
                         <!-- Unusual things Claude saw, and what "Zijia counts, Claude names" would do (Brian, 2026-11-15; shadow only). -->
@@ -993,7 +993,7 @@ function verdictNote(row) {
   if (row.failed_session) return null
   if (row.verdict === 'incomplete') return verdictLabels.incomplete
   if (row.verdict === 'unrecognised') return verdictLabels.unrecognised
-  if (!row.verdict && row.algorithm_status !== null) return tk('No verdict from Zijia')
+  if (!row.verdict && row.algorithm_status !== null) return tk('No verdict from the service provider')
 
   return null
 }

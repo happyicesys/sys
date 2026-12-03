@@ -318,14 +318,14 @@ class ZijiaBarcodeSync
         // history says who set it.
         DB::table('user_logs')->insert([
             'user_id' => null,
-            'user_name' => 'Zijia sync',
+            'user_name' => 'Service provider sync',
             'event' => 'updated',
             'auditable_type' => Product::class,
             'auditable_id' => $product->id,
             'changes' => json_encode(['barcode' => [$product->barcode, $barcode]]),
             'source' => 'zijia-sync',
             'ip' => null,
-            'url' => 'smart-freezer:zijia-barcode-sync',
+            'url' => 'smart-freezer:barcode-sync',
             'created_at' => now(),
         ]);
         Log::info('Zijia barcode synced', ['product_id' => $product->id, 'name' => $product->name, 'barcode' => $barcode]);

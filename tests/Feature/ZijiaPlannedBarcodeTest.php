@@ -123,7 +123,7 @@ class ZijiaPlannedBarcodeTest extends TestCase
         $this->assertSame(ZijiaBarcodeSync::OUTCOME_WAITING_FOR_ZIJIA, app(ZijiaBarcodeSync::class)->lastResults()[$eclair->id]['outcome']);
 
         $section = collect(app(CardSettlementHealthCheck::class)->run())->firstWhere('key', 'freezer_no_barcode');
-        $this->assertStringContainsString('waiting for Zijia to approve barcode 2026112901', $section['items'][0]['text']);
+        $this->assertStringContainsString('waiting for the service provider to approve barcode 2026112901', $section['items'][0]['text']);
     }
 
     public function test_barcode_first_then_the_name_when_zijia_does_not_list_the_barcode(): void
@@ -243,8 +243,8 @@ class ZijiaPlannedBarcodeTest extends TestCase
         $product = Product::forceCreate(['code' => 'EZ-101', 'name' => 'Rokka Vanilla Cone', 'operator_id' => 1]);
         $this->registered('Rokka Vanilla Cone（65g）', '8859003200342');
         $this->actingAs($this->user(['read products', 'update products']))
-            ->post("/products/{$product->id}/zijia-barcode", ['action' => 'set', 'code' => '8859003200342'])
-            ->assertSessionHasNoErrors()->assertSessionHas('success', 'Linked to Zijia\'s "Rokka Vanilla Cone（65g）" (8859003200342).');
+            ->post("/products/{$product->id}/provider-barcode", ['action' => 'set', 'code' => '8859003200342'])
+            ->assertSessionHasNoErrors()->assertSessionHas('success', 'Linked to the service provider\'s "Rokka Vanilla Cone（65g）" (8859003200342).');
         $this->assertSame('8859003200342', $product->fresh()->barcode);
         $this->assertTrue(ZijiaSkuApplication::query()->where('product_id', $product->id)->where('source', 'vms4')->exists(), 'details pulled');
     }
@@ -253,7 +253,7 @@ class ZijiaPlannedBarcodeTest extends TestCase
     {
         $product = Product::forceCreate(['code' => 'EZ-102', 'name' => 'Rokka', 'operator_id' => 1]);
         $this->actingAs($this->user(['read products', 'update products']))
-            ->post("/products/{$product->id}/zijia-barcode", ['action' => 'set', 'code' => '2026120399'])->assertSessionHasNoErrors();
+            ->post("/products/{$product->id}/provider-barcode", ['action' => 'set', 'code' => '2026120399'])->assertSessionHasNoErrors();
         $this->assertNull($product->fresh()->barcode);
         $this->assertSame('2026120399', $product->fresh()->zijia_planned_barcode);
     }
@@ -262,18 +262,18 @@ class ZijiaPlannedBarcodeTest extends TestCase
     {
         $product = $this->onFreezer('Italian Coffee Tiramisu Eclair', 'E-02');
         $reader = $this->user(['read products']);
-        $this->actingAs($reader)->post("/products/{$product->id}/zijia-barcode", ['action' => 'set', 'code' => '2026112801'])->assertForbidden();
+        $this->actingAs($reader)->post("/products/{$product->id}/provider-barcode", ['action' => 'set', 'code' => '2026112801'])->assertForbidden();
 
         $editor = $this->user(['read products', 'update products']);
-        $this->actingAs($editor)->post("/products/{$product->id}/zijia-barcode", ['action' => 'set', 'code' => '2026112801'])
+        $this->actingAs($editor)->post("/products/{$product->id}/provider-barcode", ['action' => 'set', 'code' => '2026112801'])
             ->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame('2026112801', $product->fresh()->zijia_planned_barcode);
         $this->assertDatabaseHas('user_logs', ['auditable_type' => Product::class, 'auditable_id' => $product->id, 'user_id' => $editor->id]);
 
-        $this->actingAs($editor)->post("/products/{$product->id}/zijia-barcode", ['action' => 'set', 'code' => 'bad code!'])
+        $this->actingAs($editor)->post("/products/{$product->id}/provider-barcode", ['action' => 'set', 'code' => 'bad code!'])
             ->assertSessionHasErrors('planned_barcode');
 
-        $this->actingAs($editor)->post("/products/{$product->id}/zijia-barcode", ['action' => 'set', 'code' => ''])
+        $this->actingAs($editor)->post("/products/{$product->id}/provider-barcode", ['action' => 'set', 'code' => ''])
             ->assertSessionHasNoErrors();
         $this->assertNull($product->fresh()->zijia_planned_barcode);
     }

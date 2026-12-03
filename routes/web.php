@@ -910,7 +910,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::post('/lookalike-groups/apply', [\App\Http\Controllers\SmartFreezer\LookalikeGroupController::class, 'apply'])
             ->middleware(['can:update products', 'can:admin-access products']);
         // Barcode first in mark1: the barcode to type in Zijia's portal, linked by the 30-minute sync once approved.
-        Route::post('/{id}/zijia-barcode', [\App\Http\Controllers\SmartFreezer\ZijiaAiTrainingController::class, 'plannedBarcode'])
+        Route::post('/{id}/provider-barcode', [\App\Http\Controllers\SmartFreezer\ZijiaAiTrainingController::class, 'plannedBarcode'])
             ->middleware('can:update products')->whereNumber('id');
         // Freezer welcome sketch album: draw versions from the photo, shortlist, pick the live one,
         // delete, or upload a drawing (JSON).
@@ -1551,8 +1551,8 @@ Route::middleware(['auth', 'cors'])->get('/ai-recognition', [\App\Http\Controlle
 Route::middleware(['auth', 'cors'])->get('/freezer-clips/{clip}', [\App\Http\Controllers\SmartFreezer\FreezerClipController::class, 'show'])
     ->name('freezer-clips.show');
 // A Zijia door-session video: their link while it answers, else our own Spaces copy, same gate.
-Route::middleware(['auth', 'cors'])->get('/freezer-zijia-videos/{video}/{index}', [\App\Http\Controllers\SmartFreezer\ZijiaVideoController::class, 'show'])
-    ->whereNumber('index')->name('freezer-zijia-videos.show');
+Route::middleware(['auth', 'cors'])->get('/freezer-provider-videos/{video}/{index}', [\App\Http\Controllers\SmartFreezer\ZijiaVideoController::class, 'show'])
+    ->whereNumber('index')->name('freezer-provider-videos.show');
 // Refund a captured T05 charge, per SKU or whole (AI Recognition + Refund Request pages).
 Route::middleware(['auth', 'cors', 'can:verify refunds'])->prefix('card-refunds')->group(function () {
     Route::get('/intents/{intent}', [\App\Http\Controllers\CardRefundController::class, 'panel'])->name('card-refunds.panel');

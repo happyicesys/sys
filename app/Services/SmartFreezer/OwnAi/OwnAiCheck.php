@@ -63,12 +63,12 @@ class OwnAiCheck
             'code' => $products[$id]->code ?? null,
             'photo' => ($products[$id] ?? null)?->thumbnail?->full_url,
             'paid' => $paid[$id] ?? 0,
-            'zijia' => $zijia[$id] ?? 0,
+            'provider' => $zijia[$id] ?? 0,
             'happyice' => $own[$id] ?? 0,
             'taken' => $start[$id] ?? 0,
         ], $ids);
         usort($lines, function (array $a, array $b) {
-            $used = fn (array $l) => $l['paid'] + $l['zijia'] + $l['happyice'] + $l['taken'] > 0;
+            $used = fn (array $l) => $l['paid'] + $l['provider'] + $l['happyice'] + $l['taken'] > 0;
 
             return [$used($b), $a['name']] <=> [$used($a), $b['name']];
         });
@@ -77,7 +77,7 @@ class OwnAiCheck
             'recognition_id' => $r->id,
             'order_id' => $sale?->order_id,
             'answered' => $answer !== null,
-            'zijia_answered' => $r->verdict !== null,
+            'provider_answered' => $r->verdict !== null,
             'lines' => $lines,
             'max_units' => self::MAX_UNITS,
             'check' => $check ? $this->summary($check) : null,

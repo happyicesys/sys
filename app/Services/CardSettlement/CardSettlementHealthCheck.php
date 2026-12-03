@@ -268,13 +268,13 @@ class CardSettlementHealthCheck
             $outcome = $outcomes[$p['product_id']] ?? [];
             $suggestion = $p['suggestions'][0] ?? null;
             $why = match (true) {
-                $p['reason'] === ZijiaSkuLinks::REASON_BARCODE_UNKNOWN => "barcode {$p['barcode']} is not in Zijia's library, so they refuse every session of a freezer carrying it",
-                ($outcome['outcome'] ?? '') === ZijiaBarcodeSync::OUTCOME_PLANNED_TAKEN => "its barcode {$outcome['planned']} is approved in Zijia but already on product ".implode(', ', (array) ($outcome['candidates'] ?? [])).' — fix one of them on Product → Edit',
-                $p['reason'] === ZijiaSkuLinks::REASON_WAITING_FOR_ZIJIA => "waiting for Zijia to approve barcode {$p['planned_barcode']} (check it was typed exactly so in their portal)",
-                ($outcome['outcome'] ?? '') === 'ambiguous' => 'several products with this name in Zijia\'s library ('.implode(', ', (array) ($outcome['candidates'] ?? [])).') — pick the right one on SKU Links',
-                ($outcome['outcome'] ?? '') === 'unreachable' => 'Zijia\'s library did not answer',
-                $suggestion !== null => "possible match in Zijia's library, \"{$suggestion['name']}\" ({$suggestion['product_code']}) — confirm it on SKU Links",
-                default => 'not registered with Zijia yet',
+                $p['reason'] === ZijiaSkuLinks::REASON_BARCODE_UNKNOWN => "barcode {$p['barcode']} is not in the service provider's library, so they refuse every session of a freezer carrying it",
+                ($outcome['outcome'] ?? '') === ZijiaBarcodeSync::OUTCOME_PLANNED_TAKEN => "its barcode {$outcome['planned']} is approved at the service provider but already on product ".implode(', ', (array) ($outcome['candidates'] ?? [])).' — fix one of them on Product → Edit',
+                $p['reason'] === ZijiaSkuLinks::REASON_WAITING_FOR_ZIJIA => "waiting for the service provider to approve barcode {$p['planned_barcode']} (check it was typed exactly so in their portal)",
+                ($outcome['outcome'] ?? '') === 'ambiguous' => 'several products with this name in the service provider\'s library ('.implode(', ', (array) ($outcome['candidates'] ?? [])).') — pick the right one on SKU Links',
+                ($outcome['outcome'] ?? '') === 'unreachable' => 'The service provider\'s library did not answer',
+                $suggestion !== null => "possible match in the service provider's library, \"{$suggestion['name']}\" ({$suggestion['product_code']}) — confirm it on SKU Links",
+                default => 'not registered with the service provider yet',
             };
             $items[] = ['text' => "{$p['code']} {$p['name']} (product #{$p['product_id']}): {$why}", 'url' => $base.'/ai-recognition/sku-links'];
         }
@@ -297,16 +297,16 @@ class CardSettlementHealthCheck
                     ZijiaSkuApprovalService::OUTCOME_NO_PRODUCT => 'no mark1 product with this code',
                     ZijiaSkuApprovalService::OUTCOME_AMBIGUOUS => 'several mark1 products with this code',
                     ZijiaSkuApprovalService::OUTCOME_UNKNOWN_STATUS => 'unknown audit status "'.$n->audit_status.'"',
-                    ZijiaSkuApprovalService::OUTCOME_NOT_IN_LIBRARY => 'approved barcode not found in Zijia\'s library (not applied)',
-                    ZijiaSkuApprovalService::OUTCOME_UNREACHABLE => 'Zijia\'s library did not answer (not applied; the 30-minute sync will retry)',
-                    ZijiaSkuApprovalService::OUTCOME_NAME_DIFFERS => 'Zijia\'s library names this barcode as a different product (not applied)',
-                    ZijiaSkuApprovalService::OUTCOME_STILL_IN_LIBRARY => 'rejection of a barcode Zijia\'s library still lists (not cleared)',
+                    ZijiaSkuApprovalService::OUTCOME_NOT_IN_LIBRARY => 'approved barcode not found in the service provider\'s library (not applied)',
+                    ZijiaSkuApprovalService::OUTCOME_UNREACHABLE => 'The service provider\'s library did not answer (not applied; the 30-minute sync will retry)',
+                    ZijiaSkuApprovalService::OUTCOME_NAME_DIFFERS => 'The service provider\'s library names this barcode as a different product (not applied)',
+                    ZijiaSkuApprovalService::OUTCOME_STILL_IN_LIBRARY => 'rejection of a barcode the service provider\'s library still lists (not cleared)',
                     ZijiaSkuApprovalService::OUTCOME_REFUSED_NO_TOKEN => 'refused: ZIJIA_SKU_CALLBACK_TOKEN is not set on this server',
                     default => 'push without product code or barcode',
                 }), 'url' => null])
             ->all();
 
-        return ['key' => 'zijia_sku_push', 'title' => 'Zijia product approvals mark1 could not apply', 'action' => 'Set the barcode on the right product by hand, or tell Zijia what is wrong with the push.', 'items' => $items];
+        return ['key' => 'zijia_sku_push', 'title' => 'Service provider product approvals mark1 could not apply', 'action' => 'Set the barcode on the right product by hand, or tell the service provider what is wrong with the push.', 'items' => $items];
     }
 
     protected function foreignMatches(Carbon $from, string $base): array

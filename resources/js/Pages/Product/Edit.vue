@@ -763,7 +763,7 @@
           <span v-else class="text-gray-500">{{ $t('None') }}</span>
           <Link href="/products/lookalike-groups" class="ml-auto text-sm font-medium text-indigo-600 hover:underline">{{ $t('Manage look-alike groups') }}</Link>
         </div>
-        <ZijiaAiTraining
+        <FreezerAiTraining
           v-if="aiTraining && product && product.id"
           :product-id="product.id"
           :data="aiTraining"
@@ -790,7 +790,7 @@ import moment from 'moment';
 import MultiSelect from '@/Components/MultiSelect.vue';
 import ReplicateProduct from '@/Components/Product/ReplicateProduct.vue';
 import FlavourBinding from '@/Pages/Product/FlavourBinding.vue';
-import ZijiaAiTraining from '@/Pages/Product/ZijiaAiTraining.vue';
+import FreezerAiTraining from '@/Pages/Product/FreezerAiTraining.vue';
 import WelcomeSketch from '@/Pages/Product/WelcomeSketch.vue';
 import { ArrowUturnLeftIcon, BackspaceIcon, CheckCircleIcon, FolderMinusIcon, FolderPlusIcon, PlusCircleIcon, RectangleStackIcon } from '@heroicons/vue/20/solid';
 import { ref, onMounted, watch, computed } from 'vue';
