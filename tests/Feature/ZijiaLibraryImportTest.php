@@ -123,8 +123,9 @@ class ZijiaLibraryImportTest extends TestCase
 
     public function test_a_draft_being_worked_on_stays_the_current_application(): void
     {
-        $draft = ZijiaSkuApplication::query()->create(['product_id' => $this->chocolate->id, 'application_no' => '1', 'status' => 'draft', 'source' => 'mark1']);
         $this->import();
+        $draft = ZijiaSkuApplication::query()->create(['product_id' => $this->chocolate->id, 'application_no' => '1', 'status' => 'draft', 'source' => 'mark1']);
+        $this->import(); // refreshed later
 
         $this->assertSame($draft->id, app(ZijiaSkuApplicationService::class)->current($this->chocolate)->id);
     }

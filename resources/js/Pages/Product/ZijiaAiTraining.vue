@@ -16,7 +16,8 @@
       <div v-if="app" class="flex flex-wrap items-center gap-2 text-xs">
         <span class="rounded px-2 py-0.5 font-semibold border" :class="statusClass(app.status)">{{ statusLabel(app.status) }}</span>
         <span v-if="app.source === 'vms4'" class="rounded px-2 py-0.5 font-semibold border bg-indigo-50 text-indigo-700 border-indigo-300"
-              :title="$t('Approved in Zijia\'s vms4 portal; details and photos mirrored from their library')">{{ $t('Imported from vms4') }}</span>
+              
+              :title="$t('Created in Zijia\'s portal, not submitted by us')">{{ $t('From Zijia\'s portal') }}</span>
         <span class="text-gray-500">{{ $t('Application') }} <span class="font-mono">{{ app.application_no }}</span></span>
       </div>
     </div>
@@ -79,7 +80,8 @@
         {{ $t('The barcode') }} <span class="font-mono">{{ app.product_code }}</span> {{ $t('is set on the product when they approve.') }}
       </div>
       <div v-else-if="app.status === 'approved' && app.source === 'vms4'">
-        {{ $t('Approved in Zijia\'s vms4 portal. Details and photos below are mirrored from their library (last changed there :time) and kept in step every 30 minutes.', { time: app.library_updated_at || $t('unknown') }) }}
+        <div class="font-semibold">{{ $t('From Zijia\'s portal, not submitted by us. It cannot be edited, sent or withdrawn here; changes are made in their portal.') }}</div>
+        {{ $t('Details and photos below are mirrored from their library (last changed there :time) and kept in step every 30 minutes.', { time: app.library_updated_at || $t('unknown') }) }}
         {{ $t('Barcode') }} <span class="font-mono">{{ app.product_code }}</span> {{ $t('is on the AI\'s list.') }}
         <span v-if="productBarcode !== app.product_code" class="block text-red-700">
           {{ $t('The product\'s barcode is :barcode — see the log below.', { barcode: productBarcode || $t('empty') }) }}
@@ -93,13 +95,15 @@
       </div>
       <div v-else-if="app.status === 'rejected'">
         {{ $t('Rejected by Zijia :time:', { time: app.decided_at }) }} <span class="font-medium">{{ app.decision_msg || $t('no reason given') }}</span>
+        <span class="block">{{ $t('Tell Zijia\'s reviewer what to correct. They change it on their side and approve it, and this page follows. Sending it again may be declined as a duplicate.') }}</span>
       </div>
       <div v-else-if="app.status === 'failed'">
         {{ $t('Zijia did not accept the submission:') }} <span class="font-medium">{{ app.last_error }}</span>
+        <span class="block">{{ $t('Fix what Zijia says, then send it again.') }}</span>
       </div>
-      <div v-if="canEdit && app.status !== 'submitted'" class="pt-1">
+      <div v-if="canEdit && app.status !== 'submitted' && app.source !== 'vms4'" class="pt-1">
         <Button type="button" class="bg-sky-700 hover:bg-sky-800 text-white disabled:opacity-50 disabled:cursor-not-allowed" :disabled="busy" @click="startNew">
-          {{ $t('Start a new application') }}
+          {{ app.status === 'failed' ? $t('Fix and send again') : $t('Start a new application') }}
         </Button>
         <span class="ml-2 text-xs text-gray-500">{{ $t('Copies this one into a new draft (new pack, photos, or a fix after rejection).') }}</span>
       </div>
@@ -224,7 +228,7 @@
         </ul>
       </div>
       <div v-if="app && app.last_error" class="sm:col-span-6 rounded border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
-        {{ $t('Zijia gave no answer in time (sent :time). They may have received it: their library is checked every 5 minutes. Submit again to send the same application.', { time: app.submitted_at || '' }) }}
+        {{ $t('Zijia gave no answer in time (sent :time). They may have received it: their library is checked every 5 minutes. Send it again any time: it goes as the same application.', { time: app.submitted_at || '' }) }}
         <div class="mt-1 text-xs break-all">{{ app.last_error }}</div>
       </div>
       <div v-if="err('application')" class="sm:col-span-6 text-sm text-red-600">{{ err('application') }}</div>
@@ -236,7 +240,7 @@
         </Button>
         <Button type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-40 disabled:cursor-not-allowed" :disabled="busy || !app || !data.configured || dirty" @click="submit"
                 :title="dirty ? $t('Save the draft first') : ''">
-          {{ $t('Submit to Zijia') }}
+          {{ app && app.status === 'no_answer' ? $t('Send again') : $t('Submit to Zijia') }}
         </Button>
       </div>
       <p v-if="canEdit && dirty" class="sm:col-span-6 text-right text-xs text-gray-500">{{ $t('Unsaved changes — save the draft, then submit.') }}</p>
@@ -264,7 +268,7 @@
     <div v-if="data.history.length > 1" class="mt-3 text-xs text-gray-600">
       <span class="font-semibold">{{ $t('Earlier applications:') }}</span>
       <span v-for="h in data.history.slice(1)" :key="h.id" class="ml-2">
-        <span class="font-mono">{{ h.application_no }}</span> {{ statusLabel(h.status) }}<span v-if="h.source === 'vms4'"> (vms4)</span><span v-if="h.decided_at"> {{ h.decided_at }}</span>
+        <span class="font-mono">{{ h.application_no }}</span> {{ statusLabel(h.status) }}<span v-if="h.source === 'vms4'"> ({{ $t('Zijia\'s portal') }})</span><span v-if="h.decided_at"> {{ h.decided_at }}</span>
       </span>
     </div>
   </div>
@@ -435,10 +439,11 @@ function submit() {
 
 const STATUS = {
   draft: [t('Draft'), 'bg-gray-100 text-gray-700 border-gray-300'],
+  no_answer: [t('No answer, send again'), 'bg-amber-50 text-amber-800 border-amber-300'],
   submitted: [t('Waiting for Zijia'), 'bg-amber-50 text-amber-800 border-amber-300'],
   approved: [t('Approved'), 'bg-green-50 text-green-700 border-green-300'],
-  rejected: [t('Rejected'), 'bg-red-50 text-red-700 border-red-300'],
-  failed: [t('Not accepted'), 'bg-red-50 text-red-700 border-red-300'],
+  rejected: [t('Declined by Zijia'), 'bg-red-50 text-red-700 border-red-300'],
+  failed: [t('Error, fix and send again'), 'bg-red-50 text-red-700 border-red-300'],
 };
 function statusLabel(s) { return (STATUS[s] || [s])[0]; }
 function statusClass(s) { return (STATUS[s] || [s, 'bg-gray-100 text-gray-700 border-gray-300'])[1]; }

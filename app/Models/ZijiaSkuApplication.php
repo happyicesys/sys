@@ -86,6 +86,18 @@ class ZijiaSkuApplication extends Model
             ->keys()->map(fn ($code) => (string) $code)->values()->all();
     }
 
+    /** Sent, and neither an answer nor a reason came back: sent again as it is, under the same number. */
+    public function isUnanswered(): bool
+    {
+        return $this->status === self::STATUS_DRAFT && $this->submitted_at !== null && filled($this->last_error);
+    }
+
+    /** What a person is shown (Brian, 2026-12-03): the status, with an unanswered send told apart from a draft. */
+    public function state(): string
+    {
+        return $this->isUnanswered() ? 'no_answer' : $this->status;
+    }
+
     public function isEditable(): bool
     {
         return $this->status === self::STATUS_DRAFT;

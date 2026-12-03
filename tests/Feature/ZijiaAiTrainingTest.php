@@ -183,7 +183,7 @@ class ZijiaAiTrainingTest extends TestCase
     {
         $app = $this->fullDraft();
         $answers = [null, ['code' => 0, 'msg' => '提交审核成功', 'data' => ['skuId' => 'SKU-77']]];
-        Http::fake(['algo.test/api/algorithm/api' => function () use (&$answers) {
+        Http::fake(['algo.test/core/*' => Http::response(['list' => [], 'totalCount' => 0, 'totalPage' => 0, 'currentPage' => 1]), 'algo.test/api/algorithm/api' => function () use (&$answers) {
             $answer = array_shift($answers);
 
             return $answer ? Http::response($answer) : throw new \Illuminate\Http\Client\ConnectionException('cURL error 28: Operation timed out');
@@ -385,7 +385,7 @@ class ZijiaAiTrainingTest extends TestCase
         $app = $this->fullDraft();
         $this->save(['product_code' => ''])->assertSessionHasNoErrors();
         ZijiaSkuApplication::query()->create(['product_id' => 999, 'application_no' => '1', 'status' => ZijiaSkuApplication::STATUS_SUBMITTED, 'product_code' => '20261203153010']);
-        Http::fake(['algo.test/api/algorithm/api' => Http::sequence()->pushFailedConnection()->push(['code' => 0, 'msg' => 'ok'])]);
+        Http::fake(['algo.test/core/*' => Http::response(['list' => [], 'totalCount' => 0, 'totalPage' => 0, 'currentPage' => 1]), 'algo.test/api/algorithm/api' => Http::sequence()->pushFailedConnection()->push(['code' => 0, 'msg' => 'ok'])]);
 
         $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasNoErrors();
         $this->assertSame('20261203153011', $app->fresh()->product_code, 'taken to the second: the next one');
@@ -410,6 +410,44 @@ class ZijiaAiTrainingTest extends TestCase
         $app->update(['status' => ZijiaSkuApplication::STATUS_FAILED]);
         $this->artisan('smart-freezer:zijia-barcode-sync')->assertSuccessful();
         $this->assertSame('0726436016209', $this->product->fresh()->barcode, 'no application of ours: by name');
+    }
+
+    /** Brian, 2026-12-03: nothing said to fix = simply sent again, under the same number. */
+    public function test_a_refusal_without_any_reason_may_be_sent_again_as_it_is(): void
+    {
+        $app = $this->fullDraft();
+        Http::fake(['algo.test/core/*' => Http::response(['list' => [], 'totalCount' => 0, 'totalPage' => 0, 'currentPage' => 1]),
+            'algo.test/api/algorithm/api' => Http::sequence()->push(['code' => 500, 'msg' => null])->push(['code' => 0, 'msg' => 'ok'])]);
+        $submit = fn () => $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasNoErrors();
+
+        $submit();
+        $this->assertSame('no_answer', $app->fresh()->state());
+        $submit();
+        $this->assertSame('submitted', $app->fresh()->state());
+        $this->assertSame(1, ZijiaSkuApplication::query()->count(), 'the same application');
+    }
+
+    public function test_a_send_they_already_hold_is_not_sent_twice(): void
+    {
+        $this->fakeLibrary('Basque Cheesecake - Chocolate');
+        $app = $this->sentWithoutAnswer();
+        $sent = fn () => $app->events()->where('event', 'submit.sent')->count();
+        $before = $sent();
+        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasNoErrors();
+
+        $this->assertSame('submitted', $app->fresh()->state());
+        $this->assertSame($before, $sent());
+    }
+
+    public function test_a_draft_overtaken_by_the_portal_is_not_the_one_shown(): void
+    {
+        $this->fullDraft();
+        Product::withoutGlobalScopes()->whereKey($this->product->id)->update(['barcode' => '8859003200342']);
+        ZijiaSkuApplication::query()->create(['product_id' => $this->product->id, 'application_no' => 'vms4-1', 'status' => 'approved', 'source' => 'vms4', 'sku_name' => 'x', 'product_code' => '8859003200342']);
+
+        $this->actingAs($this->user)->get("/products/{$this->product->id}/edit")->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('aiTraining.application.source', 'vms4')->where('aiTraining.application.status', 'approved'));
+        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasErrors('application');
     }
 
     private function putOnFreezer(): void

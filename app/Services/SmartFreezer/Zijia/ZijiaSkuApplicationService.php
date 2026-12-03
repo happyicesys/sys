@@ -8,6 +8,7 @@ use App\Models\ZijiaSkuApplication;
 use App\Models\ZijiaSkuApplicationEvent;
 use DomainException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -72,8 +73,8 @@ class ZijiaSkuApplicationService
             'planned_barcode_at' => $product->zijia_planned_barcode_at?->format('Y-m-d H:i'),
             'application' => $current ? $this->present($current) : null,
             'history' => ZijiaSkuApplication::query()->where('product_id', $product->id)->orderByDesc('id')
-                ->get(['id', 'application_no', 'status', 'source', 'product_code', 'submitted_at', 'decided_at', 'decision_msg'])
-                ->map(fn ($a) => ['id' => $a->id, 'application_no' => $a->application_no, 'status' => $a->status, 'source' => $a->source, 'product_code' => $a->product_code,
+                ->get(['id', 'application_no', 'status', 'source', 'product_code', 'submitted_at', 'decided_at', 'decision_msg', 'last_error'])
+                ->map(fn ($a) => ['id' => $a->id, 'application_no' => $a->application_no, 'status' => $a->state(), 'source' => $a->source, 'product_code' => $a->product_code,
                     'submitted_at' => $a->submitted_at?->format('Y-m-d H:i:s'), 'decided_at' => $a->decided_at?->format('Y-m-d H:i:s'), 'decision_msg' => $a->decision_msg])
                 ->all(),
             'defaults' => $this->defaults($product),
@@ -93,9 +94,19 @@ class ZijiaSkuApplicationService
     public function current(Product $product): ?ZijiaSkuApplication
     {
         $query = fn () => ZijiaSkuApplication::query()->with('events', 'submitter:id,name')->where('product_id', $product->id)->latest('id');
+        $open = $query()->whereIn('status', [ZijiaSkuApplication::STATUS_DRAFT, ZijiaSkuApplication::STATUS_SUBMITTED])->first();
 
-        return $query()->whereIn('status', [ZijiaSkuApplication::STATUS_DRAFT, ZijiaSkuApplication::STATUS_SUBMITTED])->first()
-            ?? $query()->first();
+        // Approved in their portal since under the code the product carries: an older draft here was overtaken, and
+        // sending it would only be refused as a duplicate.
+        if ($open?->status === ZijiaSkuApplication::STATUS_DRAFT && filled($product->barcode)) {
+            $portal = $query()->where('source', ZijiaSkuApplication::SOURCE_VMS4)->where('status', ZijiaSkuApplication::STATUS_APPROVED)
+                ->where('product_code', trim((string) $product->barcode))->where('id', '>', $open->id)->first();
+            if ($portal !== null) {
+                return $portal;
+            }
+        }
+
+        return $open ?? $query()->first();
     }
 
     /** The values a new draft starts from: what mark1 already knows about the product. */
@@ -246,9 +257,10 @@ class ZijiaSkuApplicationService
             $source->only(['sku_name', 'brand_name', 'spec', 'category', 'package_type', 'product_code', 'package_image_url', 'model_pics',
                 'zijia_sku_id', 'sys_sku_id', 'decided_at', 'library_entry', 'library_updated_at']) + [
                     'product_id' => $to->id,
-                    'application_no' => self::mirrorNo((string) ($source->sys_sku_id ?: $source->product_code), $to),
+                    'application_no' => $source->source === ZijiaSkuApplication::SOURCE_VMS4
+                        ? self::mirrorNo((string) ($source->sys_sku_id ?: $source->product_code), $to) : $this->newApplicationNo($to),
                     'status' => ZijiaSkuApplication::STATUS_APPROVED,
-                    'source' => ZijiaSkuApplication::SOURCE_VMS4,
+                    'source' => $source->source,
                 ]
         );
         $this->event($copy, 'approval.copied', $user, ['from' => 'replicated from '.$from->code, 'application_no' => $source->application_no]);
@@ -369,6 +381,26 @@ class ZijiaSkuApplicationService
     /** Sends the draft to Zijia (§5). Every outcome is an event; the exact envelope is kept. */
     public function submit(ZijiaSkuApplication $app, ?User $user): ZijiaSkuApplication
     {
+        // One send at a time: a second press while Zijia is slow would make a second application there.
+        $lock = Cache::lock('zijia-sku-submit:'.$app->id, 120);
+        if (! $lock->get()) {
+            throw ValidationException::withMessages(['application' => __('This application is being sent right now. Wait for the answer.')]);
+        }
+        try {
+            $app->refresh();
+            // Sent before without an answer: they may hold it already, so look before sending it again.
+            if ($app->isUnanswered() && $this->receive($app)) {
+                return $app->fresh(['events', 'submitter:id,name']);
+            }
+
+            return $this->send($app, $user);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function send(ZijiaSkuApplication $app, ?User $user): ZijiaSkuApplication
+    {
         if (! $app->isEditable()) {
             throw ValidationException::withMessages(['application' => __('Only a draft can be submitted (this one is :status).', ['status' => $app->status])]);
         }
@@ -424,11 +456,12 @@ class ZijiaSkuApplicationService
                 'last_error' => null,
             ]);
             $this->event($app, 'submit.accepted', null, ['code' => $answer->code, 'msg' => $answer->message, 'answer' => $answer->raw]);
-        } elseif ($answer->code === AlgorithmResponse::TRANSPORT_FAILURE) {
+        } elseif ($answer->code === AlgorithmResponse::TRANSPORT_FAILURE || self::reasonOf($answer) === null) {
             // No answer is not a refusal: they may hold it. It stays this draft, so sending it again keeps its
             // application number (never a second application) and their callback still finds it.
-            $app->update(['last_error' => mb_substr((string) $answer->message, 0, 1000)]);
-            $this->event($app, 'submit.no_answer', null, ['msg' => $answer->message], 'warning');
+            $said = filled($answer->message) ? (string) $answer->message : "{$answer->code}: ".json_encode($answer->raw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $app->update(['last_error' => mb_substr($said, 0, 1000)]);
+            $this->event($app, 'submit.no_answer', null, ['msg' => $said], 'warning');
         } else {
             $reason = filled($answer->message) ? $answer->message : json_encode($answer->raw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             $app->update(['status' => ZijiaSkuApplication::STATUS_FAILED, 'last_error' => mb_substr("{$answer->code}: {$reason}", 0, 1000)]);
@@ -436,6 +469,18 @@ class ZijiaSkuApplicationService
         }
 
         return $app->fresh(['events', 'submitter:id,name']);
+    }
+
+    /** What they said is wrong, in any field they use for it; null = nothing to act on, so it may simply be sent again. */
+    private static function reasonOf(AlgorithmResponse $answer): ?string
+    {
+        foreach ([$answer->message, $answer->raw['error'] ?? null, $answer->raw['message'] ?? null] as $said) {
+            if (is_scalar($said) && filled((string) $said)) {
+                return (string) $said;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -504,25 +549,35 @@ class ZijiaSkuApplicationService
             ->where('submitted_at', '>=', now()->subDays(7))
             ->whereNotNull('product_code')->where('product_code', '!=', '')->orderBy('id')->get();
         foreach ($apps as $app) {
-            $code = trim((string) $app->product_code);
-            $page = $this->client->querySkus(1, 20, null, $code);
-            $entry = collect($page['list'] ?? [])->first(fn ($s) => (string) ($s['productCode'] ?? '') === $code
-                && ZijiaBarcodeSync::normalise((string) ($s['skuName'] ?? '')) === ZijiaBarcodeSync::normalise((string) $app->sku_name));
-            if ($entry === null) {
-                continue;
-            }
-            // Conditional: a person may be sending it again, or their callback may have just decided it.
-            $updated = ZijiaSkuApplication::query()->whereKey($app->id)->where('status', ZijiaSkuApplication::STATUS_DRAFT)
-                ->where('submitted_at', $app->submitted_at)->where('product_code', $app->product_code)
-                ->update(['status' => ZijiaSkuApplication::STATUS_SUBMITTED, 'last_error' => null,
-                    'sys_sku_id' => isset($entry['sysSkuId']) ? (string) $entry['sysSkuId'] : null, 'updated_at' => now()]);
-            if ($updated === 1) {
-                $this->event($app, 'library.received', null, ['library_entry' => $entry]);
-                $found++;
-            }
+            $found += $this->receive($app) ? 1 : 0;
         }
 
         return $found;
+    }
+
+    /** Whether their library holds this unanswered send; then it is waiting for their review. */
+    private function receive(ZijiaSkuApplication $app): bool
+    {
+        $code = trim((string) $app->product_code);
+        if ($code === '') {
+            return false;
+        }
+        $page = $this->client->querySkus(1, 20, null, $code);
+        $entry = collect($page['list'] ?? [])->first(fn ($s) => (string) ($s['productCode'] ?? '') === $code
+            && ZijiaBarcodeSync::normalise((string) ($s['skuName'] ?? '')) === ZijiaBarcodeSync::normalise((string) $app->sku_name));
+        if ($entry === null) {
+            return false;
+        }
+        // Conditional: a person may be sending it again, or their callback may have just decided it.
+        $updated = ZijiaSkuApplication::query()->whereKey($app->id)->where('status', ZijiaSkuApplication::STATUS_DRAFT)
+            ->where('submitted_at', $app->submitted_at)->where('product_code', $app->product_code)
+            ->update(['status' => ZijiaSkuApplication::STATUS_SUBMITTED, 'last_error' => null,
+                'sys_sku_id' => isset($entry['sysSkuId']) ? (string) $entry['sysSkuId'] : null, 'updated_at' => now()]);
+        if ($updated === 1) {
+            $this->event($app, 'library.received', null, ['library_entry' => $entry]);
+        }
+
+        return $updated === 1;
     }
 
     public function event(ZijiaSkuApplication $app, string $event, ?User $user, array $detail = [], string $level = 'info'): void
@@ -561,7 +616,7 @@ class ZijiaSkuApplicationService
         return [
             'id' => $app->id,
             'application_no' => $app->application_no,
-            'status' => $app->status,
+            'status' => $app->state(),
             'source' => $app->source,
             'library_updated_at' => $app->library_updated_at?->format('Y-m-d H:i:s'),
             'editable' => $app->isEditable(),

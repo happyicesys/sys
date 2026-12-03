@@ -77,7 +77,7 @@ class ProductAiPhotosTest extends TestCase
 
         $cell = $this->cells($product)['freezer'];
 
-        $this->assertSame(['approved' => false, 'has_ai' => true, 'photo_url' => 'https://spaces/pack.png', 'photo_count' => 2, 'note' => null, 'missing' => false], $cell);
+        $this->assertSame(['approved' => false, 'portal' => false, 'has_ai' => true, 'photo_url' => 'https://spaces/pack.png', 'photo_count' => 2, 'note' => null, 'missing' => false], $cell);
 
         ZijiaSkuApplication::query()->update(['product_code' => '111']);
         $this->assertTrue($this->cells($product)['freezer']['approved'], 'approved under the code the product carries');

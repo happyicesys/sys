@@ -108,7 +108,7 @@ class ZijiaAiTrainingController extends Controller
         $application = $this->applications->submit($application, $request->user());
 
         if ($application->status === 'draft') {
-            return back()->with('error', __('Zijia gave no answer in time. They may have received it; submit again to send the same application.'));
+            return back()->with('error', __('Zijia gave no answer, or no reason. They may have received it; send it again as the same application.'));
         }
 
         return back()->with($application->status === 'submitted' ? 'success' : 'error',

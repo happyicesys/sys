@@ -1726,6 +1726,10 @@ unrecognised). Rules:
   After each sync `ZijiaSkuLinks::refreshSuggestions` caches "is this the same product in Zijia?" pairs (names compared
   without the trailing size Zijia's reviewer adds, "（65g）"; ≥ 85 %, or ≥ 70 % with the same size; each other's best match
   only), asked on Product → Edit and flagged on Products; a person links. A code keyed in there links at once (`pullPlanned`).
+  **What a person sees** (`ZijiaSkuApplication::state()`, Brian 2026-12-03): Draft · No answer (unanswered, or refused without a
+  reason: the same number is sent again, after a look in their library, one send at a time) · Error (their reason: fix, new
+  number) · Waiting · Approved · Declined (their reviewer corrects it). A `vms4` row is "From Zijia's portal": no control here,
+  and it is shown instead of a draft older than it.
   **Smart Freezer AI Training** (Product → Edit, 2026-10-06; `ZijiaSkuApplicationService`, only
   writer of `zijia_sku_applications` + `zijia_sku_application_events`): staff draft a product's
   modelling application (name, barcode, brand, spec, §5.3 category / package type, package photo,
