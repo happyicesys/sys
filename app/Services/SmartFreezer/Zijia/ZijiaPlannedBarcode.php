@@ -68,6 +68,23 @@ class ZijiaPlannedBarcode
     }
 
     /**
+     * The product code of an application sent without one (Brian, 2026-12-03): the time it is sent, to the second,
+     * moved on while mark1 already knows it. Saved on the application inside the lock, so no two ever share one.
+     *
+     * @throws DomainException with the sentence to show
+     */
+    public function assignTo(ZijiaSkuApplication $app): void
+    {
+        $this->exclusively(function () use ($app) {
+            $at = now();
+            while ($this->knownToMark1($code = $at->format('YmdHis'))) {
+                $at = $at->copy()->addSecond();
+            }
+            $app->update(['product_code' => $code]);
+        });
+    }
+
+    /**
      * A person's own barcode (the EAN-13 printed on the pack, or a code already registered in the portal), or null to
      * clear it. Refused when another product holds it as its barcode or planned barcode.
      *

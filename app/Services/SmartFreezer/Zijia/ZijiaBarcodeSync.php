@@ -74,7 +74,15 @@ class ZijiaBarcodeSync
         // key. Then the name, for a product with none or whose barcode their library does not list yet.
         $results = $this->linkPlanned($unapproved);
         $library = ZijiaLibrarySku::query()->whereNull('dismissed_at')->whereNotIn('product_code', $unapproved)->get()->groupBy('name_key');
+        $waiting = $this->waitingProductIds();
         foreach ($this->productsWithoutBarcode() as $product) {
+            if ($waiting->has($product->id)) {
+                // Sent by us under its own product code: that code and their answer decide it, never a name.
+                $results[$product->id] ??= ['product_id' => $product->id, 'name' => $product->name, 'outcome' => self::OUTCOME_WAITING_FOR_ZIJIA,
+                    'planned' => (string) $waiting[$product->id]];
+
+                continue;
+            }
             $byName = $this->syncOne($product, $library, $unapproved);
             $planned = $results[$product->id] ?? null;
             if ($planned !== null && $byName['outcome'] === 'not_in_library') {
@@ -83,7 +91,7 @@ class ZijiaBarcodeSync
             $results[$product->id] = $byName + ($planned !== null ? ['planned' => $planned['planned']] : []);
         }
         Cache::put(self::RESULT_CACHE_KEY, $results, now()->addDay());
-        $this->linkOffFreezerProducts($library);
+        $this->linkOffFreezerProducts($library, $waiting);
 
         return $results;
     }
@@ -236,8 +244,9 @@ class ZijiaBarcodeSync
      * product, so a name shared by two products waits until one of them is on a freezer.
      *
      * @param  Collection<string, Collection<int, ZijiaLibrarySku>>  $library  by name_key
+     * @param  Collection<int, string>  $waiting  products our own application decides, by id
      */
-    private function linkOffFreezerProducts(Collection $library): void
+    private function linkOffFreezerProducts(Collection $library, Collection $waiting): void
     {
         $linked = Product::withoutGlobalScopes()->whereNotNull('barcode')->where('barcode', '!=', '')->pluck('barcode')
             ->map(fn ($c) => trim((string) $c))->flip();
@@ -253,7 +262,8 @@ class ZijiaBarcodeSync
             ->get(['id', 'name', 'barcode'])->groupBy(fn (Product $p) => self::normalise((string) $p->name));
         foreach ($single as $key => $entries) {
             $named = $products->get($key);
-            if ($named !== null && $named->count() === 1 && blank($named->first()->barcode) && ! $onFreezer->has($named->first()->id)) {
+            if ($named !== null && $named->count() === 1 && blank($named->first()->barcode) && ! $onFreezer->has($named->first()->id)
+                && ! $waiting->has($named->first()->id)) {
                 $this->writeBarcode($named->first(), $entries->first()->product_code);
             }
         }
@@ -286,6 +296,15 @@ class ZijiaBarcodeSync
         Log::info('Zijia barcode synced', ['product_id' => $product->id, 'name' => $product->name, 'barcode' => $barcode]);
 
         return true;
+    }
+
+    /** @return Collection<int, string> product id => product code of its application Zijia is reviewing */
+    private function waitingProductIds(): Collection
+    {
+        return ZijiaSkuApplication::query()->where('source', ZijiaSkuApplication::SOURCE_MARK1)
+            ->where('status', ZijiaSkuApplication::STATUS_SUBMITTED)
+            ->whereNotNull('product_code')->where('product_code', '!=', '')
+            ->pluck('product_code', 'product_id');
     }
 
     /** @return \Illuminate\Support\Collection<int, Product> products on a smart freezer's planogram with no barcode */

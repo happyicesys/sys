@@ -97,7 +97,7 @@
     <!-- What this application was sent / approved with (read-only) -->
     <div v-if="app && !app.editable" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-6 text-sm">
       <div class="sm:col-span-3"><span class="text-gray-500">{{ $t('Name for the AI:') }}</span> {{ app.sku_name }}</div>
-      <div class="sm:col-span-3"><span class="text-gray-500">{{ $t('Barcode:') }}</span> <span class="font-mono">{{ app.product_code }}</span></div>
+      <div class="sm:col-span-3"><span class="text-gray-500">{{ $t('Zijia product code:') }}</span> <span class="font-mono">{{ app.product_code }}</span></div>
       <div class="sm:col-span-2"><span class="text-gray-500">{{ $t('Brand:') }}</span> {{ app.brand_name }}</div>
       <div class="sm:col-span-1"><span class="text-gray-500">{{ $t('Spec:') }}</span> {{ app.spec || '—' }}</div>
       <div class="sm:col-span-3"><span class="text-gray-500">{{ $t('Category / package:') }}</span> {{ optionName(data.categoryOptions, app.category) }} · {{ optionName(data.packageTypeOptions, app.package_type) }}</div>
@@ -123,9 +123,9 @@
         <p class="mt-1 text-xs text-red-600" v-if="err('sku_name')">{{ err('sku_name') }}</p>
       </div>
       <div class="sm:col-span-3">
-        <label class="block text-sm font-medium text-gray-700">{{ $t('Barcode') }} <span class="text-red-600">*</span></label>
-        <input v-model="form.product_code" type="text" :disabled="!canEdit" :placeholder="$t('e.g. :example', { example: '8851932434300' })" class="mt-1 block w-full rounded-md border-gray-300 text-sm font-mono" />
-        <p class="mt-1 text-xs text-gray-500">{{ $t('The barcode printed on the pack (EAN-13). If it has none, a unique code of ours. Set on the product only when Zijia approves.') }}</p>
+        <label class="block text-sm font-medium text-gray-700">{{ $t('Zijia product code') }}</label>
+        <input v-model="form.product_code" type="text" :disabled="!canEdit" :placeholder="$t('Generated when you submit')" class="mt-1 block w-full rounded-md border-gray-300 text-sm font-mono" />
+        <p class="mt-1 text-xs text-gray-500">{{ $t('The code ConnectVend and Zijia both know this product by. Leave it blank and one is made from the time you submit, or type the barcode printed on the pack.') }}</p>
         <p class="mt-1 text-xs text-red-600" v-if="err('product_code')">{{ err('product_code') }}</p>
       </div>
       <div class="sm:col-span-2">
@@ -413,7 +413,7 @@ async function copyPlanned() {
   }
 }
 function submit() {
-  if (!confirm(t('Submit ":name" (barcode :barcode) to Zijia for AI modelling?', { name: form.value.sku_name, barcode: form.value.product_code }))) return;
+  if (!confirm(t('Submit ":name" (product code :code) to Zijia for AI modelling?', { name: form.value.sku_name, code: form.value.product_code || t('generated now') }))) return;
   post(`/products/${props.productId}/ai-training/submit`, {}, {
     // The page stays where it is, so Zijia's refusal is put in front of the person (it also stays on the page).
     onSuccess: (page) => { if (page.props.flash?.error) alert(page.props.flash.error); },
@@ -448,6 +448,7 @@ const EVENTS = {
   'submit.refused': t('Zijia did not accept the application'),
   'callback.approved': t('Zijia approved (callback received)'),
   'callback.rejected': t('Zijia rejected (callback received)'),
+  'code.generated': t('Product code generated'),
   'barcode.set': t('Barcode set on the product — on the AI\'s list now'),
   'barcode.already_set': t('Barcode already on the product'),
   'barcode.cleared': t('Barcode removed from the product'),

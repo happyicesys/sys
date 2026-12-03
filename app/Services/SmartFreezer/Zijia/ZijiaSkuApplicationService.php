@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\User;
 use App\Models\ZijiaSkuApplication;
 use App\Models\ZijiaSkuApplicationEvent;
+use DomainException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -52,6 +53,7 @@ class ZijiaSkuApplicationService
     public function __construct(
         private readonly ZijiaAlgorithmClient $client,
         private readonly ZijiaTrainingPhoto $photos,
+        private readonly ZijiaPlannedBarcode $codes,
     ) {}
 
     /** Everything the Product → Edit section needs. */
@@ -283,9 +285,6 @@ class ZijiaSkuApplicationService
         if (! array_key_exists((int) $app->package_type, self::PACKAGE_TYPES)) {
             $missing['package_type'] = __('Pick a package type.');
         }
-        if (blank($app->product_code)) {
-            $missing['product_code'] = __('Barcode is required: the code printed on the pack (EAN-13), or a unique code of ours if it has none.');
-        }
         if (blank($app->package_image_url) || ! str_starts_with((string) $app->package_image_url, 'https://')) {
             $missing['package_image_url'] = __('A package photo (public https link) is required — upload one here or a product photo above.');
         }
@@ -318,6 +317,17 @@ class ZijiaSkuApplicationService
         // without one could never be decided here.
         if ((string) config('smart_freezer.zijia.sku_callback_token') === '') {
             throw ValidationException::withMessages(['application' => __('ZIJIA_SKU_CALLBACK_TOKEN is not set on this server, so Zijia\'s answer would be refused. Ask an admin to set it, then submit.')]);
+        }
+
+        // The product code is the one reference both systems share (sync, AI request, AI answer), so none is ever
+        // sent without one. Kept on the draft: a resend after no answer carries the same code.
+        if (blank($app->product_code)) {
+            try {
+                $this->codes->assignTo($app);
+            } catch (DomainException $e) {
+                throw ValidationException::withMessages(['application' => $e->getMessage()]);
+            }
+            $this->event($app, 'code.generated', $user, ['product_code' => $app->product_code]);
         }
 
         $pics = array_merge(['high' => [], 'horizontal' => [], 'low' => []], (array) $app->model_pics);

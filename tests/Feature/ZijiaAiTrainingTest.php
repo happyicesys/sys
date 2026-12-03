@@ -378,6 +378,40 @@ class ZijiaAiTrainingTest extends TestCase
         $this->assertSame(ZijiaSkuApplication::STATUS_APPROVED, $mirror->fresh()->status);
     }
 
+    /** Brian, 2026-12-03: no code typed = one made from the time it is sent, the reference both systems share. */
+    public function test_an_application_sent_without_a_product_code_gets_a_unique_timestamp(): void
+    {
+        $this->travelTo('2026-12-03 15:30:10');
+        $app = $this->fullDraft();
+        $this->save(['product_code' => ''])->assertSessionHasNoErrors();
+        ZijiaSkuApplication::query()->create(['product_id' => 999, 'application_no' => '1', 'status' => ZijiaSkuApplication::STATUS_SUBMITTED, 'product_code' => '20261203153010']);
+        Http::fake(['algo.test/api/algorithm/api' => Http::sequence()->pushFailedConnection()->push(['code' => 0, 'msg' => 'ok'])]);
+
+        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasNoErrors();
+        $this->assertSame('20261203153011', $app->fresh()->product_code, 'taken to the second: the next one');
+
+        $this->travel(5)->minutes();
+        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasNoErrors();
+        $this->assertSame('20261203153011', $app->fresh()->product_code, 'a resend keeps its code');
+        $this->assertSame(ZijiaSkuApplication::STATUS_SUBMITTED, $app->fresh()->status);
+        $this->assertSame(1, $app->events()->where('event', 'code.generated')->count());
+    }
+
+    public function test_a_product_zijia_is_reviewing_is_never_linked_by_its_name(): void
+    {
+        $this->fakeLibrary('Basque Cheesecake - Chocolate'); // their entry: our name
+        $this->putOnFreezer();
+        $app = $this->sentWithoutAnswer();
+        $app->update(['status' => ZijiaSkuApplication::STATUS_SUBMITTED, 'product_code' => '20261203153011']); // sent under another code
+
+        $this->artisan('smart-freezer:zijia-barcode-sync')->assertSuccessful();
+        $this->assertNull($this->product->fresh()->barcode);
+
+        $app->update(['status' => ZijiaSkuApplication::STATUS_FAILED]);
+        $this->artisan('smart-freezer:zijia-barcode-sync')->assertSuccessful();
+        $this->assertSame('0726436016209', $this->product->fresh()->barcode, 'no application of ours: by name');
+    }
+
     private function putOnFreezer(): void
     {
         $vend = new \App\Models\Vend;

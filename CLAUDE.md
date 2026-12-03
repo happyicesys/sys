@@ -1714,6 +1714,12 @@ unrecognised). Rules:
   (2) The signed envelope we proposed (2026-10-05), signed like the result callback (enforce:
   unsigned changes nothing), matched by 商品编码 = `products.code`. In both, a code shared by
   several products resolves only to the one on a smart freezer's planogram.
+  **The product code is the one reference both systems share** (Brian, 2026-12-03): Zijia's `productCode` = our
+  `products.barcode` = `goodsList.sn` = the AI answer's `code` (not the portal's 商品编码, which no API returns). An
+  application sent with none gets the time it is sent, `YmdHis` (`ZijiaPlannedBarcode::assignTo`), kept on a resend. While
+  Zijia reviews our application the sync never links that product by name. Zijia, 2026-12-03: the last callback counts,
+  `pass` = usable, `status` is not used, a rejected product is corrected by their reviewer (who may also change a portal
+  product's name and barcode), not submitted again.
   **Smart Freezer AI Training** (Product → Edit, 2026-10-06; `ZijiaSkuApplicationService`, only
   writer of `zijia_sku_applications` + `zijia_sku_application_events`): staff draft a product's
   modelling application (name, barcode, brand, spec, §5.3 category / package type, package photo,
