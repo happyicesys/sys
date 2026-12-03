@@ -323,26 +323,23 @@ class FreezerPasscodeTest extends TestCase
         ));
     }
 
-    public function test_the_assigned_driver_sees_the_code_to_try_and_a_stranger_does_not(): void
+    /** Brian, 2026-12-03: no passcode on an ops job; a freezer behind on codes is read on its machine page. */
+    public function test_an_ops_job_item_gives_no_passcode_and_the_machine_page_names_the_held_code(): void
     {
         $this->save('4821');
         $this->checkIn($this->checkIn(null)->json('version'));
         $this->save('7305');
 
-        $driver = User::factory()->create(['operator_id' => $this->operator->id]);
-        $job = OpsJob::create(['code' => 900200, 'date' => now()->toDateString(), 'status' => 1, 'delivered_by' => $driver->id, 'operator_id' => $this->operator->id]);
+        $staff = User::factory()->create(['operator_id' => $this->operator->id]);
+        $staff->givePermissionTo('update operations', 'update machine-settings');
+        $job = OpsJob::create(['code' => 900200, 'date' => now()->toDateString(), 'status' => 1, 'delivered_by' => $staff->id, 'operator_id' => $this->operator->id]);
         $item = OpsJobItem::create(['ops_job_id' => $job->id, 'vend_id' => $this->vend->id, 'customer_id' => $this->site->id, 'status' => OpsJob::STATUS_PICKED]);
-        $url = "/ops-jobs/items/{$item->id}/freezer-passcode";
 
-        $this->actingAs($driver)->getJson($url)->assertOk()->assertJson([
+        $this->actingAs($staff)->getJson("/ops-jobs/items/{$item->id}/freezer-passcode")->assertNotFound();
+        $this->actingAs($staff)->getJson("/vends/{$this->vend->id}/freezer-passcode")->assertOk()->assertJson([
             'current' => ['code' => '7305'], 'previous' => ['code' => '4821'],
             'freezer' => ['state' => 'older', 'held_code' => '4821'],
         ]);
-        $this->actingAs(User::factory()->create(['operator_id' => $this->operator->id]))->getJson($url)->assertForbidden();
-
-        $foreignOps = User::factory()->create(['operator_id' => $this->other->id]);
-        $foreignOps->givePermissionTo('update operations');
-        $this->actingAs($foreignOps)->getJson($url)->assertNotFound();
     }
 
     public function test_the_machine_page_shows_it_for_the_viewers_own_smart_freezers_only(): void
@@ -369,17 +366,5 @@ class FreezerPasscodeTest extends TestCase
             $this->actingAs($technician)->getJson("/vends/{$machine->id}/freezer-passcode")->assertNotFound();
         }
         $this->actingAs($user(1, 'update machine-settings'))->getJson($url)->assertOk();
-    }
-
-    public function test_an_ops_job_item_of_another_machine_type_has_no_passcode(): void
-    {
-        $ops = User::factory()->create(['operator_id' => $this->operator->id]);
-        $ops->givePermissionTo('update operations');
-        $job = OpsJob::create(['code' => 900201, 'date' => now()->toDateString(), 'status' => 1, 'delivered_by' => $ops->id, 'operator_id' => $this->operator->id]);
-        foreach ([2001 => Vend::MACHINE_TYPE_VENDING_MACHINE, 2002 => Vend::MACHINE_TYPE_SMART_CHILLER] as $code => $type) {
-            $machine = $this->freezer($code, $this->operator, ['machine_type' => $type]);
-            $item = OpsJobItem::create(['ops_job_id' => $job->id, 'vend_id' => $machine->id, 'customer_id' => $this->site->id, 'status' => OpsJob::STATUS_PICKED]);
-            $this->actingAs($ops)->getJson("/ops-jobs/items/{$item->id}/freezer-passcode")->assertForbidden();
-        }
     }
 }

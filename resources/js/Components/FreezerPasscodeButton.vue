@@ -1,14 +1,13 @@
 <template>
   <!--
-    Passcode of one smart freezer's technician pad, for the person standing at it: on an ops job (item page and job page,
-    the Open Door rule) and on Setting/Edit. The codes are fetched on the press, never part of the page; the server
-    decides access and answers for smart freezers only.
+    Passcode of one smart freezer's technician pad, on Setting/Edit only. The codes are fetched on the press,
+    never part of the page; the server decides access and answers for smart freezers only.
   -->
-  <span :class="block ? 'block w-full sm:inline-block sm:w-auto' : ''">
+  <span>
     <Button
       type="button"
       class="bg-white border border-gray-300 text-gray-800 hover:bg-gray-50 flex items-center space-x-1"
-      :class="[compact ? 'text-xs px-2 py-1' : '', block ? 'w-full min-h-[44px] justify-center sm:w-auto sm:min-h-0' : '']"
+      :class="compact ? 'text-xs px-2 py-1' : ''"
       :disabled="busy"
       @click.prevent="show"
     >
@@ -62,10 +61,9 @@ import { useToast } from 'vue-toastification'
 import { t } from '@/i18n'
 
 const props = defineProps({
-  // Where the codes are read: one of the two freezer-passcode routes.
+  // Where the codes are read: the machine freezer-passcode route.
   url: { type: String, required: true },
   machineCode: { type: [Number, String], default: '' },
-  block: { type: Boolean, default: false },
   compact: { type: Boolean, default: false },
 })
 

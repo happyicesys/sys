@@ -8,7 +8,6 @@ use App\Models\OpsJobItem;
 use App\Models\Vend;
 use App\Services\Citybox\RestockPhotoService;
 use App\Services\Freezer\FreezerControlService;
-use App\Services\Freezer\FreezerPasscodes;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -75,14 +74,6 @@ class FreezerOpsJobItemController extends Controller
             ->firstOrFail();
 
         return response()->json($this->present($command));
-    }
-
-    /** The codes to try on this freezer's technician pad; asked for by a press, never part of the page. */
-    public function passcode(Request $request, int $id, FreezerPasscodes $passcodes): JsonResponse
-    {
-        $item = $this->freezerItemOr403($request, $id);
-
-        return response()->json($passcodes->forVend($item->vend))->header('Cache-Control', 'no-store');
     }
 
     /** @return array{cmd_id: string, status: string, message: ?string} */

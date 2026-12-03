@@ -1293,10 +1293,10 @@ current, `code` encrypted AND hidden) and `freezer_passcode_states` (which versi
   an operator with no code keeps the old one. An `operator_id` change on a freezer nudges it (AppServiceProvider).
 - **Show the held code, not just current + previous**: offline across two changes a freezer takes neither. Shown on Operator
   → Edit and, for the person at the freezer, by the "Freezer Passcode" button (`FreezerPasscodeButton.vue`, fetched on the
-  press): Ops Job page row + item page (the Open Door access rule) and Setting/Edit (`GET /vends/{vend}/freezer-passcode`,
-  `update machine-settings`). A code must never enter `OperatorResource`, which every role's dropdowns carry.
-- **Smart freezers only** (Brian, 2026-12-03: "not yet" for vending machines, planned later): buttons hidden and both
-  routes refuse any other machine type.
+  press) on Setting/Edit only (`GET /vends/{vend}/freezer-passcode`, `update machine-settings`; taken off the ops job
+  pages, Brian 2026-12-03). A code must never enter `OperatorResource`, which every role's dropdowns carry.
+- **Smart freezers only** (Brian, 2026-12-03: "not yet" for vending machines, planned later): the button is hidden and
+  its route refuses any other machine type.
 - **The default passcode is 9134** (Brian, 2026-12-03; `FreezerPasscodes::DEFAULT_CODE`): built into every freezer app, it
   opens a freezer that has not received an operator code and is shown as such. Never sent; it changes only with the app.
 - `version` is a ULID, not the row id, so a freezer moved between servers never mistakes another server's code for this one's.
