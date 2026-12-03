@@ -983,6 +983,7 @@
     "Are you sure to unbind this customer?": "确定要解绑此客户吗？",
     "Are you sure to undo Cash Collection?": "确定要撤销收现吗？",
     "Are you sure to undo this status?": "确定要撤销此状态吗？",
+    "Undo Picked? Any stock-take counts not confirmed yet will be lost.": "撤销拣货？尚未确认的盘点数量将会丢失。",
     "Are you sure you want to delete this campaign?": "确定要删除此活动吗？",
     "Are you sure you want to delete this job item? This action cannot be undone.": "确定要删除此任务项吗？此操作无法撤销。",
     "Are you sure you want to delete this voucher, and its binding?": "确定要删除此优惠券及其绑定吗？",

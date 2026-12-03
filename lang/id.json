@@ -984,6 +984,7 @@
     "Are you sure to unbind this customer?": "Yakin ingin melepas ikatan lokasi ini?",
     "Are you sure to undo Cash Collection?": "Yakin ingin membatalkan Pengambilan Tunai?",
     "Are you sure to undo this status?": "Yakin ingin membatalkan status ini?",
+    "Undo Picked? Any stock-take counts not confirmed yet will be lost.": "Batalkan status Diambil? Hitungan stok yang belum dikonfirmasi akan hilang.",
     "Are you sure you want to delete this campaign?": "Yakin ingin menghapus kampanye ini?",
     "Are you sure you want to delete this job item? This action cannot be undone.": "Yakin ingin menghapus item tugas ini? Tindakan ini tidak dapat dibatalkan.",
     "Are you sure you want to delete this voucher, and its binding?": "Yakin ingin menghapus voucher ini beserta ikatannya?",

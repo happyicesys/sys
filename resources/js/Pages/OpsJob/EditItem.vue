@@ -1843,11 +1843,9 @@
                   </span>
                 </Button>
               </Link>
-              <!-- Step c (stock-take) shows only the stock-take: every other action waits until it is confirmed. -->
-              <template v-if="!stockTakeCounting">
               <Button
                   type="button"
-                  class=" px-2 py-2 mt-2 ml-1 text-md  flex space-x-1 bg-red-500 hover:bg-red-700 text-white w-full md:w-fit"
+                  class=" px-2 py-2 mt-2 md:ml-1 text-md  flex space-x-1 bg-red-500 hover:bg-red-700 text-white w-full md:w-fit"
                   @click="onStatusClicked(99)"
                   v-if="(opsJobItem.status < 2 && opsJobItem.status != 99) && permissions.includes('delete operations')"
               >
@@ -1860,7 +1858,7 @@
               </Button>
               <Button
                   type="button"
-                  class=" px-2 py-2 mt-2 ml-1 text-md  flex space-x-1 bg-red-500 hover:bg-red-700 text-white w-full md:w-fit"
+                  class=" px-2 py-2 mt-2 md:ml-1 text-md  flex space-x-1 bg-red-500 hover:bg-red-700 text-white w-full md:w-fit"
                   @click="onStatusClicked(-1)"
                   v-if="opsJobItem.status == 99 && permissions.includes('delete operations')"
               >
@@ -1873,7 +1871,7 @@
               </Button>
               <Button
                   type="button"
-                  class="px-2 py-2 mt-2 ml-1 text-md  flex space-x-1 bg-yellow-400 hover:bg-yellow-500 text-gray-800 w-full md:w-fit disabled:opacity-50 disabled:cursor-wait"
+                  class="px-2 py-2 mt-2 md:ml-1 text-md  flex space-x-1 bg-yellow-400 hover:bg-yellow-500 text-gray-800 w-full md:w-fit disabled:opacity-50 disabled:cursor-wait"
                   @click="onUndoStatusClicked(opsJobItem.id)"
                   :disabled="statusSubmitting"
                   v-if="opsJobItem.status == 3 && permissions.includes('admin-access operations')"
@@ -1887,7 +1885,7 @@
               </Button>
               <Button
                   type="button"
-                  class="px-2 py-2 mt-2 ml-1 text-md  flex space-x-1 bg-yellow-400 hover:bg-yellow-500 text-gray-800 w-full md:w-fit disabled:opacity-50 disabled:cursor-wait"
+                  class="px-2 py-2 mt-2 md:ml-1 text-md  flex space-x-1 bg-yellow-400 hover:bg-yellow-500 text-gray-800 w-full md:w-fit disabled:opacity-50 disabled:cursor-wait"
                   @click="onUndoStatusClicked(opsJobItem.id)"
                   :disabled="statusSubmitting || stockTakeConfirmed"
                   :title="stockTakeConfirmed ? $t('Undo the stock-take first, then Undo Picked.') : ''"
@@ -1902,7 +1900,7 @@
               </Button>
               <Button
                   type="button"
-                  class="px-2 py-2 mt-2 ml-1 text-md flex space-x-1 bg-orange-400 hover:bg-orange-500 text-white w-full md:w-fit"
+                  class="px-2 py-2 mt-2 md:ml-1 text-md flex space-x-1 bg-orange-400 hover:bg-orange-500 text-white w-full md:w-fit"
                   @click="onUndoStockActionClicked()"
                   v-if="opsJobItem.status == 2 && permissions.includes('admin-access operations') && AUTO_PICK_STOCK_ACTIONS.includes(opsJobItem.stock_action_type)"
               >
@@ -1915,7 +1913,7 @@
               </Button>
               <Button
                   type="button"
-                  class="px-2 py-2 mt-2 ml-1 text-md flex space-x-1 bg-red-500 hover:bg-red-700 text-white w-full md:w-fit"
+                  class="px-2 py-2 mt-2 md:ml-1 text-md flex space-x-1 bg-red-500 hover:bg-red-700 text-white w-full md:w-fit"
                   @click="onDeleteClicked()"
                   v-if="opsJobItem.status == 2 && permissions.includes('admin-access operations') && AUTO_PICK_STOCK_ACTIONS.includes(opsJobItem.stock_action_type)"
               >
@@ -1928,7 +1926,7 @@
               </Button>
               <Button
                   type="button"
-                  class="px-2 py-2 mt-2 ml-1 text-md  flex space-x-1 bg-yellow-400 hover:bg-yellow-500 text-gray-800 w-full md:w-fit disabled:opacity-50 disabled:cursor-wait"
+                  class="px-2 py-2 mt-2 md:ml-1 text-md  flex space-x-1 bg-yellow-400 hover:bg-yellow-500 text-gray-800 w-full md:w-fit disabled:opacity-50 disabled:cursor-wait"
                   @click="onUndoStatusClicked(opsJobItem.id)"
                   :disabled="statusSubmitting"
                   v-if="opsJobItem.status == 4 && permissions.includes('admin-access operations')"
@@ -1942,7 +1940,7 @@
               </Button>
               <Button
                   type="button"
-                  class="px-2 py-2 mt-2 ml-1 text-md  flex space-x-1 bg-yellow-400 hover:bg-yellow-500 text-gray-800 w-full md:w-fit disabled:opacity-50 disabled:cursor-wait"
+                  class="px-2 py-2 mt-2 md:ml-1 text-md  flex space-x-1 bg-yellow-400 hover:bg-yellow-500 text-gray-800 w-full md:w-fit disabled:opacity-50 disabled:cursor-wait"
                   @click="onUndoStatusClicked(opsJobItem.id)"
                   :disabled="statusSubmitting"
                   v-if="opsJobItem.status == 98 && permissions.includes('admin-access operations')"
@@ -1954,7 +1952,6 @@
                   </span>
                 </span>
               </Button>
-              </template>
             </span>
             <span v-show="!stockTakeFocus">
               <Button
@@ -2041,6 +2038,8 @@
               </a>
             </span>
           </div>
+          <!-- Phone, counting: keeps Back and Undo Picked clear of the fixed Confirm bar (FreezerStockTakeStep). -->
+          <div v-if="stockTakeCounting" class="h-28 sm:hidden" aria-hidden="true"></div>
 
         </div>
       </div>
@@ -3445,7 +3444,9 @@ function onStatusClicked(nextStatus) {
 }
 
 function onUndoStatusClicked(opsJobItemID) {
-  const approval = confirm(t('Are you sure to undo this status?'));
+  const approval = confirm(stockTakeCounting.value
+    ? t('Undo Picked? Any stock-take counts not confirmed yet will be lost.')
+    : t('Are you sure to undo this status?'));
   if (!approval) {
       return;
   }

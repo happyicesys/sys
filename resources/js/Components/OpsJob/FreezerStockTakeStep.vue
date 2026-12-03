@@ -143,8 +143,7 @@
 
     <!-- Confirm stays in reach on a phone: fixed to the bottom of the screen while step c is open, with the
          reason it is still disabled right above it (the page's scroll containers defeat position: sticky). The
-         spacer keeps the last card clear of the bar. On a wider screen it sits under the table as before. -->
-    <div v-if="!locked" class="h-28 sm:hidden" aria-hidden="true"></div>
+         page's spacer, below its Back button, keeps everything clear of the bar. On a wider screen it sits under the table as before. -->
     <div :class="locked ? '' : 'fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] backdrop-blur sm:static sm:z-auto sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none'">
       <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Button type="button" class="h-11 w-full justify-center px-4 text-base text-white disabled:opacity-60 sm:w-fit"
