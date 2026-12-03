@@ -41,10 +41,10 @@ class MqttService
         ];
     }
 
-    public function publishVend(Vend $vend, $fid, $input)
+    public function publishVend(Vend $vend, $fid, $input, int $jsonFlags = 0)
     {
         $fid = $fid;
-        $content = base64_encode(json_encode($input));
+        $content = base64_encode(json_encode($input, $jsonFlags));
         $contentLength = strlen($content);
         $key = $vend && $vend->private_key ? $vend->private_key : '123456789110138A';
         $md5 = md5($fid.','.$contentLength.','.$content.$key);

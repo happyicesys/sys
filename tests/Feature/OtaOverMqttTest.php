@@ -220,6 +220,20 @@ class OtaOverMqttTest extends TestCase
         $this->assertArrayNotHasKey('data', $frame);
     }
 
+    public function test_a_piece_full_of_slashes_is_no_bigger_on_the_wire_than_any_other(): void
+    {
+        $vend = $this->vend();
+        $this->apk = str_repeat("\xff", 100_000); // base64 "////…", the worst case for JSON escaping
+        $release = $this->publish();
+
+        $frame = $this->chunk($vend, ['rid' => 1, 'ver' => 308, 'sha' => $release->sha256, 'off' => 0, 'len' => 49152]);
+
+        $this->assertSame(substr($this->apk, 0, 49152), base64_decode($frame['data']));
+        $frames = $this->mqtt->publishedTo('CM'.$vend->code);
+        // 49152 x 4/3 x 4/3 + header. 97,596 is the largest frame the IDN socket is known to take whole.
+        $this->assertLessThan(88_000, strlen(end($frames)['message']));
+    }
+
     public function test_chunk_length_is_capped(): void
     {
         $vend = $this->vend();

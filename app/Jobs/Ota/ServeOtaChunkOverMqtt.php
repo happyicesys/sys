@@ -93,11 +93,16 @@ class ServeOtaChunkOverMqtt implements ShouldQueue
             return;
         }
 
+        // Slashes unescaped: json_encode turns every "/" of the base64 into "\/", so a
+        // piece full of 0xFF/0x3F bytes grew from 87 KB to as much as 158 KB on the wire.
+        // php-mqtt writes a frame with ONE fwrite on a non-blocking socket and fails the
+        // job when it does not all fit, so those pieces could hardly ever be sent (IDN
+        // 10030, 862 failures 2026-11-23..12-03). Unescaped, every piece is the same size.
         $mqtt->publishVend($vend, 1, $reply + [
             'off' => $offset,
             'total' => (int) $release->size_bytes,
             'data' => base64_encode($bytes),
-        ]);
+        ], JSON_UNESCAPED_SLASHES);
 
         if ($offset === 0) {
             Log::info('OTA transfer over MQTT started.', ['vend_code' => $vend->code, 'version' => $version]);
