@@ -200,6 +200,30 @@ class ZijiaSkuApplicationService
         return $app->fresh(['events', 'submitter:id,name']);
     }
 
+    /**
+     * A replicated product starts its AI Training with the original's: the same form and photos as a fresh DRAFT
+     * under its own application number. Nothing is sent, and no barcode comes along — one barcode is one product's.
+     * The photos are the original's links (never deleted); a later save squares them into the copy's own folder.
+     */
+    public function copyDraft(Product $from, Product $to, ?User $user): ?ZijiaSkuApplication
+    {
+        $source = $this->current($from);
+        if ($source === null || ZijiaSkuApplication::query()->where('product_id', $to->id)->exists()) {
+            return null;
+        }
+
+        $draft = ZijiaSkuApplication::query()->create(
+            $source->only(['sku_name', 'brand_name', 'spec', 'category', 'package_type', 'package_image_url', 'model_pics']) + [
+                'product_id' => $to->id,
+                'application_no' => $this->newApplicationNo($to),
+                'status' => ZijiaSkuApplication::STATUS_DRAFT,
+            ]
+        );
+        $this->event($draft, 'draft.created', $user, ['from' => 'replicated from '.$from->code, 'application_no' => $source->application_no]);
+
+        return $draft;
+    }
+
     /** @param  ?string  $currentStatus  the status of the application current() would show */
     private function assertWritable(?string $currentStatus, bool $startNew): void
     {

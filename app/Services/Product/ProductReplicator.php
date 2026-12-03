@@ -5,6 +5,9 @@ namespace App\Services\Product;
 use App\Enums\WarehouseQtySource;
 use App\Models\Product;
 use App\Models\UnitCost;
+use App\Models\User;
+use App\Services\Products\WelcomeSketch\ProductWelcomeSketchService;
+use App\Services\SmartFreezer\Zijia\ZijiaSkuApplicationService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -15,9 +18,10 @@ use Illuminate\Validation\ValidationException;
  * limit — is then that operator's own, with no rule to share or split.
  *
  *  - The code must be new in the whole table: CMS quantities, CMS invoices and Zijia all find a product by it.
- *  - Copied: the product's details, photo, labels, UOMs, selling prices and (optional) unit cost.
+ *  - Copied: the product's details, photo, labels, UOMs, selling prices, (optional) unit cost, the Smart Freezer
+ *    AI Training form and photos (as a draft, never sent) and the freezer welcome sketches.
  *  - Not copied, because it belongs to the original: stock, remarks, Available tick, pick limit, sales figures,
- *    CMS link, barcode and Zijia / look-alike links (one barcode is never shared by two products), sketch.
+ *    CMS link, barcode (one barcode is never shared by two products) and look-alike link.
  */
 class ProductReplicator
 {
@@ -28,6 +32,8 @@ class ProductReplicator
         'is_available', 'is_available_updated_at', 'is_available_updated_by',
         'avg_seven_days_count', 'max_ops_job_pick_limit_json', 'is_parent_sku_since',
     ];
+
+    public function __construct(private ZijiaSkuApplicationService $applications, private ProductWelcomeSketchService $sketches) {}
 
     /** @throws ValidationException */
     public function replicate(Product $product, string $code, int $operatorId, WarehouseQtySource $source, bool $withUnitCost, ?int $userId): Product
@@ -88,6 +94,9 @@ class ProductReplicator
                             $row->save();
                         });
                 }
+
+                $this->applications->copyDraft($product, $copy, $userId ? User::withoutGlobalScopes()->find($userId) : null);
+                $this->sketches->copyTo($product, $copy);
 
                 return $copy;
             });

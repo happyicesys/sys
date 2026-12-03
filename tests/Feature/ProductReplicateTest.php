@@ -2,18 +2,26 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\CheckProductWelcomeSketch;
+use App\Jobs\GenerateProductWelcomeSketch;
 use App\Models\CityboxProduct;
 use App\Models\Operator;
 use App\Models\Product;
 use App\Models\ProductMovement;
+use App\Models\ProductWelcomeSketch;
+use App\Models\ProductWelcomeSketchVersion;
 use App\Models\SellingPrice;
 use App\Models\Tag;
 use App\Models\UnitCost;
 use App\Models\Uom;
 use App\Models\User;
+use App\Models\ZijiaSkuApplication;
+use App\Services\Products\WelcomeSketch\ProductWelcomeSketchService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
@@ -193,6 +201,91 @@ class ProductReplicateTest extends TestCase
         $this->u01->productUoms()->create(['uom_id' => $uom->id, 'is_base_uom' => true, 'value' => 24]);
         $this->replicate();
         $this->assertSame([24], $this->copy()->productUoms()->pluck('value')->map(fn ($v) => (int) $v)->all());
+    }
+
+    private function application(array $extra = []): ZijiaSkuApplication
+    {
+        return ZijiaSkuApplication::create($extra + [
+            'product_id' => $this->u01->id, 'application_no' => '111', 'status' => 'approved', 'source' => 'vms4', 'sku_name' => 'AI name', 'brand_name' => 'Walls',
+            'spec' => '120毫升', 'category' => 4, 'package_type' => 3, 'product_code' => '9726436016148', 'package_image_url' => 'https://x.test/pack.jpg',
+            'model_pics' => ['high' => ['https://x.test/h1.jpg', 'https://x.test/h2.jpg'], 'horizontal' => [], 'low' => ['https://x.test/l1.jpg']],
+            'zijia_sku_id' => '9', 'sys_sku_id' => '8', 'submitted_at' => now(), 'decided_at' => now(), 'decision_msg' => 'ok',
+        ]);
+    }
+
+    public function test_the_ai_training_form_and_photos_become_a_fresh_draft_that_is_not_sent(): void
+    {
+        $source = $this->application();
+        $before = DB::table('zijia_sku_applications')->find($source->id);
+        $user = $this->staff();
+        $this->replicate([], $user)->assertSessionHasNoErrors();
+
+        $draft = ZijiaSkuApplication::where('product_id', $this->copy()->id)->sole();
+        $this->assertSame('draft', $draft->status);
+        foreach (['sku_name', 'brand_name', 'spec', 'category', 'package_type', 'package_image_url', 'model_pics'] as $column) {
+            $this->assertEquals($source->$column, $draft->$column, $column);
+        }
+        foreach (['product_code', 'zijia_sku_id', 'sys_sku_id', 'submitted_at', 'decided_at', 'decision_msg', 'library_entry'] as $column) {
+            $this->assertNull($draft->$column, $column);
+        }
+        $this->assertSame('mark1', $draft->fresh()->source);
+        $this->assertNotSame('111', $draft->application_no);
+        $event = $draft->events()->sole();
+        $this->assertSame(['draft.created', 'replicated from U-01', $user->name], [$event->event, $event->detail['from'], $event->user_name]);
+        $this->assertEquals($before, DB::table('zijia_sku_applications')->find($source->id));
+        Http::assertNothingSent();
+    }
+
+    public function test_a_draft_being_worked_on_is_the_one_copied_and_none_is_made_from_nothing(): void
+    {
+        $this->replicate(['code' => 'NONE']);
+        $this->assertSame(0, ZijiaSkuApplication::count());
+
+        $this->application();
+        $this->application(['application_no' => '112', 'status' => 'draft', 'source' => 'mark1', 'sku_name' => 'Newer draft']);
+        $this->application(['application_no' => '113', 'sku_name' => 'Mirror refreshed later']);
+        $this->replicate();
+        $this->assertSame('Newer draft', ZijiaSkuApplication::where('product_id', $this->copy()->id)->sole()->sku_name);
+    }
+
+    public function test_the_welcome_sketches_come_along_with_the_same_one_live(): void
+    {
+        Queue::fake();
+        $version = fn (string $path, string $source, array $extra = []) => ProductWelcomeSketchVersion::forceCreate($extra + [
+            'product_id' => $this->u01->id, 'status' => 'ready', 'source' => $source, 'path' => $path, 'url' => "https://x.test/{$path}", 'reason' => 'upload',
+            'source_photo_url' => 'https://x.test/u01.jpg', 'generated_at' => now(), 'check_status' => 'passed',
+        ]);
+        $version('a.webp', 'generated');
+        $live = $version('b.webp', 'upload');
+        $version('c.webp', 'generated', ['status' => 'failed', 'path' => null, 'url' => null]);
+        ProductWelcomeSketch::create(['product_id' => $this->u01->id, 'version_id' => $live->id, 'status' => 'ready', 'source' => 'upload', 'path' => 'b.webp', 'url' => 'https://x.test/b.webp', 'selected_by' => 7]);
+
+        $this->replicate()->assertSessionHasNoErrors();
+
+        $copy = $this->copy();
+        $this->assertSame(['a.webp', 'b.webp'], ProductWelcomeSketchVersion::where('product_id', $copy->id)->orderBy('id')->pluck('path')->all());
+        $sketch = ProductWelcomeSketch::where('product_id', $copy->id)->sole();
+        $this->assertSame(['b.webp', 'upload', 7], [$sketch->path, $sketch->source, (int) $sketch->selected_by]);
+        $this->assertSame('b.webp', ProductWelcomeSketchVersion::find($sketch->version_id)->path);
+        $this->assertSame($copy->id, (int) ProductWelcomeSketchVersion::find($sketch->version_id)->product_id);
+        $this->assertSame($live->id, (int) ProductWelcomeSketch::where('product_id', $this->u01->id)->sole()->version_id);
+        // Nothing drawn or checked again: both cost money.
+        Queue::assertNotPushed(GenerateProductWelcomeSketch::class);
+        Queue::assertNotPushed(CheckProductWelcomeSketch::class);
+    }
+
+    public function test_deleting_a_copied_drawing_keeps_the_file_the_original_uses(): void
+    {
+        Storage::fake(config('filesystems.default'));
+        Storage::put('a.webp', 'x');
+        foreach (['a.webp', 'b.webp'] as $path) {
+            ProductWelcomeSketchVersion::forceCreate(['product_id' => $this->u01->id, 'status' => 'ready', 'source' => 'generated', 'path' => $path, 'url' => "https://x.test/{$path}", 'reason' => 'x', 'generated_at' => now()]);
+        }
+        $this->replicate();
+        $copied = ProductWelcomeSketchVersion::where('product_id', $this->copy()->id)->where('path', 'a.webp')->sole();
+        app(ProductWelcomeSketchService::class)->deleteVersion($this->copy(), $copied->id);
+
+        Storage::assertExists('a.webp');
     }
 
     public function test_blind_and_citybox_products_are_refused(): void

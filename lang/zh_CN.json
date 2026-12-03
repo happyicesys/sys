@@ -1786,7 +1786,7 @@
     "Cooling demand": "制冷需求",
     "Copied": "已复制",
     "Copied to clipboard.": "已复制到剪贴板。",
-    "Copies the details, photo, labels and selling prices into a new product. Stock, remarks and barcode are not copied.": "将资料、照片、标签和售价复制到新产品。库存、备注和条形码不会复制。",
+    "Copies the details, photo, labels, selling prices, AI training draft and welcome sketch into a new product. Stock, remarks and barcode are not copied.": "将资料、照片、标签、售价、AI 训练草稿和欢迎页手绘图复制到新产品。库存、备注和条形码不会复制。",
     "Copies this one into a new draft (new pack, photos, or a fix after rejection).": "将此申请复制为新草稿（新包装、照片，或被拒后修正）。",
     "Copy": "复制",
     "Copy :label": "复制 :label",

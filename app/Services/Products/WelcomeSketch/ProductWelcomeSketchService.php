@@ -163,6 +163,34 @@ class ProductWelcomeSketchService
         return $versions;
     }
 
+    /**
+     * A replicated product keeps the original's drawings: every finished one in its album, and the same one live.
+     * Rows only — the files are shared (deleteVersion keeps a file another entry holds), nothing is drawn or paid.
+     */
+    public function copyTo(Product $from, Product $to): int
+    {
+        if (ProductWelcomeSketchVersion::query()->where('product_id', $to->id)->exists()) {
+            return 0;
+        }
+
+        $live = ProductWelcomeSketch::query()->where('product_id', $from->id)->first();
+        $copied = 0;
+        foreach (ProductWelcomeSketchVersion::query()->where('product_id', $from->id)->orderBy('id')->get()->filter->isReady() as $version) {
+            $copy = $version->replicate();
+            $copy->product_id = $to->id;
+            $copy->created_at = $version->created_at;
+            $copy->save();
+            $copied++;
+
+            if ($live !== null && $live->hasDrawing() && (int) $live->version_id === $version->id) {
+                $copy->setRelation('product', $to);
+                $this->promote($copy, $live->selected_by);
+            }
+        }
+
+        return $copied;
+    }
+
     /** Use this drawing: the freezers drop it from now on, and automation leaves it alone. */
     public function select(Product $product, int $versionId, ?int $userId): ProductWelcomeSketch
     {
