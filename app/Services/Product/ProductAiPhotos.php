@@ -40,7 +40,7 @@ class ProductAiPhotos
         }
 
         $applications = ZijiaSkuApplication::query()->whereIn('product_id', $ids)->latest('id')
-            ->get(['id', 'product_id', 'status', 'source', 'submitted_at', 'last_error', 'product_code', 'package_image_url', 'model_pics'])->groupBy('product_id');
+            ->get(['id', 'product_id', 'status', 'source', 'submitted_at', 'decided_at', 'last_error', 'product_code', 'package_image_url', 'model_pics'])->groupBy('product_id');
         $catalogue = CityboxProduct::query()->whereIn('product_id', $ids)->latest('id')
             ->get(['id', 'product_id', 'img_url', 'vision_imgs', 'is_delisted', 'citybox_status'])->groupBy('product_id');
         $onFreezer = $this->onMachines($ids, Vend::MACHINE_TYPE_SMART_FREEZER);
@@ -64,17 +64,17 @@ class ProductAiPhotos
     }
 
     /**
-     * Approved under the code the product carries, and whether that came from Zijia's portal (not submitted by us).
+     * Approved under the code the product carries, and when.
      *
      * @param  Collection<int, ZijiaSkuApplication>  $rows  newest first
-     * @return array{approved: bool, portal: bool}
+     * @return array{approved: bool, approved_at: ?string}
      */
     private function approval(Collection $rows, Product $product, bool $listed): array
     {
         $row = ! $listed ? null : $rows->first(fn ($a) => $a->status === ZijiaSkuApplication::STATUS_APPROVED
             && trim((string) $a->product_code) === trim((string) $product->barcode));
 
-        return ['approved' => $row !== null, 'portal' => $row?->source === ZijiaSkuApplication::SOURCE_VMS4];
+        return ['approved' => $row !== null, 'approved_at' => $row?->decided_at?->format('Y-m-d H:i')];
     }
 
     /** @param  Collection<int, ZijiaSkuApplication>  $rows  newest first */
