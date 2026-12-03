@@ -156,6 +156,7 @@
                   :deleteUrl="file => restockPhotoUrl + '/' + file.id"
                   :editable="opsJobItem.status < 4"
                   accept="image/*"
+                  :oneButton="!!opsJobItem.is_smart_freezer"
                   @changed="applyRestockPhotos"
                 />
                 <!-- Then the door (Brian, 2026-12-02): Open Door sits right under the before photo it waits for. -->
@@ -196,7 +197,7 @@
                 <div class="text-sm font-semibold">{{ $t('2. After restock photo') }} <span class="text-xs font-normal">补货后照片</span></div>
                 <div class="text-xs">{{ $t('Appears after Stock In') }}</div>
               </div>
-              <div v-else-if="!stockTakePending" class="rounded-md border p-2" :class="restockPhotos.after.length ? 'border-green-200 bg-green-50' : (opsJobItem.status >= 3 ? 'border-red-300 bg-red-50' : 'border-gray-200')">
+              <div v-else-if="!stockTakePending && !(onePage && opsJobItem.status == 2)" class="rounded-md border p-2" :class="restockPhotos.after.length ? 'border-green-200 bg-green-50' : (opsJobItem.status >= 3 ? 'border-red-300 bg-red-50' : 'border-gray-200')">
                 <div class="text-sm font-semibold text-gray-900">{{ $t('2. After restock photo') }} <span class="text-xs font-normal text-gray-600">补货后照片</span></div>
                 <div class="text-xs mb-1" :class="opsJobItem.status >= 3 ? 'text-red-700' : 'text-gray-500'" v-if="!restockPhotos.after.length">
                   {{ opsJobItem.status >= 3 ? $t('Missing — take it now.') : $t('Take it after the stock is in.') }}
@@ -208,6 +209,7 @@
                   :deleteUrl="file => restockPhotoUrl + '/' + file.id"
                   :editable="opsJobItem.status < 4"
                   accept="image/*"
+                  :oneButton="!!opsJobItem.is_smart_freezer"
                   @changed="applyRestockPhotos"
                 />
               </div>
@@ -218,6 +220,25 @@
               <div v-if="freezerStockTake.door_opened && opsJobItem.status >= 2" class="mb-2 mt-1 flex items-center gap-1.5 text-xs text-gray-600">
                 <span aria-hidden="true">🔓</span>
                 {{ $t('Door opened by :name · :time', { name: freezerStockTake.door_opened.by || '—', time: freezerStockTake.door_opened.at }) }}
+              </div>
+              <!-- One page (Brian + Daniel, 2026-12-03): how many baskets the office ticked, against a third of them. -->
+              <div v-if="showsBasketSummary" class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+                <span>{{ $t('Tick the baskets the driver counts. One tick = stock-take and remove expired/defect for the whole basket.') }}</span>
+                <span v-if="basketTarget > 0" class="rounded-full px-2 py-0.5 text-xs font-semibold"
+                  :class="tickedBaskets.size >= basketTarget ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'">
+                  {{ tickedBaskets.size >= basketTarget ? '✓ ' : '' }}{{ $t('Stock-take target :done / :target', { done: tickedBaskets.size, target: basketTarget }) }}
+                </span>
+                <span v-if="basketTarget > 0" class="text-xs text-sky-700">{{ $t('1/3 of :count baskets on this machine', { count: basketList.length }) }}</span>
+              </div>
+              <div v-if="onePageCounting && countLock" class="mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                🔒 {{ $tc('The office marked :count basket to count.|The office marked :count baskets to count.', tickedBaskets.size) }}
+                <b>{{ countLock }}</b>
+                <button v-if="!needsBeforePhoto" type="button" class="ml-1 underline text-amber-800 hover:text-amber-950" @click.prevent="manualStockTakeStart = true">
+                  {{ $t('Door already open? Start counting') }}
+                </button>
+              </div>
+              <div v-if="onePageCounting && freezerStockTake.undecided_sales > 0" class="mb-3 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+                {{ $tc('This freezer has :count card sale still waiting for the AI or a person. Deciding it later moves the count again.|This freezer has :count card sales still waiting for the AI or a person. Deciding them later moves the count again.', freezerStockTake.undecided_sales) }}
               </div>
               <div v-if="showsTaskSummary" class="mb-3 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
                 {{ $t('Driver tasks marked:') }}
@@ -258,7 +279,7 @@
               />
               <!-- Confirmed stock-take, laid out in lines (Brian, 2026-12-02: it read as one squeezed sentence):
                    title, who/when, the total, its two parts, then Undo on its own. -->
-              <div v-if="stockTakeConfirmed" class="mb-3 overflow-hidden rounded-lg border border-green-200 bg-green-50 text-sm text-green-900">
+              <div v-if="stockTakeConfirmed && !onePage" class="mb-3 overflow-hidden rounded-lg border border-green-200 bg-green-50 text-sm text-green-900">
                 <div class="flex items-start gap-2.5 px-3 pt-3">
                   <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-green-600 text-sm font-bold text-white">✓</span>
                   <div class="min-w-0">
@@ -325,6 +346,7 @@
                     :deleteUrl="file => restockPhotoUrl + '/' + file.id"
                     :editable="true"
                     accept="image/*"
+                    :oneButton="!!opsJobItem.is_smart_freezer"
                     @changed="data => { applyRestockPhotos(data); if (data?.after?.length) afterPhotoPrompt = false }"
                   />
                   <div class="mt-4 flex justify-end">
@@ -721,7 +743,7 @@
                                 </span>
                               </div>
                             </span>
-                            <span :class="[opsJobItem.status == 2 ? 'text-blue-700' : 'text-gray-900']" v-if="opsJobItem.status >= 2">
+                            <span :class="[opsJobItem.status == 2 ? 'text-blue-700' : 'text-gray-900']" v-if="opsJobItem.status >= 2 && showsInventoryCount">
                               {{ $t(':machine Inventory Count', { machine: machineLabel }) }}
                             </span>
                           </div>
@@ -758,17 +780,38 @@
                           <div class="text-xs text-violet-700">{{ $t('Pick these last, so they sit on top for the stock-take on site.') }}</div>
                         </td>
                       </tr>
+                      <!-- Smart Freezer, one page: the basket's box — a gap, its head with the one tick, then its SKUs. -->
+                      <template v-if="basketHeadBefore(channelIndex)">
+                        <tr v-if="channelIndex > 0" aria-hidden="true"><td colspan="15" class="h-3 bg-white p-0"></td></tr>
+                        <tr :class="[basketColoursOf(channel).head, basketColoursOf(channel).border, 'border-x-[3px] border-t-[3px]']">
+                          <td colspan="15" class="px-3 py-2">
+                            <BasketHead
+                              :basket="basketOf(channel.code)"
+                              :skus="basketLines(basketOf(channel.code)).length"
+                              :stage="basketStage"
+                              :ticked="tickedBaskets.has(basketOf(channel.code))"
+                              :on-site="onSiteBaskets.has(basketOf(channel.code))"
+                              :editable="canToggleBaskets"
+                              :busy="basketBusy"
+                              :last="basketLastDone(basketOf(channel.code))"
+                              :colours="basketColoursOf(channel)"
+                              @toggle="on => onBasketToggled(basketOf(channel.code), on)"
+                            />
+                          </td>
+                        </tr>
+                      </template>
                       <tr v-if="layerDividerBefore(channelIndex)" class="bg-indigo-50">
                         <td colspan="12" class="border-t-4 border-indigo-400 py-1.5 pl-4 sm:pl-6 text-left text-[11px] font-bold uppercase tracking-wider text-indigo-800">
                           {{ $t('Layer :layer', { layer: layerOf(channel.code) }) }}
                           <span class="ml-2 font-medium normal-case tracking-normal text-indigo-600">{{ $tc(':count SKU|:count SKUs', layerSkuCount(channel)) }}</span>
                         </td>
                       </tr>
-                      <tr :class="[channel.is_replaced ? ('bg-red-50 border-t-2 border-r-2 border-l-2 border-dashed border-gray-400 ' + (channels[channelIndex + 1] && channels[channelIndex + 1].is_upcoming_product && channels[channelIndex + 1].vend_channel_id == channel.vend_channel_id ? '' : 'border-b-2')) : (channel.is_upcoming_product ? ('border-b-2 border-r-2 border-l-2 border-dashed border-gray-400 ' + (channels[channelIndex - 1] && channels[channelIndex - 1].is_replaced && channels[channelIndex - 1].vend_channel_id == channel.vend_channel_id ? '' : 'border-t-2')) : (channel.is_manually_replaced ? 'bg-orange-50 border-2 border-dashed border-orange-300' + (channels[channelIndex + 1] && channels[channelIndex + 1].replaces_channel_id == channel.id ? ' border-b-0' : '') : (channel.replaces_channel_id ? 'border-2 border-dashed border-orange-300 border-t-0' : (channelIndex % 2 === 0 ? undefined : 'bg-gray-50')))), isBlindParent(channel) ? '!bg-indigo-50 border-t-2 border-indigo-300' : '']">
+                      <tr :class="[basketRowClass(channelIndex), channel.is_replaced ? ('bg-red-50 border-t-2 border-r-2 border-l-2 border-dashed border-gray-400 ' + (channels[channelIndex + 1] && channels[channelIndex + 1].is_upcoming_product && channels[channelIndex + 1].vend_channel_id == channel.vend_channel_id ? '' : 'border-b-2')) : (channel.is_upcoming_product ? ('border-b-2 border-r-2 border-l-2 border-dashed border-gray-400 ' + (channels[channelIndex - 1] && channels[channelIndex - 1].is_replaced && channels[channelIndex - 1].vend_channel_id == channel.vend_channel_id ? '' : 'border-t-2')) : (channel.is_manually_replaced ? 'bg-orange-50 border-2 border-dashed border-orange-300' + (channels[channelIndex + 1] && channels[channelIndex + 1].replaces_channel_id == channel.id ? ' border-b-0' : '') : (channel.replaces_channel_id ? 'border-2 border-dashed border-orange-300 border-t-0' : (channelIndex % 2 === 0 ? undefined : 'bg-gray-50')))), isBlindParent(channel) ? '!bg-indigo-50 border-t-2 border-indigo-300' : '']">
                         <td class="whitespace py-5 pl-4 pr-3 text-sm font-semibold sm:pl-6 text-left text-gray-800 text-center">
                           <div class="flex flex-col space-y-1">
                             <div class="flex items-center justify-center space-x-1">
                               <span>#{{ channel.code }}</span>
+                              <SlotPlaceChip v-if="onePage && !channel.is_upcoming_product" :layout="basketLayout" :code="channel.code" />
                               <span v-if="channel.is_upcoming_product" class="inline-flex items-center rounded bg-purple-100 px-1 py-0.5 text-[10px] font-bold text-purple-700 ring-1 ring-inset ring-purple-700/10">{{ $t('Upcoming') }}</span>
                               <span v-if="channel.is_replaced" class="inline-flex items-center rounded bg-gray-100 px-1 py-0.5 text-[10px] font-bold text-gray-700 ring-1 ring-inset ring-gray-700/10">{{ $t('Current') }}</span>
                               <span v-if="channel.is_manually_replaced" class="inline-flex items-center rounded bg-orange-100 px-1 py-0.5 text-[10px] font-bold text-orange-700 ring-1 ring-inset ring-orange-700/10">{{ $t('Current') }}</span>
@@ -793,7 +836,7 @@
                               <div v-if="channel.task_added_on_site" class="font-semibold text-sky-700">{{ $t('Added on site') }}</div>
                               <div>{{ $t('Count diff') }}: <b :class="adjClass(channel.stocktake_count_diff)">{{ channel.stocktake_count_diff == null ? '—' : signed(channel.stocktake_count_diff) }}</b></div>
                               <div>{{ $t('Removed') }}: <b>{{ channel.stocktake_removed_qty == null ? '—' : channel.stocktake_removed_qty }}</b></div>
-                              <div>{{ $t('Total adj.') }}: <b :class="adjClass(channel.stocktake_total_adjustment)">{{ signed(channel.stocktake_total_adjustment) }}</b></div>
+                              <div v-if="!onePage">{{ $t('Total adj.') }}: <b :class="adjClass(channel.stocktake_total_adjustment)">{{ signed(channel.stocktake_total_adjustment) }}</b></div>
                             </div>
                           </div>
                         </td>
@@ -805,7 +848,7 @@
                             <div v-if="channel.capacity > 0" class="flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-1.5 ring-1 ring-slate-200">
                               <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{{ $t('need') }}</span>
                               <span class="text-base font-bold tabular-nums" :class="[channel.is_replaced ? 'line-through text-gray-400' : (channel.product && channel.product.is_available ? 'text-gray-900' : 'text-gray-400')]">
-                                {{ channel.capacity - channel.qty }}<span class="text-xs font-medium text-slate-400"> / {{ channel.capacity }}</span>
+                                {{ channel.capacity - baseQty(channel) }}<span class="text-xs font-medium text-slate-400"> / {{ channel.capacity }}</span>
                               </span>
                             </div>
                             <div v-else class="flex items-center justify-between rounded-lg bg-green-50 px-2.5 py-1.5 ring-1 ring-green-200">
@@ -860,6 +903,9 @@
                               </div>
                             </div>
 
+                            <!-- One page: a ticked basket's count, beside Stock In. -->
+                            <BasketCountInputs v-if="countsHere(channel)" compact :line="channel" :count="count" :disabled="!!countLock" />
+
                             <!-- Picked: the Stock In dropdown; after Stock In: what went in. -->
                             <div v-if="opsJobItem.status >= 2" class="rounded-lg px-2.5 py-1.5 ring-1" :class="opsJobItem.status == 2 ? 'bg-white ring-sky-300' : 'bg-slate-50 ring-slate-200'">
                               <div class="flex items-center justify-between">
@@ -874,7 +920,7 @@
                             </div>
 
                             <!-- The machine's count after this refill (Freezer / Citybox / VMC). -->
-                            <div v-if="opsJobItem.status >= 2" class="flex items-center justify-between px-2.5 pt-0.5">
+                            <div v-if="opsJobItem.status >= 2 && showsInventoryCount" class="flex items-center justify-between px-2.5 pt-0.5">
                               <span class="text-[11px] font-medium text-slate-500">{{ $t('In :machine after', { machine: machineLabel }) }}</span>
                               <span class="text-base font-bold tabular-nums" :class="[channel.product && channel.product.is_available ? ((opsJobItem.status == 2 && channel.refill != 0) ? 'text-blue-600' : 'text-gray-900') : 'text-gray-400']">
                                 {{ Number(channel.qty) + Number(channel.refill) }}
@@ -1150,7 +1196,14 @@
                         <template v-if="showsResultColumns">
                           <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-50 bg-opacity-75 py-3.5 pl-3 pr-3 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2">{{ $t('Count diff') }}</th>
                           <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-50 bg-opacity-75 py-3.5 pl-3 pr-3 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2">{{ $t('Removed') }}</th>
-                          <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-50 bg-opacity-75 py-3.5 pl-3 pr-3 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2">{{ $t('Total adj.') }}</th>
+                          <th v-if="!onePage" scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-50 bg-opacity-75 py-3.5 pl-3 pr-3 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2">{{ $t('Total adj.') }}</th>
+                        </template>
+                        <template v-if="onePageCounting">
+                          <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-indigo-50 py-3.5 px-2 text-center text-xs font-semibold text-gray-900">{{ $t('Stock-Take Qty') }}</th>
+                          <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-red-50 py-3.5 px-2 text-center text-xs font-semibold text-gray-900">
+                            <div>{{ $t('Removed') }}</div>
+                            <div class="font-normal text-gray-600">{{ $t('Expired / defect') }}</div>
+                          </th>
                         </template>
                         <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-50 bg-opacity-75 py-3.5 pl-3 pr-3 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2">
                           {{ $t('Needed Qty/ Capacity') }}
@@ -1175,7 +1228,7 @@
                             </span>
                           </div>
                         </th>
-                        <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-50 bg-opacity-75 py-3.5 pl-3 pr-3 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2" :class="[opsJobItem.status == 2 ? 'text-blue-700' : 'text-gray-900']" v-if="opsJobItem.status >= 2">
+                        <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-50 bg-opacity-75 py-3.5 pl-3 pr-3 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2" :class="[opsJobItem.status == 2 ? 'text-blue-700' : 'text-gray-900']" v-if="opsJobItem.status >= 2 && showsInventoryCount">
                           {{ $t(':machine Inventory Count', { machine: machineLabel }) }}
                         </th>
                         <th scope="col" class="sticky top-0 z-10 border-b border-gray-300 bg-gray-200 bg-opacity-75 py-3.5 pl-3 pr-3 text-center text-xs font-semibold text-gray-900 backdrop-blur-3xl backdrop-filter sm:pl-2 lg:pl-2" :class="[opsJobItem.status == 2 ? 'text-blue-700' : 'text-gray-900']" v-if="opsJobItem.status > 2 && hasVmcData">
@@ -1234,16 +1287,37 @@
                           <div class="text-xs text-violet-700">{{ $t('Pick these last, so they sit on top for the stock-take on site.') }}</div>
                         </td>
                       </tr>
+                      <!-- Smart Freezer, one page: the basket's box — a gap, its head with the one tick, then its SKUs. -->
+                      <template v-if="basketHeadBefore(channelIndex)">
+                        <tr v-if="channelIndex > 0" aria-hidden="true"><td colspan="15" class="h-3 bg-white p-0"></td></tr>
+                        <tr :class="[basketColoursOf(channel).head, basketColoursOf(channel).border, 'border-x-[3px] border-t-[3px]']">
+                          <td colspan="15" class="px-3 py-2">
+                            <BasketHead
+                              :basket="basketOf(channel.code)"
+                              :skus="basketLines(basketOf(channel.code)).length"
+                              :stage="basketStage"
+                              :ticked="tickedBaskets.has(basketOf(channel.code))"
+                              :on-site="onSiteBaskets.has(basketOf(channel.code))"
+                              :editable="canToggleBaskets"
+                              :busy="basketBusy"
+                              :last="basketLastDone(basketOf(channel.code))"
+                              :colours="basketColoursOf(channel)"
+                              @toggle="on => onBasketToggled(basketOf(channel.code), on)"
+                            />
+                          </td>
+                        </tr>
+                      </template>
                       <tr v-if="layerDividerBefore(channelIndex)" class="bg-indigo-50">
                         <td colspan="12" class="border-t-4 border-indigo-400 py-1.5 pl-4 sm:pl-6 text-left text-[11px] font-bold uppercase tracking-wider text-indigo-800">
                           {{ $t('Layer :layer', { layer: layerOf(channel.code) }) }}
                           <span class="ml-2 font-medium normal-case tracking-normal text-indigo-600">{{ $tc(':count SKU|:count SKUs', layerSkuCount(channel)) }}</span>
                         </td>
                       </tr>
-                      <tr :class="[channel.is_replaced ? ('bg-red-50 border-t-2 border-r-2 border-l-2 border-dashed border-gray-400 ' + (channels[channelIndex + 1] && channels[channelIndex + 1].is_upcoming_product && channels[channelIndex + 1].vend_channel_id == channel.vend_channel_id ? '' : 'border-b-2')) : (channel.is_upcoming_product ? ('border-b-2 border-r-2 border-l-2 border-dashed border-gray-400 ' + (channels[channelIndex - 1] && channels[channelIndex - 1].is_replaced && channels[channelIndex - 1].vend_channel_id == channel.vend_channel_id ? '' : 'border-t-2')) : (channel.is_manually_replaced ? 'bg-orange-50 border-2 border-dashed border-orange-300' + (channels[channelIndex + 1] && channels[channelIndex + 1].replaces_channel_id == channel.id ? ' border-b-0' : '') : (channel.replaces_channel_id ? 'border-2 border-dashed border-orange-300 border-t-0' : (channelIndex % 2 === 0 ? undefined : 'bg-gray-50')))), isBlindParent(channel) ? '!bg-indigo-50 border-t-2 border-indigo-300' : '']">
+                      <tr :class="[basketRowClass(channelIndex), channel.is_replaced ? ('bg-red-50 border-t-2 border-r-2 border-l-2 border-dashed border-gray-400 ' + (channels[channelIndex + 1] && channels[channelIndex + 1].is_upcoming_product && channels[channelIndex + 1].vend_channel_id == channel.vend_channel_id ? '' : 'border-b-2')) : (channel.is_upcoming_product ? ('border-b-2 border-r-2 border-l-2 border-dashed border-gray-400 ' + (channels[channelIndex - 1] && channels[channelIndex - 1].is_replaced && channels[channelIndex - 1].vend_channel_id == channel.vend_channel_id ? '' : 'border-t-2')) : (channel.is_manually_replaced ? 'bg-orange-50 border-2 border-dashed border-orange-300' + (channels[channelIndex + 1] && channels[channelIndex + 1].replaces_channel_id == channel.id ? ' border-b-0' : '') : (channel.replaces_channel_id ? 'border-2 border-dashed border-orange-300 border-t-0' : (channelIndex % 2 === 0 ? undefined : 'bg-gray-50')))), isBlindParent(channel) ? '!bg-indigo-50 border-t-2 border-indigo-300' : '']">
                         <td class="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-semibold sm:pl-6 text-center text-gray-800" :class="[isBlindParent(channel) ? 'border-l-4 border-indigo-400' : '']">
                           <div class="flex flex-col items-center space-y-1">
                             <span>{{ channel.code }}</span>
+                            <SlotPlaceChip v-if="onePage && !channel.is_upcoming_product" :layout="basketLayout" :code="channel.code" />
                             <span v-if="channel.is_upcoming_product" class="inline-flex items-center rounded bg-purple-100 px-1 py-0.5 text-[10px] font-bold text-purple-700 ring-1 ring-inset ring-purple-700/10">{{ $t('Upcoming') }}</span>
                             <span v-if="channel.is_replaced" class="inline-flex items-center rounded bg-gray-100 px-1 py-0.5 text-[10px] font-bold text-gray-700 ring-1 ring-inset ring-gray-700/10">{{ $t('Current') }}</span>
                             <span v-if="channel.is_manually_replaced" class="inline-flex items-center rounded bg-orange-100 px-1 py-0.5 text-[10px] font-bold text-orange-700 ring-1 ring-inset ring-orange-700/10">{{ $t('Current') }}</span>
@@ -1283,11 +1357,18 @@
                             <div v-if="channel.task_added_on_site && channel.stocktake_total_adjustment != null" class="mt-0.5 text-[10px] font-semibold text-sky-700">{{ $t('Added on site') }}</div>
                           </td>
                           <td class="whitespace-nowrap py-4 px-3 text-sm font-bold text-center" :class="channel.stocktake_removed_qty ? 'text-red-600' : 'text-gray-800'">{{ channel.stocktake_removed_qty == null ? '—' : channel.stocktake_removed_qty }}</td>
-                          <td class="whitespace-nowrap py-4 px-3 text-sm font-bold text-center" :class="adjClass(channel.stocktake_total_adjustment)">{{ channel.stocktake_total_adjustment == null ? '—' : signed(channel.stocktake_total_adjustment) }}</td>
+                          <td v-if="!onePage" class="whitespace-nowrap py-4 px-3 text-sm font-bold text-center" :class="adjClass(channel.stocktake_total_adjustment)">{{ channel.stocktake_total_adjustment == null ? '—' : signed(channel.stocktake_total_adjustment) }}</td>
+                        </template>
+                        <template v-if="onePageCounting">
+                          <BasketCountInputs v-if="countsHere(channel)" :line="channel" :count="count" :disabled="!!countLock" />
+                          <template v-else>
+                            <td class="px-2 py-4 text-center text-sm text-gray-400">—</td>
+                            <td class="px-2 py-4 text-center text-sm text-gray-400">—</td>
+                          </template>
                         </template>
                         <td class="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-bold sm:pl-6 text-center" :class="[channel.is_replaced ? 'line-through text-gray-400' : (channel.product && channel.product.is_available ? 'text-gray-800' : 'text-gray-400')]">
                           <template v-if="channel.capacity > 0">
-                            {{ channel.capacity - channel.qty }}/ {{ channel.capacity }}
+                            {{ channel.capacity - baseQty(channel) }}/ {{ channel.capacity }}
                           </template>
                           <template v-else>
                             <div class="flex items-center justify-center space-x-1">
@@ -1350,7 +1431,7 @@
                           </span>
                         </td>
                         <td
-                          class="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-bold sm:pl-6 text-center" :class="[opsJobItem.status >= 2 || (channel.product && channel.product.is_available) ? 'text-gray-800' : 'text-gray-400']" v-if="opsJobItem.status >= 2"
+                          class="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-bold sm:pl-6 text-center" :class="[opsJobItem.status >= 2 || (channel.product && channel.product.is_available) ? 'text-gray-800' : 'text-gray-400']" v-if="opsJobItem.status >= 2 && showsInventoryCount"
                           >
                           <span :class="[(opsJobItem.status == 2 && channel.refill != 0) ? 'font-bold text-blue-600 transition-colors duration-300' : 'transition-colors duration-300']">
                             {{ Number(channel.qty) + Number(channel.refill) }}
@@ -1461,7 +1542,7 @@
                         </td>
                         <!-- VMC Inventory Count column: kept at the parent/slot level,
                              so the flavour cell is empty (just carries the group highlight). -->
-                        <td v-if="opsJobItem.status >= 2" class="py-2"></td>
+                        <td v-if="opsJobItem.status >= 2 && showsInventoryCount" class="py-2"></td>
                       </tr>
                       </template>
                       <tr v-if="channels && channels.length" class="bg-gray-200 shadow-lg rounded">
@@ -1498,7 +1579,7 @@
                             </span>
                           </div>
                         </td>
-                        <td class="py-4 text-sm font-bold text-center text-gray-800 align-top" v-if="opsJobItem.status >= 2">
+                        <td class="py-4 text-sm font-bold text-center text-gray-800 align-top" v-if="opsJobItem.status >= 2 && showsInventoryCount">
                           {{ getSubtotalVMCInventoryCount() }}
                         </td>
                         <td class="py-4 text-sm font-bold text-center text-gray-800 align-top" v-if="opsJobItem.status >= 3 && opsJobItem.vendChannelRecord && hasVmcData">
@@ -1932,8 +2013,9 @@
               <Button
                   type="button"
                   class=" px-2 py-2 mt-2 ml-1 text-md  flex space-x-1 bg-green-400 hover:bg-green-500 text-gray-800 w-full md:w-fit disabled:opacity-50 disabled:cursor-wait"
-                  @click="onConfirmClicked()"
-                  :disabled="statusSubmitting"
+                  @click="onePage ? openStockInCard() : onConfirmClicked()"
+                  :disabled="statusSubmitting || (onePage && !!stockInBlocker)"
+                  :title="(onePage && stockInBlocker) || ''"
                   v-if="opsJobItem.status == 2 && !stockTakePending"
               >
               <span class="flex space-x-1 items-center">
@@ -1943,6 +2025,8 @@
                   </span>
                 </span>
               </Button>
+
+              <div v-if="onePage && opsJobItem.status == 2 && stockInBlocker" class="mt-1 text-sm font-semibold text-red-600">{{ stockInBlocker }}</div>
 
               <Button
                   type="button"
@@ -1988,6 +2072,29 @@
     </div>
   </div>
 
+    <Teleport to="body">
+      <StockInConfirmCard
+        :open="stockInCard"
+        :rows="stockInRows"
+        :photos="restockPhotos.after"
+        :submitting="statusSubmitting"
+        @close="stockInCard = false"
+        @confirm="submitStatus({ stock_take_entries: onePageCounting ? count.entries(countedLines) : [] })"
+      >
+        <template #photo>
+          <StopAttachmentSlot
+            :files="restockPhotos.after"
+            :uploadUrl="restockPhotoUrl"
+            :extraFields="{ slot: 'after' }"
+            :deleteUrl="file => restockPhotoUrl + '/' + file.id"
+            :editable="!statusSubmitting"
+            accept="image/*"
+            oneButton
+            @changed="applyRestockPhotos"
+          />
+        </template>
+      </StockInConfirmCard>
+    </Teleport>
     <ImagePreviewModal
       :open="imagePreview.open"
       :url="imagePreview.url"
@@ -2014,6 +2121,12 @@ import FreezerOpenDoorButton from '@/Components/FreezerOpenDoorButton.vue';
 import FreezerPasscodeButton from '@/Components/FreezerPasscodeButton.vue';
 import FreezerStockTakeStep from '@/Components/OpsJob/FreezerStockTakeStep.vue';
 import StockTakeAddSkus from '@/Components/OpsJob/StockTakeAddSkus.vue';
+import SlotPlaceChip from '@/Components/SmartFreezer/SlotPlaceChip.vue';
+import BasketHead from '@/Components/OpsJob/BasketHead.vue';
+import BasketCountInputs from '@/Components/OpsJob/BasketCountInputs.vue';
+import StockInConfirmCard from '@/Components/OpsJob/StockInConfirmCard.vue';
+import { useStockTakeCount } from '@/composables/useStockTakeCount';
+import { basketOf, basketColours } from '@/utils/freezerBaskets';
 import ImagePreviewModal from '@/Components/ImagePreviewModal.vue';
 import Modal from '@/Components/Modal.vue';
 import StopAttachmentSlot from '@/Pages/OpsJob/Stops/StopAttachmentSlot.vue';
@@ -2160,12 +2273,12 @@ const tickedChannels = computed(() => channels.value.filter(c => !c.is_upcoming_
 // Every SKU line the driver may add to the stock-take on site (Brian, 2026-12-02); the office's ticks stay locked.
 const stockTakeCandidates = computed(() => channels.value.filter(c => !c.is_upcoming_product && c.product))
 // Picked, nothing marked by the office, no stock-take yet: the driver may still start one by adding a SKU.
-const canStartStockTake = computed(() => driverTasksApply.value && opsJobItem.value.status == 2 && !tickedChannels.value.length && !stockTakeConfirmed.value)
+const canStartStockTake = computed(() => driverTasksApply.value && !onePage.value && opsJobItem.value.status == 2 && !tickedChannels.value.length && !stockTakeConfirmed.value)
 // The header's status pills: Stock Take is its own status for a Smart Freezer item with driver tasks.
-const hasStockTakeStep = computed(() => driverTasksApply.value && tickedChannels.value.length > 0)
+const hasStockTakeStep = computed(() => driverTasksApply.value && !onePage.value && tickedChannels.value.length > 0)
 const stockTakeConfirmed = computed(() => !!opsJobItem.value?.stocktake_confirmed_at)
 // Ticked SKUs on a Picked item and no stock-take yet: Stock In waits (the server refuses it too).
-const stockTakePending = computed(() => driverTasksApply.value && opsJobItem.value.status == 2 && tickedChannels.value.length > 0 && !stockTakeConfirmed.value)
+const stockTakePending = computed(() => driverTasksApply.value && !onePage.value && opsJobItem.value.status == 2 && tickedChannels.value.length > 0 && !stockTakeConfirmed.value)
 const manualStockTakeStart = ref(false)
 // Brian, 2026-12-01: with ticks, the stock-take list replaces the Stock In table from the moment the item is
 // Picked (it used to appear only after Open Door, the Stock In table showing until then). Its boxes stay shut
@@ -2189,23 +2302,133 @@ const doorInPhotoBox = computed(() => hasRestockPhotos.value && !hidesRestockPho
 // The bar above the photos holds Stock Action (Pending) and, only without photo boxes, Open Door: hide it when empty.
 const showsTopBar = computed(() => (permissions.includes('admin-access operations') && opsJobItem.value.status == 1)
   || ((opsJobItem.value.is_citybox_chiller || opsJobItem.value.is_smart_freezer) && !doorInPhotoBox.value))
-const showsTaskColumn = computed(() => driverTasksApply.value && opsJobItem.value.status == 1)
+const showsTaskColumn = computed(() => driverTasksApply.value && !onePage.value && opsJobItem.value.status == 1)
 const canEditTasks = computed(() => showsTaskColumn.value && !!props.freezerStockTake?.can_plan)
 // Pending: always (it carries the 1/3 stock-take target, Brian 2026-12-02). Picked: only with ticks.
-const showsTaskSummary = computed(() => driverTasksApply.value && !showStockTakeStep.value
+const showsTaskSummary = computed(() => driverTasksApply.value && !onePage.value && !showStockTakeStep.value
   && (opsJobItem.value.status == 1 || (stockTakePending.value && tickedChannels.value.length > 0)))
 // Every job aims to stock-take a third of the machine's SKUs (Brian, 2026-12-02), rounded up.
 const stockTakeTarget = computed(() => Math.ceil(stockTakeCandidates.value.length / 3))
 // After a confirmed stock-take the after-photo box waits, greyed, until Stock In (no-tick items unchanged).
-const afterPhotoWaitsForStockIn = computed(() => driverTasksApply.value && opsJobItem.value.status == 2 && stockTakeConfirmed.value)
-const showsResultColumns = computed(() => !!props.freezerStockTake && stockTakeConfirmed.value)
+const afterPhotoWaitsForStockIn = computed(() => driverTasksApply.value && !onePage.value && opsJobItem.value.status == 2 && stockTakeConfirmed.value)
+const showsResultColumns = computed(() => !!props.freezerStockTake && stockTakeConfirmed.value && !onePageCounting.value)
 // Columns added before Needed Qty, for the colspans of the totals and blind-flavour rows.
-const leadExtraCols = computed(() => (showsTaskColumn.value ? 1 : 0) + (showsResultColumns.value ? 3 : 0))
+const leadExtraCols = computed(() => (showsTaskColumn.value ? 1 : 0) + (showsResultColumns.value ? (onePage.value ? 2 : 3) : 0) + (onePageCounting.value ? 2 : 0))
 const taskSummary = computed(() => ({
   skus: tickedChannels.value.length,
   stockTake: tickedChannels.value.filter(c => c.task_stock_take).length,
   checkExpired: tickedChannels.value.filter(c => c.task_check_expired).length,
 }))
+
+// ── Smart Freezer, one page (Brian + Daniel, 2026-12-03) ────────────────
+// Items created since then: the office ticks whole baskets, the driver counts them beside Stock In, and Stock In opens
+// a card (Freezer Inventory Count, after photo, final confirm) that saves the count and the refill together. Rules:
+// App\Services\Freezer\OnePageStockIn. CityBox items and older freezer items keep the steps above.
+const onePage = computed(() => !!opsJobItem.value?.one_page_stock_in && !!opsJobItem.value?.is_smart_freezer)
+const count = useStockTakeCount()
+// Which SKUs share a physical slot, for the person filling it.
+const basketLayout = computed(() => vend.value?.productMapping?.basket_layout_json || [])
+const basketBusy = ref(false)
+const basketStage = computed(() => {
+  if (!driverTasksApply.value) return 'plain'
+  return opsJobItem.value.status == 1 ? 'pending' : (opsJobItem.value.status == 2 ? 'picked' : 'done')
+})
+function basketLines(basket) { return channels.value.filter(c => !c.is_upcoming_product && basketOf(c.code) === basket) }
+const basketList = computed(() => onePage.value ? [...new Set(stockTakeCandidates.value.map(c => basketOf(c.code)))].filter(Boolean).sort() : [])
+const tickedBaskets = computed(() => new Set(onePage.value ? tickedChannels.value.map(c => basketOf(c.code)) : []))
+// Every tick of the basket was added by the driver.
+const onSiteBaskets = computed(() => new Set([...tickedBaskets.value].filter(b => basketLines(b).filter(c => c.task_stock_take).every(c => c.task_added_on_site))))
+// A third of the machine's baskets a visit (Brian, 2026-12-02: 1/3 of the SKUs), rounded up.
+const basketTarget = computed(() => Math.ceil(basketList.value.length / 3))
+const showsBasketSummary = computed(() => onePage.value && driverTasksApply.value && opsJobItem.value.status == 1)
+const canToggleBaskets = computed(() => driverTasksApply.value
+  && (opsJobItem.value.status == 1 ? !!props.freezerStockTake?.can_plan : opsJobItem.value.status == 2))
+// The driver is on the page that counts: Picked, at least one basket ticked.
+const onePageCounting = computed(() => onePage.value && driverTasksApply.value && opsJobItem.value.status == 2 && tickedBaskets.value.size > 0)
+const countedLines = computed(() => onePageCounting.value ? tickedChannels.value : [])
+// Why the count boxes are still shut; null once the driver may count.
+const countLock = computed(() => {
+  if (!onePageCounting.value) return null
+  if (needsBeforePhoto.value) return t('Take the before photo, then Open Door')
+  if (!props.freezerStockTake?.door_opened && !manualStockTakeStart.value) return t('Open Door first')
+  return null
+})
+const stockInBlocker = computed(() => countLock.value || count.missing(countedLines.value))
+// The count after Stock In shows in the confirm card and once stocked in, never while the driver is still working.
+const showsInventoryCount = computed(() => !(onePage.value && opsJobItem.value.status == 2))
+function countsHere(channel) { return onePageCounting.value && !channel.is_upcoming_product && channel.task_stock_take }
+// What the SKU holds before the refill: the driver's count once ticked, else the system qty.
+function baseQty(channel) { return countsHere(channel) ? count.qtyAfterCount(channel) : Number(channel.qty) }
+function basketColoursOf(channel) {
+  const basket = basketOf(channel.code)
+  return basketColours(basket, tickedBaskets.value.has(basket))
+}
+function basketHeadBefore(i) {
+  if (!onePage.value) return false
+  const basket = basketOf(channels.value[i]?.code)
+  return !!basket && basketOf(channels.value[i - 1]?.code) !== basket
+}
+// The box's sides, and its bottom edge on the basket's last row.
+function basketRowClass(i) {
+  const channel = channels.value[i]
+  if (!onePage.value || !basketOf(channel?.code)) return ''
+  const colours = basketColoursOf(channel)
+  const last = basketOf(channels.value[i + 1]?.code) !== basketOf(channel.code)
+  return ['border-x-[3px]', colours.border, channel.is_replaced ? '' : colours.row, last ? 'border-b-[3px]' : ''].join(' ')
+}
+// The basket's oldest stock-take, so a basket with one SKU long uncounted reads old.
+function basketLastDone(basket) {
+  const done = basketLines(basket).map(c => props.freezerStockTake?.last_done?.[c.ops_job_item_channel_id])
+    .filter(d => d?.stock_take_at)
+  if (!done.length) return null
+  const oldest = done.reduce((a, b) => (Number(b.stock_take_days) > Number(a.stock_take_days) ? b : a))
+  return {
+    text: oldest.stock_take_at + ' (L' + oldest.stock_take_days + 'd)',
+    title: t('Last counted') + ' · ' + lastDoneAgo(oldest.stock_take_days),
+    class: lastDoneClass('stock_take', oldest.stock_take_days),
+  }
+}
+async function onBasketToggled(basket, on) {
+  if (basketBusy.value) return
+  basketBusy.value = true
+  try {
+    await axios.post('/ops-jobs/items/' + opsJobItem.value.id + '/driver-tasks/basket', { basket, on })
+    basketLines(basket).forEach(c => {
+      if (on && c.task_stock_take && c.task_check_expired) return
+      c.task_stock_take = on
+      c.task_check_expired = on
+      c.task_added_on_site = on && opsJobItem.value.status == 2
+    })
+  } catch (e) {
+    toast.error(e?.response?.data?.message || t('Could not save the driver task'), { timeout: 6000 })
+    reloadItem()
+  } finally {
+    basketBusy.value = false
+  }
+}
+const stockInCard = ref(false)
+function openStockInCard() {
+  if (stockInBlocker.value) {
+    toast.error(stockInBlocker.value, { timeout: 5000 })
+    return
+  }
+  stockInCard.value = true
+}
+const stockInRows = computed(() => channels.value.map(c => ({
+  id: c.id,
+  code: c.code,
+  sku: c.product?.code || '',
+  name: c.product?.name || '',
+  system: Number(c.qty),
+  counted: countsHere(c),
+  diff: countsHere(c) ? count.countDiff(c) : 0,
+  removed: countsHere(c) ? count.removedOf(c) : 0,
+  refill: Number(c.refill) || 0,
+  // A return never takes the count below 0, as the server's ledger.
+  after: Math.max(0, baseQty(c) + (Number(c.refill) || 0)),
+  rowClass: countsHere(c) ? basketColoursOf(c).row : '',
+})))
+
 function skuLabel(c) { return c.product?.code || c.product?.name || ('#' + c.code) }
 const stockTakeTotals = computed(() => {
   const done = channels.value.filter(c => c.stocktake_total_adjustment != null)
@@ -2613,11 +2836,16 @@ function loadingData() {
     }
   }
 
-  // SKUs ticked for stock-take are picked LAST, so they sit on top for the count on site (Brian, 2026-12-02,
+  // One page: every basket is one box, so a SKU added at the end moves into its basket (the order inside is kept).
+  if (onePage.value) {
+    channels.value = channels.value.map((c, i) => ({ c, i, b: basketOf(c.code) ?? 99 })).sort((x, y) => x.b - y.b || x.i - y.i).map(x => x.c)
+  }
+
+  // CityBox, and older freezer items: SKUs ticked for stock-take are picked LAST, so they sit on top for the count on site (Brian, 2026-12-02,
   // job 61200): while the item is Pending they go to a bottom section, each part keeping its channel order. Read
   // from the saved ticks at load, so a row stays where it is while the office ticks and moves on the next load.
   pickLastIds.value = new Set()
-  if (props.freezerStockTake?.applies && Number(props.opsJobItem.data.status) === 1) {
+  if (props.freezerStockTake?.applies && !onePage.value && Number(props.opsJobItem.data.status) === 1) {
     const last = channels.value.filter(c => c.task_stock_take && !c.is_upcoming_product)
     if (last.length) {
       channels.value = channels.value.filter(c => !last.includes(c)).concat(last)
@@ -2729,7 +2957,7 @@ function getRefillOptions(channel) {
   if (Number(channel.capacity) === 0 && Number(channel.qty) === 0) {
     return Array.from({ length: 31 }, (_, i) => i); // 0 to 30
   }
-  const negCount = Number(channel.qty) || 0;
+  const negCount = Math.max(0, baseQty(channel) || 0);
   const posCount = Number(channel.capacity) || 0;
   const options = [];
   for (let v = -negCount; v <= posCount; v++) {
@@ -2945,6 +3173,10 @@ function onConfirmClicked() {
     }
   }
 
+  submitStatus()
+}
+
+function submitStatus(extra = {}) {
   if (statusSubmitting.value) {
     return;
   }
@@ -2960,17 +3192,27 @@ function onConfirmClicked() {
         refill: channel.refill,
       }
     }),
-    ...form.value
+    ...form.value,
+    ...extra,
   }, {
     preserveScroll: true,
     onFinish: () => { statusSubmitting.value = false },
-    onError: (errors) => { if (errors?.stock_take) toast.error(errors.stock_take, { timeout: 6000 }) },
+    onError: (errors) => {
+      const message = errors?.stock_take || errors?.after_photo
+      if (message) toast.error(message, { timeout: 8000 })
+      // A sale since the page loaded, or a basket ticked elsewhere: show the new figures, keep the driver's counts.
+      if (errors?.stock_take && onePage.value) {
+        stockInCard.value = false
+        reloadItem()
+      }
+    },
     onSuccess: () => {
+      stockInCard.value = false
       toast.success(t('Successfully Updated'), {
         timeout: 3000
       });
       router.reload({
-        only: ['opsJobItem'],
+        only: ['opsJobItem', 'freezerStockTake'],
         replace: true,
         preserveState: true,
         onSuccess: page => {

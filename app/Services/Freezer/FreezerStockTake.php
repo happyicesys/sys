@@ -13,6 +13,7 @@ use App\Models\StockLossRecord;
 use App\Models\User;
 use App\Models\VendChannel;
 use App\Models\VendChannelQtyAdjustment;
+use App\Support\FreezerBasket;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -34,6 +35,10 @@ use Illuminate\Support\Facades\DB;
  *    row (COUNT_DIFF, EXPIRED_DEFECT), and each qty change a `vend_channel_qty_adjustments` row.
  *  - **Undo** (Planner, while still Picked) moves the ledger back by exactly what the confirm moved,
  *    marks the loss rows reversed and clears the confirmation; the ticks stay.
+ *  - **Two flows** (Brian, 2026-12-03, OpsJobItem::usesOnePageStockIn): a freezer item created since then is ticked a
+ *    whole basket at a time (setBasketTasks / setBasketOnSite: stock-take and expiry check together) and its count is
+ *    confirmed by Stock In itself (OnePageStockIn → confirmLocked / undoLocked). A CityBox chiller item, and a freezer
+ *    item from before, keep the per-SKU ticks and the separate confirm.
  */
 class FreezerStockTake
 {
@@ -71,10 +76,10 @@ class FreezerStockTake
         return self::applies($item) && self::tickedLines($item)->isNotEmpty();
     }
 
-    /** Stock In waits for this: ticked SKUs on a Picked freezer item and no confirmed stock-take yet. */
+    /** Stock In waits for this: ticked SKUs on a Picked item and no confirmed stock-take yet (one page: Stock In confirms it). */
     public static function blocksStockIn(OpsJobItem $item): bool
     {
-        return (string) $item->status === OpsJob::STATUS_PICKED && $item->stocktake_confirmed_at === null && self::hasTasks($item);
+        return ! $item->usesOnePageStockIn() && (string) $item->status === OpsJob::STATUS_PICKED && $item->stocktake_confirmed_at === null && self::hasTasks($item);
     }
 
     /** Undo Picked waits for an undo of the stock-take: Undo Picked rewrites the lines' qty. */
@@ -93,6 +98,7 @@ class FreezerStockTake
         if (! self::applies($item)) {
             throw new StockTakeRefused(__('Driver tasks are only for a Smart Freezer or CityBox chiller item with no Stock Action.'));
         }
+        self::refuseOnePage($item);
         if ((string) $item->status !== OpsJob::STATUS_PENDING) {
             throw new StockTakeRefused(__('Driver tasks can only be changed while the item is Pending.'));
         }
@@ -125,6 +131,7 @@ class FreezerStockTake
         if (! self::applies($item)) {
             throw new StockTakeRefused(__('Driver tasks are only for a Smart Freezer or CityBox chiller item with no Stock Action.'));
         }
+        self::refuseOnePage($item);
 
         DB::transaction(function () use ($item, $lineId, $stockTake, $checkExpired, $by) {
             $locked = OpsJobItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
@@ -156,6 +163,87 @@ class FreezerStockTake
         });
     }
 
+    /**
+     * One page: ticks or unticks a whole basket (the 10 series, the 20 series …) while the item is Pending. Its one
+     * tick is both tasks: the basket is tipped out, so it is counted and its expired / defect packs taken out together.
+     */
+    public function setBasketTasks(OpsJobItem $item, int $basket, bool $on): void
+    {
+        self::requireOnePage($item);
+
+        DB::transaction(function () use ($item, $basket, $on) {
+            $locked = OpsJobItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
+            if ((string) $locked->status !== OpsJob::STATUS_PENDING) {
+                throw new StockTakeRefused(__('Driver tasks can only be changed while the item is Pending.'));
+            }
+            $this->basketLines($locked, $basket)->each(fn (OpsJobItemChannel $line) => $line->forceFill([
+                'task_stock_take' => $on, 'task_check_expired' => $on, 'task_added_by' => null, 'task_added_at' => null,
+            ])->save());
+        });
+    }
+
+    /** One page: the driver adds a basket on site (item Picked), or takes off one added on site. The office's stay. */
+    public function setBasketOnSite(OpsJobItem $item, int $basket, bool $on, User $by): void
+    {
+        self::requireOnePage($item);
+
+        DB::transaction(function () use ($item, $basket, $on, $by) {
+            $locked = OpsJobItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
+            if ((string) $locked->status !== OpsJob::STATUS_PICKED) {
+                throw new StockTakeRefused(__('Baskets can be added to the stock-take only while the item is Picked.'));
+            }
+            $lines = $this->basketLines($locked, $basket);
+            $byOffice = $lines->contains(fn (OpsJobItemChannel $l) => $l->hasDriverTask() && $l->task_added_by === null);
+            if ($byOffice && ! $on) {
+                throw new StockTakeRefused(__('The office marked this basket; it cannot be taken off on site.'));
+            }
+            $lines->reject(fn (OpsJobItemChannel $l) => $on && $l->task_stock_take && $l->task_check_expired)
+                ->each(fn (OpsJobItemChannel $line) => $line->forceFill([
+                    'task_stock_take' => $on, 'task_check_expired' => $on,
+                    'task_added_by' => $on ? $by->id : null, 'task_added_at' => $on ? Carbon::now() : null,
+                ])->save());
+        });
+    }
+
+    /** A SKU added to the item (Add New SKU) joins its basket's tick, so a ticked basket is always counted whole. */
+    public static function joinBasketTask(OpsJobItem $item, OpsJobItemChannel $line): void
+    {
+        $basket = FreezerBasket::of($line->vend_channel_code);
+        if (! $item->usesOnePageStockIn() || ! self::applies($item) || $basket === null) {
+            return;
+        }
+        $ticked = self::tickedLines($item)->contains(fn (OpsJobItemChannel $l) => FreezerBasket::of($l->vend_channel_code) === $basket);
+        if ($ticked) {
+            $line->forceFill(['task_stock_take' => true, 'task_check_expired' => true])->save();
+        }
+    }
+
+    /** @return Collection<int, OpsJobItemChannel> the basket's lines, locked; refuses a basket the item does not carry */
+    private function basketLines(OpsJobItem $locked, int $basket): Collection
+    {
+        $lines = $locked->opsJobItemChannels()->where('is_upcoming_product', false)->lockForUpdate()->get()
+            ->filter(fn (OpsJobItemChannel $line) => FreezerBasket::of($line->vend_channel_code) === $basket)->values();
+        if ($lines->isEmpty()) {
+            throw new StockTakeRefused(__('This basket is not on the job item any more. Reload the page.'));
+        }
+
+        return $lines;
+    }
+
+    private static function requireOnePage(OpsJobItem $item): void
+    {
+        if (! $item->usesOnePageStockIn() || ! self::applies($item)) {
+            throw new StockTakeRefused(__('Baskets are ticked only on a Smart Freezer item with no Stock Action. Reload the page.'));
+        }
+    }
+
+    private static function refuseOnePage(OpsJobItem $item): void
+    {
+        if ($item->usesOnePageStockIn()) {
+            throw new StockTakeRefused(__('This item is counted by basket, with Stock In. Reload the page.'));
+        }
+    }
+
     /** Clears every tick (a Stock Action was set on the item). */
     public static function clearTasks(OpsJobItem $item): void
     {
@@ -170,138 +258,157 @@ class FreezerStockTake
      */
     public function confirm(OpsJobItem $item, array $entries, User $by): void
     {
-        $vend = $item->vend;
         if (! self::applies($item)) {
             throw new StockTakeRefused(__('Driver tasks are only for a Smart Freezer or CityBox chiller item with no Stock Action.'));
         }
-        $entries = collect($entries)->keyBy(fn ($e) => (int) $e['id']);
+        self::refuseOnePage($item);
 
-        DB::transaction(function () use ($item, $entries, $by, $vend) {
-            $locked = OpsJobItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
-            if ((string) $locked->status !== OpsJob::STATUS_PICKED) {
-                throw new StockTakeRefused(__('The stock-take can only be confirmed while the item is Picked.'));
+        DB::transaction(fn () => $this->confirmLocked(OpsJobItem::whereKey($item->id)->lockForUpdate()->firstOrFail(), $entries, $by));
+
+        $this->afterLedgerChange($item->vend);
+    }
+
+    /**
+     * The confirm itself, inside the caller's transaction, on an item row it already locked. The caller refreshes the
+     * machine afterwards (confirm() above, or Stock In's own ledger move).
+     *
+     * @param  array<int, array{id:int, system_qty:int, counted_qty?:?int, removed_qty?:?int}>  $entries
+     * @return array<int, int> line id => the SKU's qty after the count
+     */
+    public function confirmLocked(OpsJobItem $locked, array $entries, User $by): array
+    {
+        $vend = $locked->vend;
+        $entries = collect($entries)->keyBy(fn ($e) => (int) ($e['id'] ?? 0));
+        $qtyAfter = [];
+
+        if ((string) $locked->status !== OpsJob::STATUS_PICKED) {
+            throw new StockTakeRefused(__('The stock-take can only be confirmed while the item is Picked.'));
+        }
+        if ($locked->stocktake_confirmed_at !== null) {
+            throw new StockTakeRefused(__('This stock-take was already confirmed. Reload the page.'));
+        }
+
+        $lines = self::tickedLines($locked)->load(['vendChannel', 'product:id,code,name']);
+        if ($lines->isEmpty()) {
+            throw new StockTakeRefused(__('No SKU is marked for a driver task.'));
+        }
+        if ($lines->pluck('id')->sort()->values()->all() !== $entries->keys()->sort()->values()->all()) {
+            throw new StockTakeRefused(__('The marked SKUs changed since the page was opened. Reload the page.'));
+        }
+
+        $now = Carbon::now();
+        foreach ($lines->sortBy('vend_channel_code') as $line) {
+            $entry = $entries->get($line->id);
+            $label = $line->vendChannel?->label ?? (string) $line->vend_channel_code;
+            // Messages name the SKU as the driver sees it; the loss row keeps the position label.
+            $sku = $line->product?->code ?: $label;
+            $channel = $line->vend_channel_id
+                ? VendChannel::whereKey($line->vend_channel_id)->where('vend_id', $vend->id)->lockForUpdate()->first()
+                : null;
+            if (! $channel) {
+                throw new StockTakeRefused(__(':sku is no longer on the freezer. Reload the page.', ['sku' => $sku]));
             }
-            if ($locked->stocktake_confirmed_at !== null) {
-                throw new StockTakeRefused(__('This stock-take was already confirmed. Reload the page.'));
+
+            $system = (int) $channel->qty;
+            if ($system !== (int) ($entry['system_qty'] ?? -1)) {
+                throw new StockTakeRefused(__(':sku changed from :from to :to since you opened the page (a sale). Check your count and confirm again.',
+                    ['sku' => $sku, 'from' => (int) ($entry['system_qty'] ?? 0), 'to' => $system]));
             }
 
-            $lines = self::tickedLines($locked)->load(['vendChannel', 'product:id,code,name']);
-            if ($lines->isEmpty()) {
-                throw new StockTakeRefused(__('No SKU is marked for a driver task.'));
+            $counted = $system;
+            if ($line->task_stock_take) {
+                $counted = $this->wholeNumber($entry['counted_qty'] ?? null, __('Stock-Take Qty for :sku', ['sku' => $sku]));
+            } elseif (($entry['counted_qty'] ?? null) !== null && $entry['counted_qty'] !== '') {
+                // A SKU ticked only for the check may carry a count too (Brian, 2026-12-02, job 61159: CC-02
+                // read 0 in the system while expired packs sat in the basket, so Removed could only be 0).
+                // The page sends it only when the driver changed it; otherwise counted = the system qty.
+                $counted = $this->wholeNumber($entry['counted_qty'], __('Stock-Take Qty for :sku', ['sku' => $sku]));
             }
-            if ($lines->pluck('id')->sort()->values()->all() !== $entries->keys()->sort()->values()->all()) {
-                throw new StockTakeRefused(__('The marked SKUs changed since the page was opened. Reload the page.'));
-            }
-
-            $now = Carbon::now();
-            foreach ($lines->sortBy('vend_channel_code') as $line) {
-                $entry = $entries->get($line->id);
-                $label = $line->vendChannel?->label ?? (string) $line->vend_channel_code;
-                // Messages name the SKU as the driver sees it; the loss row keeps the position label.
-                $sku = $line->product?->code ?: $label;
-                $channel = $line->vend_channel_id
-                    ? VendChannel::whereKey($line->vend_channel_id)->where('vend_id', $vend->id)->lockForUpdate()->first()
-                    : null;
-                if (! $channel) {
-                    throw new StockTakeRefused(__(':sku is no longer on the freezer. Reload the page.', ['sku' => $sku]));
-                }
-
-                $system = (int) $channel->qty;
-                if ($system !== (int) $entry['system_qty']) {
-                    throw new StockTakeRefused(__(':sku changed from :from to :to since you opened the page (a sale). Check your count and confirm again.',
-                        ['sku' => $sku, 'from' => (int) $entry['system_qty'], 'to' => $system]));
-                }
-
-                $counted = $system;
-                if ($line->task_stock_take) {
-                    $counted = $this->wholeNumber($entry['counted_qty'] ?? null, __('Stock-Take Qty for :sku', ['sku' => $sku]));
-                } elseif (($entry['counted_qty'] ?? null) !== null && $entry['counted_qty'] !== '') {
-                    // A SKU ticked only for the check may carry a count too (Brian, 2026-12-02, job 61159: CC-02
-                    // read 0 in the system while expired packs sat in the basket, so Removed could only be 0).
-                    // The page sends it only when the driver changed it; otherwise counted = the system qty.
-                    $counted = $this->wholeNumber($entry['counted_qty'], __('Stock-Take Qty for :sku', ['sku' => $sku]));
-                }
-                $removed = 0;
-                if ($line->task_check_expired) {
-                    $removed = $this->wholeNumber($entry['removed_qty'] ?? null, __('Removed qty for :sku', ['sku' => $sku]));
-                    if ($removed > $counted) {
-                        throw new StockTakeRefused(__('Removed qty for :sku cannot be more than the :qty in the freezer.', ['sku' => $sku, 'qty' => $counted]));
-                    }
-                }
-
-                $after = $counted - $removed;
-                if ($after !== $system) {
-                    // A plain update, as FreezerStockLedger moves it: no model hooks on a qty change.
-                    VendChannel::whereKey($channel->id)->update(['qty' => $after]);
-                    $this->recordQtyChange($vend->id, $channel, $label, $system, $after, $by);
-                }
-
-                $line->forceFill([
-                    'stocktake_system_qty' => $system,
-                    'stocktake_counted_qty' => $line->task_stock_take || $counted !== $system ? $counted : null,
-                    'stocktake_removed_qty' => $line->task_check_expired ? $removed : null,
-                    'stocktake_applied_qty' => $after - $system,
-                ])->save();
-
-                $loss = ['ops_job_item_id' => $locked->id, 'ops_job_item_channel_id' => $line->id, 'vend_id' => $vend->id,
-                    'vend_channel_id' => $channel->id, 'product_id' => $channel->product_id ?? $line->product_id,
-                    'channel_label' => $label, 'user_id' => $by->id];
-                if ($counted !== $system) {
-                    StockLossRecord::create($loss + ['reason' => StockLossRecord::REASON_COUNT_DIFF, 'qty' => $counted - $system]);
-                }
-                if ($removed > 0) {
-                    StockLossRecord::create($loss + ['reason' => StockLossRecord::REASON_EXPIRED_DEFECT, 'qty' => -$removed]);
+            $removed = 0;
+            if ($line->task_check_expired) {
+                $removed = $this->wholeNumber($entry['removed_qty'] ?? null, __('Removed qty for :sku', ['sku' => $sku]));
+                if ($removed > $counted) {
+                    throw new StockTakeRefused(__('Removed qty for :sku cannot be more than the :qty in the freezer.', ['sku' => $sku, 'qty' => $counted]));
                 }
             }
 
-            $locked->forceFill(['stocktake_confirmed_at' => $now, 'stocktake_confirmed_by' => $by->id])->save();
-        });
+            $after = $counted - $removed;
+            if ($after !== $system) {
+                // A plain update, as FreezerStockLedger moves it: no model hooks on a qty change.
+                VendChannel::whereKey($channel->id)->update(['qty' => $after]);
+                $this->recordQtyChange($vend->id, $channel, $label, $system, $after, $by);
+            }
 
-        $this->afterLedgerChange($vend);
+            $qtyAfter[$line->id] = $after;
+            $line->forceFill([
+                'stocktake_system_qty' => $system,
+                'stocktake_counted_qty' => $line->task_stock_take || $counted !== $system ? $counted : null,
+                'stocktake_removed_qty' => $line->task_check_expired ? $removed : null,
+                'stocktake_applied_qty' => $after - $system,
+            ])->save();
+
+            $loss = ['ops_job_item_id' => $locked->id, 'ops_job_item_channel_id' => $line->id, 'vend_id' => $vend->id,
+                'vend_channel_id' => $channel->id, 'product_id' => $channel->product_id ?? $line->product_id,
+                'channel_label' => $label, 'user_id' => $by->id];
+            if ($counted !== $system) {
+                StockLossRecord::create($loss + ['reason' => StockLossRecord::REASON_COUNT_DIFF, 'qty' => $counted - $system]);
+            }
+            if ($removed > 0) {
+                StockLossRecord::create($loss + ['reason' => StockLossRecord::REASON_EXPIRED_DEFECT, 'qty' => -$removed]);
+            }
+        }
+
+        $locked->forceFill(['stocktake_confirmed_at' => $now, 'stocktake_confirmed_by' => $by->id])->save();
+
+        return $qtyAfter;
     }
 
     /** Undoes a confirmed stock-take while the item is still Picked. */
     public function undo(OpsJobItem $item, User $by): void
     {
-        $vend = $item->vend;
         if (! self::applies($item)) {
             throw new StockTakeRefused(__('Driver tasks are only for a Smart Freezer or CityBox chiller item with no Stock Action.'));
         }
 
-        DB::transaction(function () use ($item, $by, $vend) {
-            $locked = OpsJobItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
-            if ($locked->stocktake_confirmed_at === null) {
-                throw new StockTakeRefused(__('There is no confirmed stock-take to undo. Reload the page.'));
-            }
-            if ((string) $locked->status !== OpsJob::STATUS_PICKED) {
-                throw new StockTakeRefused(__('A stock-take can only be undone before Stock In. Undo Stock In first.'));
-            }
+        DB::transaction(fn () => $this->undoLocked(OpsJobItem::whereKey($item->id)->lockForUpdate()->firstOrFail(), $by));
 
-            foreach ($locked->opsJobItemChannels()->whereNotNull('stocktake_system_qty')->with('vendChannel')->get() as $line) {
-                $applied = (int) $line->stocktake_applied_qty;
-                $channel = $line->vend_channel_id
-                    ? VendChannel::whereKey($line->vend_channel_id)->where('vend_id', $vend->id)->lockForUpdate()->first()
-                    : null;
-                if ($channel && $applied !== 0) {
-                    $before = (int) $channel->qty;
-                    $after = max($before - $applied, 0);
-                    if ($after !== $before) {
-                        VendChannel::whereKey($channel->id)->update(['qty' => $after]);
-                        $this->recordQtyChange($vend->id, $channel, $line->vendChannel?->label ?? (string) $line->vend_channel_code, $before, $after, $by);
-                    }
+        $this->afterLedgerChange($item->vend);
+    }
+
+    /** The undo itself, inside the caller's transaction, on an item row it already locked. */
+    public function undoLocked(OpsJobItem $locked, User $by): void
+    {
+        $vend = $locked->vend;
+
+        if ($locked->stocktake_confirmed_at === null) {
+            throw new StockTakeRefused(__('There is no confirmed stock-take to undo. Reload the page.'));
+        }
+        if ((string) $locked->status !== OpsJob::STATUS_PICKED) {
+            throw new StockTakeRefused(__('A stock-take can only be undone before Stock In. Undo Stock In first.'));
+        }
+
+        foreach ($locked->opsJobItemChannels()->whereNotNull('stocktake_system_qty')->with('vendChannel')->get() as $line) {
+            $applied = (int) $line->stocktake_applied_qty;
+            $channel = $line->vend_channel_id
+                ? VendChannel::whereKey($line->vend_channel_id)->where('vend_id', $vend->id)->lockForUpdate()->first()
+                : null;
+            if ($channel && $applied !== 0) {
+                $before = (int) $channel->qty;
+                $after = max($before - $applied, 0);
+                if ($after !== $before) {
+                    VendChannel::whereKey($channel->id)->update(['qty' => $after]);
+                    $this->recordQtyChange($vend->id, $channel, $line->vendChannel?->label ?? (string) $line->vend_channel_code, $before, $after, $by);
                 }
-                $line->forceFill([
-                    'stocktake_system_qty' => null, 'stocktake_counted_qty' => null,
-                    'stocktake_removed_qty' => null, 'stocktake_applied_qty' => null,
-                ])->save();
             }
+            $line->forceFill([
+                'stocktake_system_qty' => null, 'stocktake_counted_qty' => null,
+                'stocktake_removed_qty' => null, 'stocktake_applied_qty' => null,
+            ])->save();
+        }
 
-            StockLossRecord::where('ops_job_item_id', $locked->id)->whereNull('reversed_at')
-                ->update(['reversed_at' => Carbon::now(), 'reversed_by' => $by->id]);
-            $locked->forceFill(['stocktake_confirmed_at' => null, 'stocktake_confirmed_by' => null])->save();
-        });
-
-        $this->afterLedgerChange($vend);
+        StockLossRecord::where('ops_job_item_id', $locked->id)->whereNull('reversed_at')
+            ->update(['reversed_at' => Carbon::now(), 'reversed_by' => $by->id]);
+        $locked->forceFill(['stocktake_confirmed_at' => null, 'stocktake_confirmed_by' => null])->save();
     }
 
     /**

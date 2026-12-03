@@ -3,6 +3,7 @@
 namespace App\Services\SmartFreezer\Claude;
 
 use App\Models\SmartFreezerRecognition;
+use App\Support\FreezerBasketLayout;
 use Throwable;
 
 /**
@@ -40,7 +41,10 @@ final class SectionMap
             return null;
         }
 
-        $labels = self::labels((array) ($layout['baskets'] ?? []), self::divisions($catalog));
+        // Two products sharing a slot sit up-down or left-right (FreezerBasketLayout), as it was at the session.
+        $baskets = FreezerBasketLayout::forMapping($recognition->vend?->productMapping()->withoutGlobalScopes()->first(['id', 'basket_layout_json']))
+            ->at($recognition->created_at?->toIso8601String());
+        $labels = self::labels((array) ($layout['baskets'] ?? []), self::divisions($catalog), $baskets);
         if ($labels === []) {
             return null;
         }
@@ -72,15 +76,18 @@ final class SectionMap
     }
 
     /**
-     * Each section's code at its centre, as shares of the full picture: a basket's width split evenly, section 1 at
-     * its right end.
+     * Each section's code at its centre, as shares of the full picture. Camera 3 films the freezer from the far side, so its
+     * upright picture is the planogram turned half round: section 1 at the basket's right end, and the customer's "up" (far)
+     * half nearer the camera, lower in the picture. A basket's map has no height of its own, so up and down are told apart
+     * by a quarter of the gap to the next row of baskets.
      *
      * @param  array<int|string, array{0: float, 1: float, 2: float}>  $baskets  basket => [left, right, y]
      * @param  array<int, int>  $divisions
      * @return list<array{code: string, x: float, y: float}>
      */
-    public static function labels(array $baskets, array $divisions): array
+    public static function labels(array $baskets, array $divisions, ?FreezerBasketLayout $layout = null): array
     {
+        $layout ??= FreezerBasketLayout::from([]);
         $labels = [];
         foreach ($divisions as $basket => $count) {
             $span = $baskets[$basket] ?? null;
@@ -88,13 +95,31 @@ final class SectionMap
                 continue;
             }
             [$left, $right, $y] = array_map('floatval', array_values($span));
-            $width = ($right - $left) / $count;
-            for ($section = 1; $section <= $count; $section++) {
-                $labels[] = ['code' => $basket.$section, 'x' => $right - ($section - 0.5) * $width, 'y' => $y];
+            $height = self::rowHeight($baskets, (int) $basket);
+            foreach ($layout->cells((int) $basket, $count) as $code => [$cx, $cy, $cw, $ch]) {
+                $labels[] = [
+                    'code' => (string) $code,
+                    'x' => $right - ($cx + $cw / 2) * ($right - $left),
+                    'y' => $y + (0.5 - ($cy + $ch / 2)) * $height,
+                ];
             }
         }
 
         return $labels;
+    }
+
+    /** The gap from a basket's row to the nearest row on its side (1–3 or 4–6): about the row's own height. */
+    private static function rowHeight(array $baskets, int $basket): float
+    {
+        $y = (float) (array_values((array) $baskets[$basket])[2]);
+        $gaps = [];
+        foreach ($baskets as $other => $span) {
+            if ((int) $other !== $basket && ((int) $other <= 3) === ($basket <= 3) && is_array($span) && count($span) === 3) {
+                $gaps[] = abs((float) array_values($span)[2] - $y);
+            }
+        }
+
+        return $gaps === [] ? 0.0 : min($gaps);
     }
 
     /**

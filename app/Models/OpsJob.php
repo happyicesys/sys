@@ -48,17 +48,20 @@ class OpsJob extends Model
     }
 
     /**
-     * Each item status keeps one number wherever it is shown (Brian, 2026-12-02): 1 Pending, 2 Picked,
-     * 3 Stock Take (a Picked item whose stock-take is confirmed), 4 Stock In, 5 Verified. Flagged and
-     * Cancelled are off the flow: null. The step bar (ItemStatusSteps.vue) uses the same numbers.
+     * The number shown beside an item's status: 1 Pending, 2 Picked, 3 Stock In, 4 Verified (Brian, 2026-12-03: the
+     * Stock Take status was merged into Stock In). An item that still has Stock Take (OpsJobItem::keepsStockTakeStatus:
+     * a CityBox chiller, or a freezer item from before) keeps 3 Stock Take, 4 Stock In, 5 Verified. Flagged and
+     * Cancelled are off the flow: null. ItemStatusSteps.vue shows the same numbers.
      */
-    public static function itemStatusStep($status, $stocktakeConfirmedAt = null): ?int
+    public static function itemStatusStep($status, $stocktakeConfirmedAt = null, bool $keepsStockTake = false): ?int
     {
+        $shift = $keepsStockTake ? 1 : 0;
+
         return match ((string) $status) {
             self::STATUS_PENDING => 1,
-            self::STATUS_PICKED => $stocktakeConfirmedAt !== null ? 3 : 2,
-            self::STATUS_DELIVERED => 4,
-            self::STATUS_VERIFIED => 5,
+            self::STATUS_PICKED => $keepsStockTake && $stocktakeConfirmedAt !== null ? 3 : 2,
+            self::STATUS_DELIVERED => 3 + $shift,
+            self::STATUS_VERIFIED => 4 + $shift,
             default => null,
         };
     }

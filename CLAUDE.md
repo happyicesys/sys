@@ -1319,7 +1319,48 @@ read as either. `App\Services\SmartFreezer\LookalikeGroups` is the one rule and 
 - The group list follows the viewer's product scope (`ProductOwners`): a group with none of their products is hidden.
 Regression coverage: `tests/Feature/ProductLookalikeGroupTest.php`.
 
-## Smart Freezer and CityBox chiller job items: Driver tasks (stock-take + expired/defect)
+## Smart Freezer job items created since 2026-12-03: baskets, one page, confirm card
+
+Daniel + Brian's call 2026-12-03 and Brian's written answers that day. `ops_job_items.stock_in_flow` = `one_page`, set once
+in `createOpsJobItem` for a Smart Freezer (`OpsJobItem::stockInFlowFor`); **no backfill**: a freezer item created before it
+(NULL) and every CityBox chiller item keep the per-SKU steps of the next section, untouched. A change to one flow must not
+leak into the other (`usesOnePageStockIn()` on the server, `onePage` in `EditItem.vue`).
+- **Basket = series**: `App\Support\FreezerBasket` (first digit of the code: 11–16 = the 10 series). The page draws each basket
+  as one box (`BasketHead.vue`, colours in `utils/freezerBaskets.js`), in channel order; no Driver tasks column, no Pick last.
+- **One tick per basket** = stock-take AND remove expired/defect for every SKU in it (`FreezerStockTake::setBasketTasks`,
+  `POST /ops-jobs/items/{id}/driver-tasks/basket`; Planner while Pending, the driver adds a basket on site once Picked and may
+  take off only those). The per-SKU routes refuse a one-page item. A SKU added to a ticked basket joins it. Target: a third of
+  the baskets, rounded up.
+- **Picked**: the count (Stock-Take Qty, Removed) sits beside Stock In for ticked baskets only, shut until the before photo and
+  Open Door; no confirmed card, no Total adj., no Freezer Inventory Count and no after-photo box on the page.
+- **Stock In opens the confirm card** (`StockInConfirmCard.vue`: Freezer Inventory Count per SKU, after photo, final confirm).
+  `OnePageStockIn`: the after photo is required (server too), then the count (`FreezerStockTake::confirmLocked`), the refill and
+  the status move in ONE transaction; a sale since the page loaded refuses all of it. Undo Stock In puts the count back as well.
+- **Statuses: 1 Pending, 2 Picked, 3 Stock In, 4 Verified** on freezers and vending (Brian: Stock Take merged into Stock In). A
+  chiller, and a freezer item from before, still has Stock Take and 4 Stock In / 5 Verified (`keepsStockTakeStatus`).
+- **One photo button on a phone** (`CameraOrGalleryButton.vue`, freezer restock photos only): Take photo / Choose from gallery.
+  Two hidden inputs, because an images-only input on Android Chrome has no camera. Chillers keep the two tiles.
+Tests: `FreezerOnePageStockInTest`.
+
+## Smart Freezer planogram: two SKUs in one physical slot
+
+Brian + Daniel 2026-12-03. A basket's partition makes 3 slots; two NEIGHBOURING divisions may share one, `up_down` or
+`left_right`, so a basket has up to 6 divisions. Any basket may (needed in 1 and 4). Codes still run 11, 12, 13 … (letters are
+impossible: the freezer app drops a slot that is not a number). `App\Support\FreezerBasketLayout` is the one reader/writer of
+`product_mappings.basket_layout_json` (`groups: [{from, to, split, since}]`, absent = as before) and of the drawn geometry
+(`cells()`); JS twin `utils/freezerSlots.js`.
+- **Editor**: every change of a basket's shape (add / remove / move / share / badge) is one request, saved at once —
+  `POST /product-mappings/{id}/baskets/arrange`, `Freezer\BasketArranger`. Later codes renumber; a SKU takes its Real Capacity
+  with it (halved when it starts sharing, doubled when it stops). `baskets/reorder` stays for an old open page only.
+- **Capacity default**: half in baskets 1 and 4, half again in a shared slot (20 → 10 → 5).
+- **Freezer app 65+** reads `/menu` `slot_split` + `slot_place` (`up`/`down`/`left`/`right`), sent only on shared rows. An older
+  app draws the pair side by side: **do not share a slot on a machine before it runs 65.**
+- **AI**: both cameras look from the far side, so the picture is the planogram turned half round: section 1 at the right, "up"
+  (far from the customer) LOWER in the picture. Claude's `SectionMap` and HappyIce AI (`freezer-ai` `refs.split_boxes`, export key
+  `basket_groups`) read the groups that existed at the session (`since`, `FreezerBasketLayout::at`).
+Tests: `FreezerBasketLayoutTest`, `FreezerBasketArrangeTest`.
+
+## CityBox chiller, and Smart Freezer items created before 2026-12-03: Driver tasks (stock-take + expired/defect)
 
 Daniel's spec v8 (2026-11-28, `docs/smart-freezer-job/`), Brian's answers 2026-11-29. `App\Services\Freezer\FreezerStockTake`
 is the only writer of the task ticks (`ops_job_item_channels.task_stock_take` / `task_check_expired`), the
@@ -1390,9 +1431,10 @@ Brian, 2026-12-02: the item page header shows two pills instead of the old statu
 (`Components/OpsJob/ItemStatusSteps.vue`): the current status, filled in its colour with its number, then the next one,
 dashed, in Brian's wording (Pending → "To Pick goods", Picked → "To Stock Take" or "To Stock In", Stock In → "To
 Verify"; Verified has none). **Just those two** — Brian turned down a full timeline with descriptions the same day.
-**Each status keeps one number** everywhere: 1 Pending, 2 Picked, 3 Stock Take, 4 Stock In, 5 Verified
-(`OpsJob::itemStatusStep`, `OpsJobItemResource.status_step`, the job page's Channel pop-up badge "2 · Picked"); a vending item goes
-1 → 2 → 4 → 5. Only a Smart Freezer or CityBox chiller item with driver tasks (no Stock Action) has Stock Take. Flagged / Cancelled show
+**Numbers** (changed 2026-12-03, Stock Take merged into Stock In): 1 Pending, 2 Picked, 3 Stock In, 4 Verified; an item that still
+has Stock Take (a chiller, a freezer item from before) keeps 3 Stock Take, 4 Stock In, 5 Verified
+(`OpsJob::itemStatusStep`, `OpsJobItemResource.status_step`, the job page's Channel pop-up badge "2 · Picked"); only an item with
+`keepsStockTakeStatus()` and driver tasks (no Stock Action) shows Stock Take. Flagged / Cancelled show
 one red pill. The job page's item list shows the same pills stacked (`stacked`, current over next; its row carries
 `has_stock_take_step`, and its explicit item column list must keep `stocktake_confirmed_at` or a confirmed count reads
 "Picked" there). A new status goes in that component's `STATUS` table and `currentKey`, and in `itemStatusStep`.

@@ -711,15 +711,26 @@ class OpsJobController extends Controller
             ]);
         }
 
+        // Smart Freezer, one page: the confirm card's after photo comes before Stock In.
+        $onePage = app(\App\Services\Freezer\OnePageStockIn::class);
+        $onePage->assertPhoto($scoped);
+
         // A double tap on a slow link (or a retry) sends this twice. The branch is one transaction
         // that claims the item under a row lock, AT the status this request saw (audit STK-01): the
         // second request waits, then finds the status already moved and does nothing — no second
         // relative Stock In on a freezer's ledger, no second warehouse "picked" movement, and never
         // a second "Picked" tap turning into a Stock In. Calls that leave the database (CityBox,
         // MQTT, queued jobs) run after commit.
-        DB::transaction(function () use ($request, $id, $seen) {
+        DB::transaction(function () use ($request, $id, $seen, $onePage) {
             $opsJobItem = OpsJobItem::whereKey($id)->lockForUpdate()->firstOrFail();
             if ((string) $opsJobItem->status === $seen) {
+                // The counted baskets first, so the refill lands on the count and each line's qty is the count.
+                $counted = $onePage->count($opsJobItem, (array) $request->input('stock_take_entries', []), $request->user());
+                if ($counted !== []) {
+                    $request->merge(['channels' => collect((array) $request->channels)
+                        ->map(fn ($line) => isset($counted[(int) ($line['id'] ?? 0)]) ? ['qty' => $counted[(int) $line['id']]] + $line : $line)
+                        ->all()]);
+                }
                 $this->confirmItemLocked($request, $opsJobItem);
             }
         });
@@ -1060,7 +1071,7 @@ class OpsJobController extends Controller
         }
 
         // Create OpsJobItemChannel snapshot (same pattern as createOpsJobItem)
-        $opsJobItem->opsJobItemChannels()->create([
+        $newLine = $opsJobItem->opsJobItemChannels()->create([
             'amount' => $vendChannel->amount,
             'ops_job_id' => $opsJobItem->ops_job_id,
             'ops_job_item_id' => $opsJobItem->id,
@@ -1076,6 +1087,7 @@ class OpsJobController extends Controller
             'is_upcoming_product' => false,
             'replaces_ops_job_item_channel_id' => $replacedChannel?->id,
         ]);
+        \App\Services\Freezer\FreezerStockTake::joinBasketTask($opsJobItem, $newLine);
 
         return redirect()->back()->with('success', __('Channel added successfully.'));
     }
@@ -1323,6 +1335,7 @@ class OpsJobController extends Controller
                         'stock_action_type',
                         // The status pills read it: a confirmed driver stock-take shows "3 Stock Take" (Brian, 2026-12-02).
                         'stocktake_confirmed_at',
+                        'stock_in_flow',
                         // Stored columns aliased to the names the resource/frontend expect.
                         // Previously these were computed via 6 correlated self-join subqueries of the form
                         // SELECT SUM(col) FROM ops_job_items WHERE id = X — which always returned exactly
@@ -2335,6 +2348,7 @@ class OpsJobController extends Controller
                 $opsJobItem->save();
                 $this->revertCityboxCountOnUndo($opsJobItem);
                 app(\App\Services\Freezer\FreezerStockLedger::class)->undoStockIn($opsJobItem);
+                app(\App\Services\Freezer\OnePageStockIn::class)->undo($opsJobItem, auth()->user());
                 break;
             case OpsJob::STATUS_VERIFIED:
                 $opsJobItem->status = OpsJob::STATUS_DELIVERED;
@@ -3126,6 +3140,7 @@ class OpsJobController extends Controller
                 'ops_job_id' => $opsJobID,
                 'vend_id' => $vendID,
                 'status' => '1',
+                'stock_in_flow' => OpsJobItem::stockInFlowFor($vend),
                 'created_by' => auth()->id(),
                 'updated_by' => auth()->id(),
             ]);

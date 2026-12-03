@@ -4,7 +4,7 @@
 
     Renders the mapping as a basket grid (instead of the classic channel-row
     table used for vending machines). Each basket has a configurable number of
-    divisions (1-4); channel codes are all-numeric `${basket}${division}`
+    divisions (1-6); channel codes are all-numeric `${basket}${division}`
     ("11", "12", "23", "41") — division is 1-indexed within the basket, matching
     the physical slot addressing on the freezer VMC.
 
@@ -15,10 +15,11 @@
     channel_code) and any future ProductMappingItem consumer (sync to
     vend_channels by channel_label, AI reconciliation, ops jobs) reads one shape.
 
-    Layout state (per-basket division count) is persisted as
-    product_mappings.basket_layout_json via the parent Save button — emitting
-    `layout-changed` to bubble the latest shape up, and `items-changed` after
-    a successful bind/unbind so the parent reloads productMappingItems.
+    The basket's partition makes three physical slots. One slot may hold two SKUs, up-down or left-right (Brian + Daniel,
+    2026-12-03): it is drawn as one frame around its two divisions, with the arrangement on the frame. Adding, removing,
+    moving and sharing divisions all go to one endpoint and are saved at once (codes run on, so later ones renumber):
+      POST /product-mappings/{id}/baskets/arrange  (App\Services\Freezer\BasketArranger)
+    `layout-changed` bubbles the latest shape to the parent's Save, `items-changed` makes it reload the items.
   -->
   <div class="space-y-4">
     <!-- Summary header -->
@@ -41,6 +42,10 @@
         <code class="rounded bg-slate-100 px-1 font-mono text-slate-700">23</code>
         <code class="rounded bg-slate-100 px-1 font-mono text-slate-700">41</code>
         · {{ $t('drag a product to reorder within its basket') }}
+        <div class="mt-1 flex flex-wrap items-center gap-1.5 sm:justify-end">
+          <SlotArrangementBadge split="up_down" /><SlotArrangementBadge split="left_right" />
+          <span>{{ $t('= two SKUs in one slot') }}</span>
+        </div>
       </div>
     </div>
 
@@ -78,7 +83,7 @@
          columns (1-3 left, 4-6 right), each basket a card with its divisions
          as tiles in a row — mirrors the APK's on-door FreezerGrid. -->
     <div class="rounded-2xl bg-slate-100 p-2.5 ring-1 ring-slate-200 md:p-3">
-    <div class="grid grid-cols-1 gap-3 md:grid-cols-2 md:grid-rows-3 md:grid-flow-col md:gap-3">
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-2 md:[grid-template-rows:repeat(3,auto)] md:grid-flow-col md:gap-3">
       <!--
         NOTE: no `overflow-hidden` on this card, deliberately. The product picker
         in an empty cell is a @vueform/multiselect whose dropdown is an
@@ -102,6 +107,7 @@
           <span class="text-sm font-semibold text-slate-800">{{ $t('Basket :no', { no: basket.basket }) }}</span>
           <span class="text-xs text-slate-400">
             {{ $t(':bound/:total bound', { bound: boundIn(basket), total: cellsFor(basket).length }) }}
+            · {{ $tc(':count slot|:count slots', slotsFor(basket).length) }}
           </span>
         </div>
         <div class="flex items-center gap-2" :title="$t('Divisions in this basket')">
@@ -110,8 +116,8 @@
             <button
               type="button"
               class="grid h-7 w-7 place-items-center rounded-l-md text-slate-500 hover:bg-slate-50 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-30"
-              @click="decDivisions(basket)"
-              :disabled="basket.divisions <= MIN_DIVISIONS"
+              @click.prevent="decDivisions(basket)"
+              :disabled="arranging || basket.divisions <= MIN_DIVISIONS"
               :title="$t('Fewer divisions in basket :no', { no: basket.basket })"
             >
               <MinusIcon class="h-3.5 w-3.5" />
@@ -122,8 +128,8 @@
             <button
               type="button"
               class="grid h-7 w-7 place-items-center rounded-r-md text-slate-500 hover:bg-slate-50 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-30"
-              @click="incDivisions(basket)"
-              :disabled="basket.divisions >= MAX_DIVISIONS"
+              @click.prevent="incDivisions(basket)"
+              :disabled="arranging || basket.divisions >= MAX_DIVISIONS"
               :title="$t('More divisions in basket :no', { no: basket.basket })"
             >
               <PlusIcon class="h-3.5 w-3.5" />
@@ -132,18 +138,31 @@
         </div>
       </header>
 
+      <div v-if="slotsFor(basket).length > PHYSICAL_SLOTS" class="mx-2.5 mb-2 rounded-lg bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
+        {{ $t('The basket partition makes :slots slots. Put two SKUs in one slot instead.', { slots: PHYSICAL_SLOTS }) }}
+      </div>
       <div class="flex-1 px-2.5 pb-2.5">
-        <div :class="cellGridClasses(basket)">
+        <!-- One column per physical slot, always on one row, as in the basket. -->
+        <div class="grid h-full gap-2" :class="arranging === basket.basket ? 'pointer-events-none opacity-60' : ''" :style="{ gridTemplateColumns: slotColumns(slotsFor(basket)) }">
+        <div
+          v-for="(slot, slotIndex) in slotsFor(basket)"
+          :key="slot.cells[0].code"
+          class="flex min-w-0 flex-col gap-1.5"
+          :class="slot.split ? 'rounded-2xl border-2 border-fuchsia-300 bg-fuchsia-50/60 p-1.5' : ''"
+        >
+          <SlotArrangementBar v-if="slot.split" :split="slot.split" :disabled="!!arranging"
+            @change="split => setSplit(basket, slotIndex, split)" @ungroup="ungroup(basket, slotIndex)" />
+          <div class="min-h-0 flex-1 gap-1.5" :class="slot.split === 'left_right' ? 'grid grid-cols-2' : 'flex flex-col'">
           <div
-            v-for="(cell, cellIndex) in cellsFor(basket)"
+            v-for="cell in slot.cells"
             :key="cell.code"
-            class="relative flex flex-col gap-2 rounded-xl p-2 transition"
-            :class="[cellWrapperClasses(cell), cell.item ? 'cursor-grab active:cursor-grabbing' : '', isDragOver(basket, cellIndex) ? 'ring-2 ring-indigo-400' : '']"
+            class="relative flex min-w-0 flex-1 flex-col gap-2 rounded-xl p-2 transition"
+            :class="[cellWrapperClasses(cell), cell.item ? 'cursor-grab active:cursor-grabbing' : '', isDragOver(basket, cell.index) ? 'ring-2 ring-indigo-400' : '']"
             :draggable="!!cell.item"
-            @dragstart="onCellDragStart(basket, cellIndex, cell, $event)"
+            @dragstart="onCellDragStart(basket, cell.index, cell, $event)"
             @dragend="onCellDragEnd"
-            @dragover="onCellDragOver(basket, cellIndex, $event)"
-            @drop.prevent="onCellDrop(basket, cellIndex)"
+            @dragover="onCellDragOver(basket, cell.index, $event)"
+            @drop.prevent="onCellDrop(basket, cell.index)"
           >
             <!-- Bound state -->
             <template v-if="cell.item">
@@ -164,7 +183,7 @@
                 <XMarkIcon class="h-4 w-4" />
               </button>
 
-              <div class="flex items-start gap-2.5">
+              <div :class="isNarrow(basket, slot) ? 'flex flex-col gap-1.5' : 'flex items-start gap-2.5'">
                 <!-- Thumbnail with the slot code pinned to its corner. -->
                 <div class="relative flex-none">
                   <div class="h-14 w-14 overflow-hidden rounded-xl bg-slate-100 ring-1 ring-black/5">
@@ -229,7 +248,7 @@
                 <div class="flex h-6 items-center justify-between gap-1 bg-slate-50 px-2" :title="$t('From Product → Edit → Smart Freezer (read-only here)')">
                   <span class="truncate text-slate-500">{{ $t('Default Capacity') }}</span>
                   <span class="font-semibold tabular-nums text-slate-600">
-                    {{ cell.item.product && cell.item.product.freezer_slot_qty ? cell.item.product.freezer_slot_qty : '–' }}<span v-if="isHalfBasket(cell.item) && defaultCapacityOf(cell.item) > 0" :title="$t('Baskets 1 and 4 use half of this number.')"> · ½</span>
+                    {{ cell.item.product && cell.item.product.freezer_slot_qty ? cell.item.product.freezer_slot_qty : '–' }}<span v-if="capacityShare(cell.item) > 1 && defaultCapacityOf(cell.item) > 0" :title="capacityShareTitle(cell.item)"> · {{ capacityShare(cell.item) === 4 ? '¼' : '½' }}</span>
                   </span>
                 </div>
                 <!-- Real Capacity: proper − / + buttons instead of the browser's tiny
@@ -285,6 +304,12 @@
                   {{ cell.code }}
                 </span>
                 <span class="text-[11px] text-slate-400">{{ $t('Empty') }}</span>
+                <button v-if="basket.divisions > MIN_DIVISIONS" type="button" :disabled="!!arranging"
+                  class="ml-auto grid h-6 w-6 place-items-center rounded-md text-slate-300 hover:bg-red-50 hover:text-red-600"
+                  :title="$t('Remove division :code', { code: cell.code })" :aria-label="$t('Remove division :code', { code: cell.code })"
+                  @click.prevent="removeDivision(basket, cell)" @mousedown.stop>
+                  <XMarkIcon class="h-4 w-4" />
+                </button>
               </div>
               <MultiSelect
                 v-model="selections[cell.code]"
@@ -359,6 +384,11 @@
               </button>
             </div>
           </div>
+          </div>
+          <SlotShareMenu v-if="!slot.split" :code="slot.cells[0].code" :next-code="nextSingleCode(basket, slotIndex)"
+            :can-add="basket.divisions < MAX_DIVISIONS" :disabled="!!arranging"
+            @add="split => addToSlot(basket, slotIndex, split)" @join="split => joinNext(basket, slotIndex, split)" />
+        </div>
         </div>
       </div>
       </article>
@@ -373,6 +403,10 @@ import { router } from '@inertiajs/vue3'
 import { useToast } from 'vue-toastification'
 import { t } from '@/i18n'
 import MultiSelect from '@/Components/MultiSelect.vue'
+import SlotArrangementBadge from '@/Components/SmartFreezer/SlotArrangementBadge.vue'
+import SlotArrangementBar from '@/Components/SmartFreezer/SlotArrangementBar.vue'
+import SlotShareMenu from '@/Components/SmartFreezer/SlotShareMenu.vue'
+import { MAX_DIVISIONS, PHYSICAL_SLOTS, groupsOf, layoutFromSlots, sharedBy, slotColumns, slotsOf } from '@/utils/freezerSlots'
 import { ExclamationTriangleIcon, MinusIcon, PhotoIcon, PlusCircleIcon, PlusIcon, XMarkIcon } from '@heroicons/vue/20/solid'
 
 const props = defineProps({
@@ -389,7 +423,6 @@ const props = defineProps({
 
 const emit = defineEmits(['layout-changed', 'items-changed'])
 
-const MAX_DIVISIONS = 4
 const MIN_DIVISIONS = 1
 const BASKET_COUNT = 6
 
@@ -518,18 +551,18 @@ function maxDivisionInBasket(basketNum) {
 
 function deriveInitialLayout(layout) {
   const base = (Array.isArray(layout) && layout.length)
-    ? layout.map(b => ({ basket: Number(b.basket), divisions: Number(b.divisions ?? MIN_DIVISIONS) }))
+    ? layout.map(b => ({ basket: Number(b.basket), divisions: Number(b.divisions ?? MIN_DIVISIONS), groups: groupsOf(b) }))
     // Match the server-side seed (ProductMappingController::create): 6 baskets × 2.
-    : Array.from({ length: BASKET_COUNT }, (_, i) => ({ basket: i + 1, divisions: 2 }))
+    : Array.from({ length: BASKET_COUNT }, (_, i) => ({ basket: i + 1, divisions: 2, groups: [] }))
 
   return base.map(b => {
-    // Clamp to 1..4, and never below the highest occupied division so no bound
+    // Clamp to 1..6, and never below the highest occupied division so no bound
     // product is hidden on load.
     const divisions = Math.min(
       MAX_DIVISIONS,
       Math.max(MIN_DIVISIONS, b.divisions, maxDivisionInBasket(b.basket)),
     )
-    return { basket: b.basket, divisions }
+    return { basket: b.basket, divisions, groups: b.groups.filter(g => g.to <= divisions) }
   })
 }
 
@@ -557,37 +590,40 @@ function cellsFor(basket) {
   const cells = []
   for (let i = 0; i < count; i++) {
     const code = channelCodeFor(basket, i)
-    cells.push({ code, item: itemsByCode.value[code] || null })
+    cells.push({ code, index: i, item: itemsByCode.value[code] || null })
   }
   return cells
 }
 
-function cellGridClasses(basket) {
-  const count = basket.divisions
-  // Always keep a basket's divisions on ONE row, whatever the count — mirrors
-  // the physical basket (a single horizontal strip of slots). No responsive
-  // wrapping, so "11 12", "21 22 23", "61 62 63 64" each stay on one line.
-  const cols = {
-    1: 'grid-cols-1',
-    2: 'grid-cols-2',
-    3: 'grid-cols-3',
-    4: 'grid-cols-4',
-  }
-  return ['grid gap-2 h-full', cols[count] || 'grid-cols-4']
+// The basket's physical slots with their cells: [{ split, divisions, cells }].
+function slotsFor(basket) {
+  const cells = cellsFor(basket)
+  return slotsOf(basket).map(slot => ({ ...slot, cells: slot.divisions.map(d => cells[d - 1]) }))
+}
+
+// Too little width beside the picture: the name drops under it.
+function isNarrow(basket, slot) {
+  return slot.split === 'left_right' || slotsFor(basket).length >= PHYSICAL_SLOTS
+}
+
+// The code of the single slot on the right, when this one could join it.
+function nextSingleCode(basket, slotIndex) {
+  const next = slotsFor(basket)[slotIndex + 1]
+  return next && !next.split ? next.cells[0].code : null
 }
 
 function cellWrapperClasses(cell) {
   // Division tiles: bound = white card with a hairline edge, empty = dashed
   // drop zone. h-full so a basket's divisions read as equal-width columns.
   return cell.item
-    ? 'h-full bg-white ring-1 ring-slate-200 hover:ring-indigo-300 hover:shadow-sm'
-    : 'h-full bg-slate-50/70 border border-dashed border-slate-300'
+    ? 'bg-white ring-1 ring-slate-200 hover:ring-indigo-300 hover:shadow-sm'
+    : 'bg-slate-50/70 border border-dashed border-slate-300'
 }
 
 // --- Drag-and-drop reorder (within a single basket only) --------------------
 // Channel codes are positional and never move — left = smallest ("11"), right =
-// largest. Dragging reorders which PRODUCT sits in each slot; the server then
-// reassigns each channel code to the product now in that position. Constrained
+// largest. Dragging moves a SKU, with its Real Capacity, to another position; the
+// frames of shared slots stay where they are. Constrained
 // to the same basket: dragover only allows a drop when the target basket matches
 // the drag source, so a product can never jump baskets (51 swaps with 52 only).
 const dragSrc = ref(null) // { basket, index }
@@ -631,57 +667,95 @@ function onCellDrop(basket, index) {
   dragOver.value = null
   if (!src || src.basket !== basket.basket || src.index === index) return
 
-  // Products in this basket, left→right; move src → target position, rest shift.
-  const ids = cellsFor(basket).map(c => (c.item ? (c.item.product?.id ?? c.item.product_id ?? null) : null))
+  // Items in this basket, left→right; move src → target position, rest shift.
+  const slots = slotsFor(basket)
+  const ids = cellsFor(basket).map(c => c.item?.id ?? null)
   const [moved] = ids.splice(src.index, 1)
   ids.splice(index, 0, moved)
+  arrange(basket, slots.map(s => ({ split: s.split, items: s.divisions.map(d => ids[d - 1]) })))
+}
 
-  router.post(`/product-mappings/${props.productMappingId}/baskets/reorder`, {
-    basket: basket.basket,
-    product_ids: ids,
-  }, {
+// ── Every change to a basket's shape is one request, saved at once ─────────
+// `slots` = the physical slots left to right: [{ split, items: [item id | null, …] }].
+const arranging = ref(null) // the basket being saved
+
+function slotRows(basket) {
+  return slotsFor(basket).map(s => ({ split: s.split, items: s.cells.map(c => c.item?.id ?? null) }))
+}
+
+function arrange(basket, slots) {
+  if (arranging.value) return
+  arranging.value = basket.basket
+  router.post(`/product-mappings/${props.productMappingId}/baskets/arrange`, { basket: basket.basket, slots }, {
     preserveScroll: true,
     preserveState: true,
     replace: true,
     onSuccess: () => {
-      toast.success(t('Rearranged basket :no', { no: basket.basket }), { timeout: 2000 })
+      Object.assign(basket, layoutFromSlots(slots.map(s => ({ split: s.split, divisions: s.items }))))
+      // Codes may have moved: a half-made pick belongs to the old one.
+      for (const code of Object.keys(selections)) {
+        if (Number(code[0]) === basket.basket) selections[code] = null
+      }
+      emit('layout-changed', cloneLayout())
+      emit('items-changed')
+      toast.success(t('Basket :no saved', { no: basket.basket }), { timeout: 2000 })
+    },
+    onError: (errors) => {
+      toast.error((errors && errors.basket) || t('Failed to rearrange basket :no', { no: basket.basket }), { timeout: 5000 })
       emit('items-changed')
     },
-    onError: () => {
-      toast.error(t('Failed to rearrange basket :no', { no: basket.basket }), { timeout: 3000 })
-    },
+    onFinish: () => { arranging.value = null },
   })
 }
 
 function incDivisions(basket) {
   if (basket.divisions >= MAX_DIVISIONS) return
-  basket.divisions += 1
-  emit('layout-changed', cloneLayout())
+  arrange(basket, [...slotRows(basket), { split: null, items: [null] }])
 }
 
 async function decDivisions(basket) {
   if (basket.divisions <= MIN_DIVISIONS) return
-
-  // Stepwise decrement (4→3, 3→2, 2→1). Only the last slot is at risk on a
-  // step-down, so if it's bound we confirm before dropping — that prompt
-  // guards against accidental loss of a single bound product.
-  const lastIndex = basket.divisions - 1
-  const lastCode = channelCodeFor(basket, lastIndex)
-  const lastItem = itemsByCode.value[lastCode]
-  if (lastItem) {
-    const name = (lastItem.product && lastItem.product.name) || t('a product')
+  // The last division goes; if it is bound we confirm before dropping it.
+  const last = cellsFor(basket)[basket.divisions - 1]
+  if (last.item) {
+    const name = (last.item.product && last.item.product.name) || t('a product')
     const ok = window.confirm(
-      t('Slot :code is currently bound to ":name". Remove the binding and shrink this basket?', { code: lastCode, name })
+      t('Slot :code is currently bound to ":name". Remove the binding and shrink this basket?', { code: last.code, name })
     )
-    if (!ok) return
-    await deleteItem(lastItem)
+    if (!ok || !(await deleteItem(last.item))) return
   }
-  basket.divisions -= 1
-  emit('layout-changed', cloneLayout())
+  removeDivision(basket, { ...last, item: null })
+}
+
+// Takes one division out; a slot that had two SKUs keeps the other one, and the codes after it move up.
+function removeDivision(basket, cell) {
+  const slots = slotsFor(basket).map(s => {
+    const kept = s.cells.filter(c => c.index !== cell.index)
+    return { split: kept.length === 2 ? s.split : null, items: kept.map(c => c.item?.id ?? null) }
+  }).filter(s => s.items.length)
+  arrange(basket, slots)
+}
+
+function addToSlot(basket, slotIndex, split) {
+  arrange(basket, slotRows(basket).map((s, i) => (i === slotIndex ? { split, items: [s.items[0], null] } : s)))
+}
+
+function joinNext(basket, slotIndex, split) {
+  const rows = slotRows(basket)
+  rows.splice(slotIndex, 2, { split, items: [rows[slotIndex].items[0], rows[slotIndex + 1].items[0]] })
+  arrange(basket, rows)
+}
+
+function setSplit(basket, slotIndex, split) {
+  arrange(basket, slotRows(basket).map((s, i) => (i === slotIndex ? { ...s, split } : s)))
+}
+
+function ungroup(basket, slotIndex) {
+  arrange(basket, slotRows(basket).flatMap((s, i) => (i === slotIndex ? s.items.map(id => ({ split: null, items: [id] })) : [s])))
 }
 
 function cloneLayout() {
-  return localLayout.value.map(b => ({ basket: b.basket, divisions: b.divisions }))
+  return localLayout.value.map(b => ({ basket: b.basket, divisions: b.divisions, groups: b.groups }))
 }
 
 function onBind(cell) {
@@ -750,7 +824,16 @@ function defaultCapacityOf(item) {
   const v = item && item.product ? item.product.freezer_slot_qty : null
   if (v === null || v === undefined || v === '') return null
   const listed = Number(v)
-  return listed > 0 && isHalfBasket(item) ? Math.max(1, Math.floor(listed / 2)) : listed
+  return listed > 0 ? Math.max(1, Math.floor(listed / capacityShare(item))) : listed
+}
+// Halved in baskets 1 and 4, and halved again when the SKU shares its slot (ProductMappingItem::productDefaultCapacity).
+function capacityShare(item) {
+  return (isHalfBasket(item) ? 2 : 1) * (item ? sharedBy(localLayout.value, item.channel_code) : 1)
+}
+function capacityShareTitle(item) {
+  const shared = item && sharedBy(localLayout.value, item.channel_code) > 1
+  if (shared && isHalfBasket(item)) return t('Half for baskets 1 and 4, and half again for a shared slot.')
+  return shared ? t('A shared slot holds half of this number.') : t('Baskets 1 and 4 use half of this number.')
 }
 function isCapacityOverridden(item) {
   return item.capacity_override !== null && item.capacity_override !== undefined && item.capacity_override !== ''

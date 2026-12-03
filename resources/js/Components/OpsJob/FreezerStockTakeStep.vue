@@ -162,7 +162,8 @@
 import Button from '@/Components/Button.vue'
 import StockTakeAddSkus from '@/Components/OpsJob/StockTakeAddSkus.vue'
 import axios from 'axios'
-import { computed, defineComponent, h, reactive, ref } from 'vue'
+import { MAX_QTY, useStockTakeCount } from '@/composables/useStockTakeCount'
+import { computed, defineComponent, h, ref } from 'vue'
 import { useToast } from 'vue-toastification'
 import { t } from '@/i18n'
 
@@ -181,12 +182,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['confirmed', 'reload'])
 const toast = useToast()
-const MAX_QTY = 999
-
-// The driver's own entries, by job line id. A count the driver has not touched follows the system qty,
-// so a reload after a sale shows the new figure; a touched one is kept.
-const countEntries = reactive({})
-const removed = reactive({})
+const { counted, onCountInput, step, onRemovedChange, removedOf, removedOptions, raisedNote, adjustment, entries, missing } = useStockTakeCount()
 const submitting = ref(false)
 
 const TaskBadges = defineComponent({
@@ -200,89 +196,13 @@ const TaskBadges = defineComponent({
   },
 })
 
-function skuName(line) {
-  return line.product?.code || line.product?.name || ('#' + line.code)
-}
-
-function counted(line) {
-  return countEntries[line.id] !== undefined ? countEntries[line.id] : Number(line.qty)
-}
-
-// A SKU ticked only for Chk Expired/defect also shows the count, prefilled with the system qty (Brian, 2026-12-02,
-// job 61159: CC-02 read 0 while expired packs sat in the basket, so Removed offered only 0). Untouched, it is the
-// system qty and is not sent; changed, it is sent and the difference is a count diff, as on a Stock-take SKU.
-function countedNumber(line) {
-  if (!line.task_stock_take && countEntries[line.id] === undefined) return Number(line.qty)
-  const v = counted(line)
-  if (v === '' || v === null || !Number.isInteger(Number(v)) || Number(v) < 0 || Number(v) > MAX_QTY) return null
-  return Number(v)
-}
-
-function onCountInput(line, value) {
-  countEntries[line.id] = value === '' ? '' : Number(value)
-  // Removed reaches at most REMOVED_EXTRA above the count: a lower count resets a larger choice.
-  const c = countedNumber(line)
-  if (c != null && removedOf(line) > c + REMOVED_EXTRA) removed[line.id] = c + REMOVED_EXTRA
-}
-
-// The phone's − / + buttons: one unit at a time from what the box shows now, never below 0.
-function step(line, delta) {
-  const now = countedNumber(line) ?? Number(line.qty)
-  onCountInput(line, Math.min(MAX_QTY, Math.max(0, now + delta)))
-}
-
-function onRemovedChange(line, value) {
-  removed[line.id] = Number(value) || 0
-}
-
 function checkOnlyHint(line) {
   return t('Found a different number? Change the count, or choose Removed (up to 2 more than the count).')
-}
-
-// Removing more than the count means those packs were in the basket: the count is taken as the removed number,
-// so the SKU ends at 0 and the count diff shows the packs the system missed. The driver's own entry is kept, so
-// the Removed list does not grow with each choice.
-function effectiveCount(line) {
-  const c = countedNumber(line)
-  if (c == null) return null
-  return line.task_check_expired ? Math.max(c, removedOf(line)) : c
-}
-
-function raisedNote(line) {
-  const c = countedNumber(line)
-  const e = effectiveCount(line)
-  if (c == null || e === c) return null
-  return t('Count taken as :count: the removed packs were in the basket.', { count: e })
-}
-
-// What goes to the server as counted_qty: always for a Stock-take SKU; for a check-only SKU only when changed.
-function countedForSubmit(line) {
-  const c = effectiveCount(line)
-  if (line.task_stock_take) return c
-  return c !== Number(line.qty) ? c : null
-}
-
-// Brian, 2026-12-02: "Allow 2 more qty from the current qty" — Removed runs 0 … count + 2.
-const REMOVED_EXTRA = 2
-function removedOptions(line) {
-  const max = (countedNumber(line) ?? Number(line.qty)) + REMOVED_EXTRA
-  return Array.from({ length: Math.max(0, max) + 1 }, (_, i) => i)
-}
-
-// Removed starts at 0 (Brian, 2026-12-02): the driver changes it only when something came out.
-function removedOf(line) {
-  return removed[line.id] ?? 0
 }
 
 function removedClass(line) {
   if (props.locked) return 'border-gray-300 bg-gray-100 text-gray-400'
   return removedOf(line) > 0 ? 'border-2 border-red-400 text-red-700' : 'border-gray-300 text-gray-900'
-}
-
-function adjustment(line) {
-  const c = effectiveCount(line)
-  if (c == null) return null
-  return (c - Number(line.qty)) - (line.task_check_expired ? removedOf(line) : 0)
 }
 
 function adjustmentText(line) {
@@ -297,15 +217,7 @@ function adjustmentClass(line) {
 }
 
 // Why Confirm is disabled, for the first SKU still missing an answer (R13).
-const blocker = computed(() => {
-  if (props.locked) return props.locked
-  for (const line of props.lines) {
-    if (countedNumber(line) == null) {
-      return t('Enter Stock-Take Qty for :sku', { sku: skuName(line) })
-    }
-  }
-  return null
-})
+const blocker = computed(() => props.locked || missing(props.lines))
 
 async function onConfirm() {
   if (blocker.value || submitting.value) return
@@ -316,12 +228,7 @@ async function onConfirm() {
   submitting.value = true
   try {
     await axios.post(`/ops-jobs/items/${props.itemId}/stock-take`, {
-      entries: props.lines.map(line => ({
-        id: line.id,
-        system_qty: Number(line.qty),
-        counted_qty: countedForSubmit(line),
-        removed_qty: line.task_check_expired ? removedOf(line) : null,
-      })),
+      entries: entries(props.lines),
     })
     toast.success(t('Stock-take confirmed'), { timeout: 3000 })
     emit('confirmed')

@@ -108,6 +108,7 @@ use App\Services\VendDataService;
 use App\Services\VendDispenseService;
 use App\Services\VendJobService;
 use App\Support\DispenseVerdict;
+use App\Support\FreezerBasketLayout;
 use App\Support\ProductAccess;
 use App\Support\ProductScopedSales;
 use App\Support\TransactionAccess;
@@ -3552,6 +3553,9 @@ class VendController extends Controller
             : collect();
 
         // Smart mappings also carry each product's Happy Hour slots (freezer app 30+; empty otherwise).
+        // Two SKUs sharing one physical slot carry how they sit (`slot_split`, `slot_place`; freezer app 65+ draws it).
+        $basketLayout = $isSmart ? FreezerBasketLayout::forMapping($vend->productMapping) : null;
+
         $happyHour = $isSmart ? \App\Services\HappyHour\HappyHourPricing::menuSlots($vend, now()) : [];
 
         // Menu NEW badge (2026-11-15): SKUs new to THIS machine carry `new_until` (freezer app 58+).
@@ -3605,6 +3609,10 @@ class VendController extends Controller
                     $welcomeSketches->get($item->product_id)
                 );
                 $data['happy_hour'] = $happyHour[$item->product_id] ?? [];
+                if ($placement = $basketLayout->placement($item->channel_code)) {
+                    $data['slot_split'] = $placement['split'];
+                    $data['slot_place'] = $placement['place'];
+                }
             }
             if (isset($newUntil[(int) $item->product_id])) {
                 $data['new_until'] = \App\Services\Menu\NewSkuBadge::wire($newUntil[(int) $item->product_id]);
@@ -3705,6 +3713,7 @@ class VendController extends Controller
         // Stock is per SKU on a freezer, so capacity is too: the sum over the SKU's codes (SkuPlanogram's rule),
         // each a mapping item's Real Capacity else the product's pieces per freezer slot. 0 = unmeasured.
         $machineType = $vend->machine_type ?: Vend::MACHINE_TYPE_SMART_FREEZER;
+        $mappingItems->each->setRelation('productMapping', $mapping->withoutRelations());
         $capacityByProduct = $mappingItems->filter(fn ($item) => $item->product_id)
             ->groupBy('product_id')
             ->map(fn ($items) => $items->sum(fn ($item) => $item->effectiveCapacity($machineType)));
@@ -3822,9 +3831,11 @@ class VendController extends Controller
         }
 
         ksort($divisions);
+        $layout = FreezerBasketLayout::forMapping($mapping);
 
+        // `groups` = two divisions sharing one physical slot (FreezerBasketLayout).
         return collect($divisions)
-            ->map(fn ($count, $basket) => ['basket' => (int) $basket, 'divisions' => (int) $count])
+            ->map(fn ($count, $basket) => ['basket' => (int) $basket, 'divisions' => (int) $count, 'groups' => $layout->groups((int) $basket)])
             ->values()
             ->all();
     }

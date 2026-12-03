@@ -2,7 +2,8 @@
 
 namespace App\Models;
 
-use App\Support\ChannelCode;
+use App\Support\FreezerBasket;
+use App\Support\FreezerBasketLayout;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -40,7 +41,8 @@ class ProductMappingItem extends Model
         return self::productDefaultCapacity(
             $this->relationLoaded('product') ? $this->product : $this->product()->first(['id', 'freezer_slot_qty', 'chiller_slot_qty']),
             $machineType,
-            $this->channel_code
+            $this->channel_code,
+            $machineType === Vend::MACHINE_TYPE_SMART_FREEZER ? FreezerBasketLayout::forMapping($this->productMapping) : null
         );
     }
 
@@ -50,10 +52,11 @@ class ProductMappingItem extends Model
      * which the dashboards read as "-". One definition, shared by the effective
      * capacity above and by the controller's override normalisation.
      *
-     * In freezer baskets 1 and 4 the default is half that number, rounded down to
-     * whole pieces, and never below 1 for a measured product.
+     * In freezer baskets 1 and 4 the default is half that number, and a SKU that
+     * shares its slot with another holds half again (Brian, 2026-12-03: 10 → 5).
+     * Rounded down to whole pieces, and never below 1 for a measured product.
      */
-    public static function productDefaultCapacity(?Product $product, string $machineType, string|int|null $channelCode = null): int
+    public static function productDefaultCapacity(?Product $product, string $machineType, string|int|null $channelCode = null, ?FreezerBasketLayout $layout = null): int
     {
         $capacity = (int) match ($machineType) {
             Vend::MACHINE_TYPE_SMART_CHILLER => $product?->chiller_slot_qty,
@@ -61,19 +64,17 @@ class ProductMappingItem extends Model
             default => 0,
         };
 
-        if ($capacity > 0 && $machineType === Vend::MACHINE_TYPE_SMART_FREEZER && self::isFreezerHalfBasket($channelCode)) {
-            return max(1, intdiv($capacity, 2));
+        if ($capacity <= 0 || $machineType !== Vend::MACHINE_TYPE_SMART_FREEZER) {
+            return $capacity;
         }
+        $parts = (self::isFreezerHalfBasket($channelCode) ? 2 : 1) * ($layout?->sharedBy($channelCode) ?? 1);
 
-        return $capacity;
+        return max(1, intdiv($capacity, $parts));
     }
 
-    /** A freezer code is <basket><division>, so the basket is its first digit. */
     private static function isFreezerHalfBasket(string|int|null $channelCode): bool
     {
-        $parsed = ChannelCode::parse($channelCode);
-
-        return $parsed !== null && in_array(intdiv($parsed['code'], 10), self::FREEZER_HALF_BASKETS, true);
+        return in_array(FreezerBasket::of($channelCode), self::FREEZER_HALF_BASKETS, true);
     }
 
     protected function serverAmount(): Attribute

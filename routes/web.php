@@ -641,6 +641,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::get('/items/{id}/freezer-open-door/{cmdId}', [\App\Http\Controllers\SmartFreezer\FreezerOpsJobItemController::class, 'doorStatus'])->name('ops-job-items.freezer-door-status');
         Route::get('/items/{id}/freezer-passcode', [\App\Http\Controllers\SmartFreezer\FreezerOpsJobItemController::class, 'passcode'])->name('ops-job-items.freezer-passcode');
         // Smart Freezer Driver tasks (Daniel's spec v8): office ticks while Pending, driver stock-take after Open Door.
+        Route::post('/items/{id}/driver-tasks/basket', [\App\Http\Controllers\SmartFreezer\FreezerStockTakeController::class, 'setBasket'])->name('ops-job-items.driver-tasks.basket');
         Route::post('/items/{id}/driver-tasks', [\App\Http\Controllers\SmartFreezer\FreezerStockTakeController::class, 'setTasks'])->name('ops-job-items.driver-tasks');
         Route::post('/items/{id}/stock-take', [\App\Http\Controllers\SmartFreezer\FreezerStockTakeController::class, 'confirm'])->name('ops-job-items.stock-take');
         Route::post('/items/{id}/stock-take/undo', [\App\Http\Controllers\SmartFreezer\FreezerStockTakeController::class, 'undo'])->name('ops-job-items.stock-take.undo');
@@ -951,6 +952,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::delete('/{id}', [ProductMappingController::class, 'delete']);
         Route::post('/{id}/items/create', [ProductMappingController::class, 'createItem']);
         Route::post('/{id}/baskets/reorder', [ProductMappingController::class, 'reorderBasket']);
+        Route::post('/{id}/baskets/arrange', [ProductMappingController::class, 'arrangeBasket']);
         Route::post('/items/{itemID}/update', [ProductMappingController::class, 'updateItem']);
         Route::delete('/items/{itemID}', [ProductMappingController::class, 'deleteItem']);
         Route::post('/replicate', [ProductMappingController::class, 'replicate']);

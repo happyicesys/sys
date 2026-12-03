@@ -22,6 +22,32 @@ class OpsJobItem extends Model
      */
     public const AUTO_PICK_STOCK_ACTIONS = ['return_stock', 'onsite_adjustment', 'melted_stock'];
 
+    /**
+     * `stock_in_flow` of a Smart Freezer item created since 2026-12-03: whole baskets are ticked, the count is keyed
+     * beside Stock In and both save together (App\Services\Freezer\OnePageStockIn). Null = the steps as before.
+     */
+    public const FLOW_ONE_PAGE = 'one_page';
+
+    public function usesOnePageStockIn(): bool
+    {
+        return $this->stock_in_flow === self::FLOW_ONE_PAGE;
+    }
+
+    /** The flow a new item for this machine starts with. */
+    public static function stockInFlowFor(?Vend $vend): ?string
+    {
+        return $vend?->isSmartFreezer() ? self::FLOW_ONE_PAGE : null;
+    }
+
+    /**
+     * Whether "Stock Take" is one of this item's shown statuses (Brian, 2026-12-03: merged into Stock In). It stays on
+     * a CityBox chiller, and on a freezer item created before the merge.
+     */
+    public function keepsStockTakeStatus(): bool
+    {
+        return $this->vend !== null && $this->vend->isSkuStocked() && ! $this->usesOnePageStockIn();
+    }
+
     public function isAutoPickAction(): bool
     {
         return in_array($this->stock_action_type, self::AUTO_PICK_STOCK_ACTIONS, true);
@@ -88,6 +114,8 @@ class OpsJobItem extends Model
         // Smart Freezer Driver tasks (FreezerStockTake is the only writer).
         'stocktake_confirmed_at',
         'stocktake_confirmed_by',
+        // Set once, when the item is created (stockInFlowFor).
+        'stock_in_flow',
     ];
 
     protected $casts = [

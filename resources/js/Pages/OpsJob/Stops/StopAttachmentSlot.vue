@@ -21,7 +21,8 @@
 
     <!-- Android Chrome opens an images-only picker as the system Photos picker, which has NO camera
          (2026-12-02, job 61159 on 50001). So on a phone such a slot offers Camera and Gallery as two tiles. -->
-    <template v-if="editable && splitCameraGallery">
+    <CameraOrGalleryButton v-if="editable && splitCameraGallery && oneButton" :accept="accept" :uploading="uploading" @change="upload" />
+    <template v-else-if="editable && splitCameraGallery">
       <label
         class="h-20 w-20 rounded-md border-2 border-dashed border-gray-300 hover:border-gray-400 flex flex-col items-center justify-center text-gray-500 cursor-pointer"
         :class="{ 'opacity-50 cursor-wait': uploading }"
@@ -54,6 +55,7 @@
 
 <script setup>
 import { CameraIcon, PhotoIcon, XMarkIcon } from '@heroicons/vue/20/solid'
+import CameraOrGalleryButton from '@/Components/CameraOrGalleryButton.vue'
 import { computed, ref } from 'vue'
 import { firstErrors } from './stopTypes'
 import { t } from '@/i18n'
@@ -69,6 +71,9 @@ const props = defineProps({
   accept: { type: String, default: 'image/*,video/*,application/pdf' },
   // 'environment' opens the phone's back camera straight away (restock photos); null = camera or gallery.
   capture: { type: String, default: null },
+  // On a phone, one "Add photo" button that asks camera or gallery, in place of the two tiles (Smart Freezer
+  // restock photos, Brian 2026-12-03).
+  oneButton: { type: Boolean, default: false },
 })
 const emit = defineEmits(['changed'])
 

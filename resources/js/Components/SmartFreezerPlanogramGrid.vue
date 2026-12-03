@@ -13,7 +13,7 @@
     Mobile stacks to a single column — a side-by-side pair would cramp.
   -->
   <div class="rounded-2xl bg-slate-100 p-2.5 ring-1 ring-slate-200 md:p-3">
-    <div class="grid grid-cols-1 gap-3 md:grid-cols-2 md:grid-rows-3 md:grid-flow-col">
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-2 md:[grid-template-rows:repeat(3,auto)] md:grid-flow-col">
       <article
         v-for="basket in basketLayout"
         :key="basket.basket"
@@ -25,7 +25,7 @@
           </span>
           <span class="text-sm font-semibold text-slate-800">{{ $t('Basket :number', { number: basket.basket }) }}</span>
           <span class="text-xs text-slate-400">
-            {{ $tc(':count slot|:count slots', basket.divisions) }}
+            {{ $tc(':count slot|:count slots', slotsFor(basket).length) }}
           </span>
           <span
             v-if="showQty && basketQty(basket) !== null"
@@ -44,11 +44,20 @@
           never silently clamp a slot out of view.
         -->
         <div class="flex-1 px-2.5 pb-2.5">
-          <div class="grid h-full gap-2" :style="{ gridTemplateColumns: `repeat(${Math.max(1, basket.divisions)}, minmax(0, 1fr))` }">
+          <div class="grid h-full gap-2" :style="{ gridTemplateColumns: slotColumns(slotsOf(basket)) }">
+          <!-- One column per physical slot; two SKUs sharing one sit in its frame, up-down or left-right. -->
+          <div
+            v-for="slot in slotsFor(basket)"
+            :key="slot.cells[0].code"
+            class="flex min-w-0 flex-col gap-1.5"
+            :class="slot.split ? 'rounded-2xl border-2 border-fuchsia-300 bg-fuchsia-50/60 p-1.5' : ''"
+          >
+            <SlotArrangementBadge v-if="slot.split" :split="slot.split" class="self-start" />
+            <div class="flex-1 gap-1.5" :class="slot.split === 'left_right' ? 'grid grid-cols-2' : 'flex flex-col'">
             <div
-              v-for="cell in cellsFor(basket)"
+              v-for="cell in slot.cells"
               :key="cell.code"
-              class="flex flex-col gap-1.5 rounded-xl p-2"
+              class="flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl p-2"
               :class="cell.item
                 ? 'bg-white ring-1 ring-slate-200'
                 : 'border border-dashed border-slate-300 bg-slate-50/70'"
@@ -115,6 +124,8 @@
                 <span class="text-[11px] text-slate-400">{{ $t('Empty') }}</span>
               </div>
             </div>
+            </div>
+          </div>
           </div>
         </div>
       </article>
@@ -126,9 +137,11 @@
 import { computed } from 'vue'
 import { PhotoIcon } from '@heroicons/vue/20/solid'
 import { t } from '@/i18n'
+import SlotArrangementBadge from '@/Components/SmartFreezer/SlotArrangementBadge.vue'
+import { slotColumns, slotsOf } from '@/utils/freezerSlots'
 
 const props = defineProps({
-  // [{ basket: 1..6, divisions: n }], sorted by basket.
+  // [{ basket: 1..6, divisions: n, groups: [{ from, to, split }] }], sorted by basket.
   basketLayout: { type: Array, default: () => [] },
   // [{ channel_code, product_code, product_name, thumbnail, price_cents, qty, capacity }] — capacity = the SKU's pieces
   items: { type: Array, default: () => [] },
@@ -167,6 +180,11 @@ function cellsFor(basket) {
     cells.push({ code, item: itemsByCode.value[code] || null })
   }
   return cells
+}
+
+function slotsFor(basket) {
+  const cells = cellsFor(basket)
+  return slotsOf(basket).map(slot => ({ ...slot, cells: slot.divisions.map(d => cells[d - 1]) }))
 }
 
 function isStacked(basket) {

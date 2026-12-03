@@ -16,14 +16,18 @@ use App\Models\Scopes\OperatorVendFilterScope;
 use App\Models\SellingPrice;
 use App\Models\Vend;
 use App\Models\VendPrefix;
+use App\Services\Freezer\BasketArranger;
 use App\Services\ProductMapping\MappingRetirement;
 use App\Services\ProductMappingService;
 use App\Services\SmartFreezerCatalogPush;
 use App\Services\VendJobService;
 use App\Support\ChannelCode;
+use App\Support\FreezerBasket;
+use App\Support\FreezerBasketLayout;
 use App\Support\SiteSearch;
 use DB;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -108,7 +112,8 @@ class ProductMappingController extends Controller
         $default = ProductMappingItem::productDefaultCapacity(
             $products ? $products->get((int) $productId) : \App\Models\Product::withoutGlobalScopes()->find($productId),
             $mapping->machine_type ?: Vend::MACHINE_TYPE_VENDING_MACHINE,
-            $channelCode
+            $channelCode,
+            FreezerBasketLayout::forMapping($mapping)
         );
 
         return $override === $default ? null : $override;
@@ -690,7 +695,7 @@ class ProductMappingController extends Controller
         // Seed a sensible default basket layout for smart-freezer mappings so
         // the Edit page can render the grid immediately. Six baskets, each with
         // two divisions (numeric slots 1 & 2, e.g. "11"/"12") — the common
-        // physical shape for our smart freezers. Users can set divisions 1-4
+        // physical shape for our smart freezers. Users can set divisions 1-6
         // per basket on the Edit UI to match the real unit. Vending stays null.
         if ($productMapping->is_smart && empty($productMapping->basket_layout_json)) {
             $productMapping->basket_layout_json = collect(range(1, 6))
@@ -741,6 +746,7 @@ class ProductMappingController extends Controller
             'basket_layout_json' => ['nullable', 'array'],
             'basket_layout_json.*.basket' => ['required_with:basket_layout_json', 'integer', 'min:1'],
             'basket_layout_json.*.divisions' => ['required_with:basket_layout_json', 'integer', 'min:0', 'max:26'],
+            'basket_layout_json.*.groups' => ['nullable', 'array'],
         ];
     }
 
@@ -912,7 +918,7 @@ class ProductMappingController extends Controller
     /**
      * Shape a 6-basket layout from bound channel codes. Numeric "<basket><division>"
      * codes (e.g. "11","64") set that basket's division count to the highest
-     * division seen (clamped 1-4); baskets with no numeric code default to 2.
+     * division seen (clamped to FreezerBasketLayout::MAX_DIVISIONS); baskets with no numeric code default to 2.
      */
     private function deriveBasketLayout($items)
     {
@@ -922,7 +928,7 @@ class ProductMappingController extends Controller
             if (ctype_digit($code) && strlen($code) === 2) {
                 $basket = (int) $code[0];
                 $division = (int) $code[1];
-                if ($basket >= 1 && $basket <= 6 && $division >= 1 && $division <= 4) {
+                if ($basket >= 1 && $basket <= 6 && $division >= 1 && $division <= FreezerBasketLayout::MAX_DIVISIONS) {
                     $maxDivision[$basket] = max($maxDivision[$basket] ?? 0, $division);
                 }
             }
@@ -1229,6 +1235,7 @@ class ProductMappingController extends Controller
         // $request->merge([
         //     'is_active' => filter_var($request->is_active, FILTER_VALIDATE_BOOLEAN),
         // ]);
+        $layoutBefore = FreezerBasketLayout::forMapping($productMapping);
         $productMapping->fill($request->only(self::FORM_FIELDS));
         // The Edit page's Operator picker: only an unrestricted (HIPL) viewer may move a mapping,
         // or make it global (blank). Anyone else's mapping keeps its operator (audit CORE-02).
@@ -1243,6 +1250,9 @@ class ProductMappingController extends Controller
         // no layout at all — so nothing but a freezer keeps this column.
         if (! $productMapping->is_smart) {
             $productMapping->basket_layout_json = null;
+        } elseif ($request->has('basket_layout_json') && $productMapping->basket_layout_json) {
+            $productMapping->basket_layout_json = FreezerBasketLayout::forMapping($productMapping)
+                ->datedAgainst($layoutBefore, Carbon::now()->toIso8601String())->toArray();
         }
 
         // Normalise empty string → null so the relationship is truly cleared
@@ -1435,6 +1445,27 @@ class ProductMappingController extends Controller
         $this->nudgeBoundMachines($mapping->id);
 
         return $response;
+    }
+
+    /** Lays one basket out anew: order, empty divisions, and which two SKUs share a slot (BasketArranger). */
+    public function arrangeBasket(Request $request, $productMappingId, BasketArranger $arranger)
+    {
+        $validated = $request->validate([
+            'basket' => ['required', 'integer', 'between:1,'.FreezerBasket::COUNT],
+            'slots' => ['required', 'array', 'min:1', 'max:'.FreezerBasketLayout::MAX_DIVISIONS],
+            'slots.*.split' => ['nullable', 'in:'.implode(',', FreezerBasketLayout::SPLITS)],
+            'slots.*.items' => ['required', 'array', 'min:1', 'max:2'],
+            'slots.*.items.*' => ['nullable', 'integer'],
+        ]);
+
+        $mapping = ProductMapping::findOrFail($productMappingId);
+        $arranger->arrange($mapping, (int) $validated['basket'], $validated['slots']);
+
+        // After commit, as every item edit: the machines' rows, then their menus.
+        $this->resyncFreezerChannels($mapping->id);
+        $this->nudgeBoundMachines($mapping->id);
+
+        return redirect()->back();
     }
 
     public function updateItemSequence(Request $request, ProductMappingItem $item)

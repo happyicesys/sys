@@ -2,8 +2,9 @@
   <!--
     Where an ops job item stands, kept short (Brian, 2026-12-02: "just show the current one and the next one"):
     the current status as a filled pill with its number, then the next status as a dashed "To …" pill. No timeline,
-    no description. Same on vending, Smart Freezer and CityBox chiller. A Smart Freezer or CityBox chiller item with
-    driver tasks has Stock Take between Picked and Stock In (shown, never stored: the database holds Picked until Stock In).
+    no description. 1 Pending, 2 Picked, 3 Stock In, 4 Verified (Brian, 2026-12-03: Stock Take was merged into Stock In).
+    Only a CityBox chiller item, and a freezer item from before that day, still has Stock Take between Picked and Stock In
+    (shown, never stored: the database holds Picked until Stock In), and the five numbers that go with it.
     Flagged / Cancelled show alone, in red.
   -->
   <div class="inline-flex whitespace-nowrap text-[11px] sm:text-xs" :class="stacked ? 'flex-col items-start gap-0.5' : 'flex-nowrap items-center gap-1 sm:gap-1.5'" :aria-label="$t('Status')">
@@ -33,26 +34,26 @@ import { computed } from 'vue'
 import { tk } from '@/i18n'
 
 const props = defineProps({
-  // OpsJobItemResource: status (1, 2, 3, 4, 98, 99) and stocktake_confirmed_at.
+  // OpsJobItemResource: status (1, 2, 3, 4, 98, 99), stocktake_confirmed_at and keeps_stock_take_status.
   item: { type: Object, required: true },
-  // A Smart Freezer or CityBox chiller item with driver tasks ticked (and no Stock Action): Stock Take is a status
-  // of its own. Vending machines never have it (Brian, 2026-12-02).
+  // The item still has the Stock Take status and driver tasks are ticked (and no Stock Action).
   hasStockTake: { type: Boolean, default: false },
   // Current over next, for a narrow table cell (the job page's item list).
   stacked: { type: Boolean, default: false },
 })
 
-// Each status keeps ONE number wherever it is shown (Brian, 2026-12-02): 1 Pending, 2 Picked, 3 Stock Take,
-// 4 Stock In, 5 Verified (vending, with no Stock Take, runs 1 2 4 5) — the same numbers as
-// OpsJob::itemStatusStep() on the server. `todo` is Brian's wording for reaching that status: Pending → To Pick
-// goods, Picked → To Stock Take or To Stock In, Stock In → To Verify. Colours match the old status badges.
-const STATUS = {
-  pending: { no: 1, label: tk('Pending'), todo: null, pill: 'bg-blue-500 text-white' },
-  picked: { no: 2, label: tk('Picked'), todo: tk('To Pick goods'), pill: 'bg-amber-400 text-gray-900' },
-  stock_take: { no: 3, label: tk('Stock Take'), todo: tk('To Stock Take'), pill: 'bg-violet-500 text-white' },
-  stock_in: { no: 4, label: tk('Stock In'), todo: tk('To Stock In'), pill: 'bg-green-500 text-white' },
-  verified: { no: 5, label: tk('Verified'), todo: tk('To Verify'), pill: 'bg-emerald-600 text-white' },
-}
+// The same numbers as OpsJob::itemStatusStep() on the server. `todo` is Brian's wording for reaching that status:
+// Pending → To Pick goods, Picked → To Stock In (To Stock Take where it still exists), Stock In → To Verify.
+const STATUS = computed(() => {
+  const shift = props.item.keeps_stock_take_status ? 1 : 0
+  return {
+    pending: { no: 1, label: tk('Pending'), todo: null, pill: 'bg-blue-500 text-white' },
+    picked: { no: 2, label: tk('Picked'), todo: tk('To Pick goods'), pill: 'bg-amber-400 text-gray-900' },
+    stock_take: { no: 3, label: tk('Stock Take'), todo: tk('To Stock Take'), pill: 'bg-violet-500 text-white' },
+    stock_in: { no: 3 + shift, label: tk('Stock In'), todo: tk('To Stock In'), pill: 'bg-green-500 text-white' },
+    verified: { no: 4 + shift, label: tk('Verified'), todo: tk('To Verify'), pill: 'bg-emerald-600 text-white' },
+  }
+})
 
 const flow = computed(() => props.hasStockTake
   ? ['pending', 'picked', 'stock_take', 'stock_in', 'verified']
@@ -69,9 +70,9 @@ const currentKey = computed(() => {
     default: return 'pending'
   }
 })
-const current = computed(() => STATUS[currentKey.value])
+const current = computed(() => STATUS.value[currentKey.value])
 const next = computed(() => {
   const key = flow.value[flow.value.indexOf(currentKey.value) + 1]
-  return key ? STATUS[key] : null
+  return key ? STATUS.value[key] : null
 })
 </script>

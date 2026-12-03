@@ -780,11 +780,16 @@
                 </span>
               </span>
             </Button>
+            <!-- A freezer's Stock In needs its count and the after photo: the item page (OnePageStockIn). -->
+            <a v-if="opsJobItem.status == 2 && opsJobItem.one_page_stock_in" :href="'/ops-jobs/items/' + opsJobItem.id + '/edit'"
+              class="mt-2 ml-1 inline-flex items-center rounded-md bg-green-400 px-3 py-2 text-sm font-semibold text-gray-800 hover:bg-green-500">
+              {{ $t('Stock In on the item page') }}
+            </a>
             <Button
                 type="button"
                 class=" px-2 py-2 mt-2 ml-1 text-md  flex space-x-1 bg-green-400 hover:bg-green-500 text-gray-800"
                 @click="onConfirmClicked()"
-                v-if="opsJobItem.status == 2 && opsJobItem.status < 3"
+                v-else-if="opsJobItem.status == 2"
             >
             <span class="flex space-x-1 items-center">
                 <CheckCircleIcon class="w-4 h-4"></CheckCircleIcon>

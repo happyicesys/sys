@@ -37,7 +37,9 @@ class SkuPlanogram
             ->where('product_mapping_id', $productMappingId)
             ->whereNotNull('product_id')
             // Unscoped: a viewer who may not see a SKU must not write its capacity as 0 on the machine.
-            ->with(['product' => fn ($query) => $query->withoutGlobalScopes()->select('id', 'freezer_slot_qty', 'chiller_slot_qty')])
+            ->with(['product' => fn ($query) => $query->withoutGlobalScopes()->select('id', 'freezer_slot_qty', 'chiller_slot_qty'),
+                // The basket layout decides a shared slot's capacity (FreezerBasketLayout).
+                'productMapping' => fn ($query) => $query->withoutGlobalScopes()->select('id', 'basket_layout_json')])
             ->get(['id', 'product_mapping_id', 'channel_code', 'product_id', 'capacity_override']);
 
         /** @var array<int,array{codes:list<array{code:int,suffix:?string}>,capacity:int}> $bySku */

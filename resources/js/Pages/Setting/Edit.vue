@@ -3287,7 +3287,7 @@ const freezerBasketLayout = computed(() => {
   return Object.keys(divisions)
     .map(Number)
     .sort((a, b) => a - b)
-    .map(basket => ({ basket, divisions: divisions[basket] }))
+    .map(basket => ({ basket, divisions: divisions[basket], groups: layout.find(e => Number(e?.basket) === basket)?.groups ?? [] }))
 })
 
 const freezerSlotCount = computed(() => freezerBasketLayout.value.reduce((sum, basket) => sum + basket.divisions, 0))
