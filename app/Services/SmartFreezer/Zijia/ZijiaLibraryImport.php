@@ -85,7 +85,7 @@ class ZijiaLibraryImport
         if ($mirror === null) {
             $mirror = ZijiaSkuApplication::query()->create($fields + [
                 'product_id' => $product->id,
-                'application_no' => 'vms4-'.($entry['sysSkuId'] ?? $barcode),
+                'application_no' => ZijiaSkuApplicationService::mirrorNo((string) ($entry['sysSkuId'] ?? $barcode), $product),
                 'status' => ZijiaSkuApplication::STATUS_APPROVED,
                 'source' => ZijiaSkuApplication::SOURCE_VMS4,
                 'decided_at' => $updatedAt ?? now(),

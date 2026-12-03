@@ -297,9 +297,11 @@ HIPL's products) and the Access Product(s) lists on User / Operator edit read it
 Available tick and pick limit are per PRODUCT with no operator in them, so operators never share one: Product → Edit
 "Replicate" (`App\Services\Product\ProductReplicator`, `create products`) copies it for another operator under a code
 that is new in the whole table (CMS quantities, CMS invoices and Zijia find a product by code). Copied too: the AI
-Training form and photos as a fresh draft (`copyDraft`, own application number, no barcode, never sent) and the finished
+Training form and photos (`copyDraft`, never sent) with the Zijia product code (`barcode`, planned code) and its approval —
+so two products may share ONE code: a sale reads it as the one paid for (`productByCode`), a rejection clears it on both,
+a person still cannot key a code another product holds — and the finished
 welcome sketches with the live one (`copyTo`, rows only, files shared). Never copied: stock, remarks, Available tick, pick
-limit, CMS link, barcode, look-alike link; blind and CityBox-owned products are refused. A new product's "Qty in Warehouse from" defaults by owner, `WarehouseQtySource::defaultFor()`:
+limit, CMS link, look-alike link; blind and CityBox-owned products are refused. A new product's "Qty in Warehouse from" defaults by owner, `WarehouseQtySource::defaultFor()`:
 HIPL = CMS API, everyone else = self-system ledger (existing products untouched).
 Regression coverage: `tests/Feature/ProductReplicateTest.php`.
 

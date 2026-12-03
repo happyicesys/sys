@@ -24,6 +24,7 @@ defineProps({
     <span v-else-if="cell.note === 'delisted'" class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-700 whitespace-nowrap">{{ $t('Delisted by CityBox') }}</span>
     <span v-if="cell.missing" class="rounded bg-red-600 px-1.5 py-0.5 text-xs font-medium text-white whitespace-nowrap">{{ kind === 'freezer' ? $t("Not on AI's list") : $t('Not in CityBox') }}</span>
     <Link v-if="cell.suggested" :href="`/products/${cell.product_id}/edit`" class="rounded border border-indigo-300 bg-indigo-50 px-1.5 py-0.5 text-xs font-medium text-indigo-700 whitespace-nowrap hover:bg-indigo-100">{{ $t('Found in Zijia?') }}</Link>
+    <span v-if="cell.approved" class="rounded border border-green-300 bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-800 text-center">{{ $t('Service Provider Approved') }}</span>
     <span v-if="!cell.has_ai && !cell.photo_url && !cell.missing && !cell.suggested" class="text-gray-400">—</span>
   </div>
 </template>

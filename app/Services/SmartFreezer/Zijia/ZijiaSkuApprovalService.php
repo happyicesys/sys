@@ -237,6 +237,10 @@ class ZijiaSkuApprovalService
             return ['product_id' => $product->id, 'outcome' => self::OUTCOME_NOT_OURS];
         }
         $this->write($product, $current, null);
+        // Replicated products carry the same code: rejected is rejected for all of them.
+        foreach (Product::withoutGlobalScopes()->where('barcode', $barcode)->where('id', '!=', $product->id)->get() as $copy) {
+            $this->write($copy, $barcode, null);
+        }
 
         return ['product_id' => $product->id, 'outcome' => self::OUTCOME_CLEARED];
     }

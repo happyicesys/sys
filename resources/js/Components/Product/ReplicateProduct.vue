@@ -9,7 +9,7 @@
     <template #header>{{ $t('Replicate :code', { code: product.code }) }}</template>
     <div class="space-y-4 text-left text-sm">
       <p class="text-gray-600">
-        {{ $t('Copies the details, photo, labels, selling prices, AI training draft and welcome sketch into a new product. Stock, remarks and barcode are not copied.') }}
+        {{ $t('Copies the details, photo, labels, selling prices, AI training with its Zijia product code, and welcome sketch into a new product. Stock and remarks are not copied.') }}
       </p>
 
       <div>

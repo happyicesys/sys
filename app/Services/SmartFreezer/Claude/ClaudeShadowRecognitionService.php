@@ -503,7 +503,8 @@ class ClaudeShadowRecognitionService
         }
         $ids = [];
         foreach (Product::withoutGlobalScopes()->whereIn('barcode', array_keys($barcodes))->orderBy('id')->get(['id', 'barcode'])->groupBy('barcode') as $products) {
-            $ids[] = (int) ($products->first(fn (Product $p) => in_array($p->id, $onFreezer, true)) ?? $products->first())->id;
+            $here = $products->filter(fn (Product $p) => in_array($p->id, $onFreezer, true));
+            array_push($ids, ...($here->isEmpty() ? $products->take(1) : $here)->map(fn (Product $p) => (int) $p->id)->values()->all());
         }
 
         return array_values(array_unique($ids));

@@ -983,7 +983,8 @@ class FreezerRecognitionController extends Controller
             }
         } else {
             // An answer with no verdict: match what it saw to our products by barcode where it can.
-            $byBarcode = collect($products)->filter(fn (Product $p) => filled($p->barcode))->keyBy(fn (Product $p) => trim((string) $p->barcode));
+            // A shared code (a replicated SKU) reads as the product on this sale: keyBy keeps the last.
+            $byBarcode = collect($products)->filter(fn (Product $p) => filled($p->barcode))->sortBy(fn (Product $p) => isset($paid[$p->id]) ? 1 : 0)->keyBy(fn (Product $p) => trim((string) $p->barcode));
             foreach ((array) $r->items as $code => $number) {
                 $product = $byBarcode->get((string) $code);
                 if ($product) {

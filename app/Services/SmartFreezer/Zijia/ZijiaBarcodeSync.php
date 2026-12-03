@@ -257,9 +257,11 @@ class ZijiaBarcodeSync
 
                 continue;
             }
-            $holder = Product::withoutGlobalScopes()->where('barcode', $code)->where('id', '!=', $product->id)->value('code');
+            // The same name under the same code is a replicated product (another operator's copy), which shares it.
+            $holder = Product::withoutGlobalScopes()->where('barcode', $code)->where('id', '!=', $product->id)->get(['code', 'name'])
+                ->first(fn (Product $p) => self::normalise((string) $p->name) !== self::normalise((string) $product->name));
             if ($holder !== null) {
-                $results[$product->id] = $base + ['outcome' => self::OUTCOME_PLANNED_TAKEN, 'candidates' => [(string) $holder]];
+                $results[$product->id] = $base + ['outcome' => self::OUTCOME_PLANNED_TAKEN, 'candidates' => [(string) $holder->code]];
 
                 continue;
             }

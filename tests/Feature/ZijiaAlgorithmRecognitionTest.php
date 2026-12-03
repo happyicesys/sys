@@ -152,6 +152,21 @@ class ZijiaAlgorithmRecognitionTest extends TestCase
         $this->assertEquals([['product_id' => $this->product->id, 'code' => self::BARCODE, 'paid' => 1, 'taken' => 2, 'delta' => 1]], $recognition->verdict_lines);
     }
 
+    /** A replicated SKU shares its code (Brian, 2026-12-03): the answer is the one the customer paid for. */
+    public function test_a_code_two_products_share_is_read_as_the_one_paid_for(): void
+    {
+        foreach (['CC-00', 'CC-01-EATZ'] as $i => $code) {
+            $copy = Product::forceCreate(['code' => $code, 'name' => 'Basque Cheesecake', 'operator_id' => 1, 'barcode' => self::BARCODE]);
+            VendChannel::create(['vend_id' => $this->vend->id, 'code' => 12 + $i, 'qty' => 4, 'capacity' => 5, 'amount' => 350, 'product_id' => $copy->id, 'is_active' => 1, 'error_rate_json' => []]);
+        }
+        $this->push();
+        $this->sale(1);
+        $this->notify(['tradeId' => 'ZSA769242319-251218135320244', 'orderStatus' => 0, 'items' => [['code' => self::BARCODE, 'number' => 1]]])->assertOk();
+
+        $this->assertSame(RecognitionVerdict::MATCH, SmartFreezerRecognition::sole()->verdict);
+        Http::assertSent(fn (Request $r) => count(json_decode(json_decode($r->body(), true)['bizContent'], true)['goodsList']) === 1);
+    }
+
     public function test_a_sale_that_lands_after_the_result_is_linked_when_re_evaluated(): void
     {
         $this->push();

@@ -460,6 +460,7 @@ const EVENTS = {
   'submit.refused': t('Zijia did not accept the application'),
   'callback.approved': t('Zijia approved (callback received)'),
   'callback.rejected': t('Zijia rejected (callback received)'),
+  'approval.copied': t('Approval copied from the original product'),
   'code.generated': t('Product code generated'),
   'barcode.set': t('Barcode set on the product — on the AI\'s list now'),
   'barcode.already_set': t('Barcode already on the product'),

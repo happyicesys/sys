@@ -150,11 +150,14 @@ class ZijiaLibraryImportTest extends TestCase
         $lock->release();
         $this->assertSame(0, ZijiaSkuApplication::count());
 
-        // The chocolate's import throws (its mirror number is already taken); the next product is
-        // still processed.
+        // The chocolate's import throws; the next product is still processed.
         $next = Product::forceCreate(['code' => 'X-1', 'name' => 'Next', 'operator_id' => 1, 'barcode' => '111']);
         DB::table('vend_channels')->insert(['vend_id' => Vend::query()->value('id'), 'code' => 11, 'product_id' => $next->id, 'amount' => 1]);
-        ZijiaSkuApplication::query()->create(['product_id' => $next->id, 'application_no' => 'vms4-1791006205910842', 'status' => 'draft', 'source' => 'mark1']);
+        ZijiaSkuApplication::creating(function (ZijiaSkuApplication $a) {
+            if ($a->product_id === $this->chocolate->id) {
+                throw new \RuntimeException('import broke');
+            }
+        });
 
         $results = app(\App\Services\SmartFreezer\Zijia\ZijiaBarcodeSync::class)->importApproved();
 

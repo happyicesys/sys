@@ -19,15 +19,16 @@ use Illuminate\Validation\ValidationException;
  *
  *  - The code must be new in the whole table: CMS quantities, CMS invoices and Zijia all find a product by it.
  *  - Copied: the product's details, photo, labels, UOMs, selling prices, (optional) unit cost, the Smart Freezer
- *    AI Training form and photos (as a draft, never sent) and the freezer welcome sketches.
+ *    AI Training form and photos, the Zijia product code with its approval (Brian, 2026-12-03: it is the same
+ *    physical SKU, so the AI knows both by one code) and the freezer welcome sketches. Nothing is sent to Zijia.
  *  - Not copied, because it belongs to the original: stock, remarks, Available tick, pick limit, sales figures,
- *    CMS link, barcode (one barcode is never shared by two products) and look-alike link.
+ *    CMS link and look-alike link.
  */
 class ProductReplicator
 {
     private const NOT_COPIED = [
         'code', 'operator_id', 'warehouse_qty_source', 'cms_refer_id',
-        'barcode', 'zijia_planned_barcode', 'zijia_planned_barcode_at', 'lookalike_group_id',
+        'lookalike_group_id',
         'remarks', 'remarks_updated_at', 'remarks_updated_by',
         'is_available', 'is_available_updated_at', 'is_available_updated_by',
         'avg_seven_days_count', 'max_ops_job_pick_limit_json', 'is_parent_sku_since',

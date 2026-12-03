@@ -113,7 +113,7 @@ class ProductReplicateTest extends TestCase
         $this->replicate([], $user);
 
         $copy = $this->copy()->fresh();
-        foreach (['barcode', 'zijia_planned_barcode', 'lookalike_group_id', 'remarks', 'cms_refer_id'] as $column) {
+        foreach (['lookalike_group_id', 'remarks', 'cms_refer_id'] as $column) {
             $this->assertNull($copy->$column, $column);
         }
         $this->assertTrue($copy->is_available);
@@ -215,6 +215,7 @@ class ProductReplicateTest extends TestCase
 
     public function test_the_ai_training_form_and_photos_become_a_fresh_draft_that_is_not_sent(): void
     {
+        $this->u01->forceFill(['barcode' => null, 'zijia_planned_barcode' => null])->save(); // not linked at Zijia
         $source = $this->application();
         $before = DB::table('zijia_sku_applications')->find($source->id);
         $user = $this->staff();
@@ -241,11 +242,38 @@ class ProductReplicateTest extends TestCase
         $this->replicate(['code' => 'NONE']);
         $this->assertSame(0, ZijiaSkuApplication::count());
 
+        $this->u01->forceFill(['barcode' => null, 'zijia_planned_barcode' => null])->save();
         $this->application();
         $this->application(['application_no' => '112', 'status' => 'draft', 'source' => 'mark1', 'sku_name' => 'Newer draft']);
         $this->application(['application_no' => '113', 'sku_name' => 'Mirror refreshed later']);
         $this->replicate();
         $this->assertSame('Newer draft', ZijiaSkuApplication::where('product_id', $this->copy()->id)->sole()->sku_name);
+    }
+
+    /** Brian, 2026-12-03: the Zijia product code always comes along — the AI knows both by one code. */
+    public function test_the_zijia_product_code_and_its_approval_come_along(): void
+    {
+        $source = $this->application(['application_no' => 'vms4-8']);
+        $this->replicate()->assertSessionHasNoErrors();
+
+        $copy = $this->copy()->fresh();
+        $this->assertSame('9726436016148', $copy->barcode);
+        $approval = ZijiaSkuApplication::where('product_id', $copy->id)->sole();
+        $this->assertSame(['approved', 'vms4', '9726436016148', 'vms4-8-'.$copy->id], [$approval->status, $approval->source, $approval->product_code, $approval->application_no]);
+        $this->assertEquals($source->model_pics, $approval->model_pics);
+        $this->assertSame('9726436016148', $this->u01->fresh()->barcode);
+        $cell = app(\App\Services\Product\ProductAiPhotos::class)->forProducts(collect([$copy]))[$copy->id]['freezer'];
+        $this->assertTrue($cell['approved']);
+        $this->assertNull($cell['note'], 'no Draft beside it');
+        Http::assertNothingSent();
+    }
+
+    public function test_a_code_zijia_is_still_reviewing_is_the_copys_planned_code(): void
+    {
+        $this->u01->forceFill(['barcode' => null, 'zijia_planned_barcode' => null])->save();
+        $this->application(['status' => 'submitted', 'source' => 'mark1', 'product_code' => '20261203153011']);
+        $this->replicate()->assertSessionHasNoErrors();
+        $this->assertSame('20261203153011', $this->copy()->fresh()->zijia_planned_barcode);
     }
 
     public function test_the_welcome_sketches_come_along_with_the_same_one_live(): void

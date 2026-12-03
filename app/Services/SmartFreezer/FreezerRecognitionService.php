@@ -310,10 +310,11 @@ class FreezerRecognitionService
             return $recognition;
         }
 
+        $paid = $this->sales->paidUnits($sale);
         $verdict = RecognitionVerdict::compare(
-            $this->sales->paidUnits($sale),
+            $paid,
             (array) $recognition->items,
-            $this->productByCode($recognition->vend, array_keys((array) $recognition->items)),
+            $this->productByCode($recognition->vend, array_keys((array) $recognition->items), array_keys($paid)),
         );
 
         // Route A: our own AI decides this row, so Zijia's answer is kept beside it, never as the deciding verdict.
@@ -551,15 +552,24 @@ class FreezerRecognitionService
      * verdict reads "nameable" from this map, so it must be the whole candidate set, not only the
      * codes that came back.
      *
+     * A code two products share (a replicated SKU) is the one the customer paid for, else the first on the freezer.
+     *
      * @param  list<string>  $answered
+     * @param  list<int>  $paid  product ids
      * @return array<string, int>
      */
-    private function productByCode(Vend $vend, array $answered): array
+    private function productByCode(Vend $vend, array $answered, array $paid): array
     {
-        $map = array_flip($this->candidateCodes($vend));
+        $map = [];
+        foreach ($this->candidateCodes($vend) as $productId => $code) {
+            if (! isset($map[$code]) || (! in_array($map[$code], $paid, true) && in_array($productId, $paid, true))) {
+                $map[$code] = $productId;
+            }
+        }
         $missing = array_values(array_diff($answered, array_keys($map)));
         if ($missing !== []) {
-            foreach (Product::whereIn('barcode', $missing)->orderBy('id')->get(['id', 'barcode']) as $product) {
+            foreach (Product::whereIn('barcode', $missing)->orderBy('id')->get(['id', 'barcode'])
+                ->sortBy(fn (Product $p) => in_array($p->id, $paid, true) ? 0 : 1) as $product) {
                 $map[$product->barcode] ??= $product->id;
             }
         }

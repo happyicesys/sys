@@ -201,15 +201,25 @@ class ZijiaSkuApplicationService
     }
 
     /**
-     * A replicated product starts its AI Training with the original's: the same form and photos as a fresh DRAFT
-     * under its own application number. Nothing is sent, and no barcode comes along — one barcode is one product's.
-     * The photos are the original's links (never deleted); a later save squares them into the copy's own folder.
+     * A replicated product starts where the original stands with Zijia. Approved under the code both now carry: the
+     * approval comes along, with its photos (Brian, 2026-12-03). Otherwise the same form and photos as a DRAFT under its
+     * own application number; a code Zijia is still reviewing becomes its planned code, linked when they approve.
+     * Nothing is sent. The photos are the original's links (never deleted).
      */
     public function copyDraft(Product $from, Product $to, ?User $user): ?ZijiaSkuApplication
     {
-        $source = $this->current($from);
-        if ($source === null || ZijiaSkuApplication::query()->where('product_id', $to->id)->exists()) {
+        if (ZijiaSkuApplication::query()->where('product_id', $to->id)->exists()) {
             return null;
+        }
+        if (filled($to->barcode) && ($approved = $this->copyApproval($from, $to, $user)) !== null) {
+            return $approved;
+        }
+        $source = $this->current($from);
+        if ($source === null) {
+            return null;
+        }
+        if (blank($to->barcode) && blank($to->zijia_planned_barcode) && $source->status === ZijiaSkuApplication::STATUS_SUBMITTED && filled($source->product_code)) {
+            $to->forceFill(['zijia_planned_barcode' => $source->product_code, 'zijia_planned_barcode_at' => now()])->save();
         }
 
         $draft = ZijiaSkuApplication::query()->create(
@@ -222,6 +232,37 @@ class ZijiaSkuApplicationService
         $this->event($draft, 'draft.created', $user, ['from' => 'replicated from '.$from->code, 'application_no' => $source->application_no]);
 
         return $draft;
+    }
+
+    /** The approval the original's code was given, as the copy's own library mirror (kept up to date by the sync). */
+    private function copyApproval(Product $from, Product $to, ?User $user): ?ZijiaSkuApplication
+    {
+        $source = ZijiaSkuApplication::query()->where('product_id', $from->id)->where('status', ZijiaSkuApplication::STATUS_APPROVED)
+            ->where('product_code', trim((string) $to->barcode))->latest('id')->first();
+        if ($source === null) {
+            return null;
+        }
+        $copy = ZijiaSkuApplication::query()->create(
+            $source->only(['sku_name', 'brand_name', 'spec', 'category', 'package_type', 'product_code', 'package_image_url', 'model_pics',
+                'zijia_sku_id', 'sys_sku_id', 'decided_at', 'library_entry', 'library_updated_at']) + [
+                    'product_id' => $to->id,
+                    'application_no' => self::mirrorNo((string) ($source->sys_sku_id ?: $source->product_code), $to),
+                    'status' => ZijiaSkuApplication::STATUS_APPROVED,
+                    'source' => ZijiaSkuApplication::SOURCE_VMS4,
+                ]
+        );
+        $this->event($copy, 'approval.copied', $user, ['from' => 'replicated from '.$from->code, 'application_no' => $source->application_no]);
+
+        return $copy;
+    }
+
+    /** A library mirror's number: one per product, as a replicated product shares its code with the original. */
+    public static function mirrorNo(string $sysSkuId, Product $product): string
+    {
+        $no = 'vms4-'.$sysSkuId;
+
+        return ZijiaSkuApplication::query()->where('application_no', $no)->where('product_id', '!=', $product->id)->exists()
+            ? mb_substr($no.'-'.$product->id, 0, 40) : $no;
     }
 
     /** @param  ?string  $currentStatus  the status of the application current() would show */
@@ -438,7 +479,9 @@ class ZijiaSkuApplicationService
         if (blank($app->product_code) || trim((string) $app->product()->value('barcode')) === $app->product_code) {
             return; // a person, or a later approval, put the code on the product
         }
-        $mirrors = ZijiaSkuApplication::query()->where('product_id', $app->product_id)
+        // Every product's: a replicated one shares the code and its approval.
+        $mirrors = ZijiaSkuApplication::query()
+            ->whereDoesntHave('product', fn ($q) => $q->where('barcode', $app->product_code))
             ->where('source', ZijiaSkuApplication::SOURCE_VMS4)->where('status', ZijiaSkuApplication::STATUS_APPROVED)
             ->where('product_code', $app->product_code)->get();
         foreach ($mirrors as $mirror) {
