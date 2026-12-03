@@ -168,7 +168,7 @@ class ZijiaAlgorithmClient
         // They answer text/plain JSON even on errors, so read the body rather than trust the header.
         $body = json_decode($response->body(), true);
         if (! is_array($body)) {
-            return [$envelope, AlgorithmResponse::transportFailure("HTTP {$response->status()}: unreadable reply")];
+            return [$envelope, AlgorithmResponse::transportFailure("HTTP {$response->status()}: unreadable reply ".mb_substr(trim(strip_tags($response->body())), 0, 300))];
         }
 
         $result = AlgorithmResponse::fromBody($body);

@@ -11,7 +11,9 @@ use DomainException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * Smart Freezer AI Training (Brian, 2026-10-06): a product is submitted to Zijia's algorithm for
@@ -46,6 +48,9 @@ class ZijiaSkuApplicationService
         15 => '塑料瓶装 Plastic bottle', 16 => '塑料罐装 Plastic jar', 17 => '玻璃罐装 Glass jar', 18 => '塑料桶装 Plastic tub',
         99 => '其他 Other',
     ];
+
+    /** `last_error` while a send is under way; left there only when the send was cut off. */
+    private const SENDING = 'The send was not finished, so no answer was recorded.';
 
     /** Photo slots of `skuModelPic`; `high` is required (≥ 1, Zijia suggests 5–10). */
     public const ANGLES = ['high', 'horizontal', 'low'];
@@ -446,9 +451,25 @@ class ZijiaSkuApplicationService
         ], fn ($v) => $v !== null && $v !== '');
 
         $app->update(['attach' => $sku['attach'] ?? null, 'callback_url' => $sku['callbackUrl'], 'submitted_by' => $user?->id, 'submitted_at' => now(),
-            'last_error' => null]); // a send in progress is not an unanswered one (checkReceipts)
-        [$envelope, $answer] = $this->client->applySku($sku);
-        $this->event($app, 'submit.sent', $user, ['method' => ZijiaAlgorithmClient::METHOD_SKU_APPLY, 'envelope' => $envelope, 'sku' => $sku]);
+            'last_error' => self::SENDING]);
+        // Logged before the call: a send cut off half-way (a deploy, a killed worker) still shows, and is a "no answer".
+        $this->event($app, 'submit.sending', $user, ['product_code' => $app->product_code, 'photos' => count($this->photoUrls($app))]);
+        $started = microtime(true);
+        try {
+            [$envelope, $answer] = $this->client->applySku($sku);
+        } catch (Throwable $e) {
+            report($e);
+            [$envelope, $answer] = [null, AlgorithmResponse::transportFailure($e->getMessage())];
+        }
+        $seconds = round(microtime(true) - $started, 1);
+        $this->event($app, 'submit.sent', $user, ['method' => ZijiaAlgorithmClient::METHOD_SKU_APPLY, 'seconds' => $seconds, 'envelope' => $envelope, 'sku' => $sku]);
+        Log::info('zijia sku submit', ['application_no' => $app->application_no, 'product' => $sku['attach'] ?? null, 'product_code' => $app->product_code,
+            'seconds' => $seconds, 'code' => $answer->code, 'msg' => $answer->message]);
+        // Their callback may have decided it while we were still waiting for the answer: the callback is final.
+        $app->refresh();
+        if (! $app->isEditable()) {
+            return $app->fresh(['events', 'submitter:id,name']);
+        }
 
         if ($answer->ok()) {
             $app->update([
@@ -549,7 +570,7 @@ class ZijiaSkuApplicationService
         $found = 0;
         $apps = ZijiaSkuApplication::query()->where('source', ZijiaSkuApplication::SOURCE_MARK1)
             ->where('status', ZijiaSkuApplication::STATUS_DRAFT)->whereNotNull('last_error')
-            ->where('submitted_at', '>=', now()->subDays(7))
+            ->whereBetween('submitted_at', [now()->subDays(7), now()->subMinutes(2)]) // not one still being sent
             ->whereNotNull('product_code')->where('product_code', '!=', '')->orderBy('id')->get();
         foreach ($apps as $app) {
             $found += $this->receive($app) ? 1 : 0;

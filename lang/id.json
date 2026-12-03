@@ -31,6 +31,7 @@
     "Saved :code. The service provider did not answer; it is checked again every 30 minutes.": ":code disimpan. Penyedia layanan tidak menjawab; diperiksa lagi setiap 30 menit.",
     "Saved :code. The service provider's library does not offer it yet; it is checked again every 30 minutes.": ":code disimpan. Belum tersedia di pustaka penyedia layanan; diperiksa lagi setiap 30 menit.",
     "Send again": "Kirim lagi",
+    "Sending": "Mengirim",
     "Service Provider Approved": "Disetujui Penyedia Layanan",
     "Size is different, please check": "Ukuran berbeda, mohon periksa",
     "Submit \":name\" (product code :code) to the service provider for AI modelling?": "Kirim \":name\" (kode produk :code) ke penyedia layanan untuk pemodelan AI?",

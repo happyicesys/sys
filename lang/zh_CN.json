@@ -31,6 +31,7 @@
     "Saved :code. The service provider did not answer; it is checked again every 30 minutes.": "已保存 :code。服务商无响应，每 30 分钟再检查一次。",
     "Saved :code. The service provider's library does not offer it yet; it is checked again every 30 minutes.": "已保存 :code。服务商库中暂不可用，每 30 分钟再检查一次。",
     "Send again": "重新发送",
+    "Sending": "正在发送",
     "Service Provider Approved": "服务商已通过",
     "Size is different, please check": "规格不同，请核对",
     "Submit \":name\" (product code :code) to the service provider for AI modelling?": "将“:name”（商品码 :code）提交给服务商进行 AI 建模？",

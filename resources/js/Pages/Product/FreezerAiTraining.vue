@@ -459,6 +459,7 @@ const EVENTS = {
   'draft.created': t('Draft started'),
   'draft.saved': t('Draft saved'),
   'photos.squared': t('Photos made square (1:1) for the service provider'),
+  'submit.sending': t('Sending'),
   'submit.sent': t('Sent to the service provider'),
   'submit.accepted': t('The service provider accepted the application for review'),
   'submit.no_answer': t('The service provider gave no answer in time'),

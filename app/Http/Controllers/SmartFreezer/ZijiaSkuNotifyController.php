@@ -9,6 +9,7 @@ use App\Services\SmartFreezer\Zijia\ZijiaSkuApprovalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * POST /api/smart-freezer/zijia/sku/notify — Zijia tells us a product was approved, rejected or
@@ -92,8 +93,17 @@ class ZijiaSkuNotifyController extends Controller
             return $this->reply(500, 'token');
         }
 
-        $result = $this->approvals->applyApprovalCallback($payload);
-        ZijiaSkuNotification::query()->create($result + ['raw_body' => $raw, 'payload' => $payload, 'verified' => true]);
+        // Kept before it is applied: a failure while applying never loses what they told us.
+        $kept = ZijiaSkuNotification::query()->create(['raw_body' => $raw, 'payload' => $payload, 'verified' => true, 'outcome' => 'received']);
+        try {
+            $result = $this->approvals->applyApprovalCallback($payload);
+        } catch (Throwable $e) {
+            report($e);
+            $kept->update(['outcome' => 'error']);
+
+            return $this->reply(500, 'error');
+        }
+        $kept->update($result);
         Log::info('zijia sku approval callback', $result);
 
         return $this->reply(200, 'SUCCESS');

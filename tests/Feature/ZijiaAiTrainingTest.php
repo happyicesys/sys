@@ -315,6 +315,7 @@ class ZijiaAiTrainingTest extends TestCase
     {
         $app = $this->fullDraft();
         $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit");
+        $this->travel(3)->minutes(); // the receipt check leaves a send under way alone
 
         return $app->fresh();
     }
@@ -463,6 +464,33 @@ class ZijiaAiTrainingTest extends TestCase
         $this->assertSame('8881300895037', $this->product->fresh()->barcode);
         $this->assertSame('8881300895037', $app->fresh()->product_code);
         $this->assertTrue(app(\App\Services\Product\ProductAiPhotos::class)->forProducts(collect([$this->product->fresh()]))[$this->product->id]['freezer']['approved']);
+    }
+
+    public function test_every_step_of_a_send_and_its_callback_is_kept(): void
+    {
+        $app = $this->submitted();
+        $this->assertSame(['submit.sending', 'submit.sent', 'submit.accepted'], $app->events()->reorder('id')->where('event', 'like', 'submit.%')->pluck('event')->all());
+        $this->assertArrayHasKey('seconds', $app->events()->where('event', 'submit.sent')->sole()->detail);
+
+        $this->mock(\App\Services\SmartFreezer\Zijia\ZijiaSkuApprovalService::class)->shouldReceive('applyApprovalCallback')->andThrow(new \RuntimeException('broke'));
+        $this->postJson('/api/smart-freezer/zijia/sku/notify?token=sku-token', ['pass' => true, 'sku' => ['applicationNo' => $app->application_no]])
+            ->assertOk()->assertJson(['status' => 500]);
+        $kept = ZijiaSkuNotification::sole();
+        $this->assertSame('error', $kept->outcome);
+        $this->assertStringContainsString($app->application_no, $kept->raw_body);
+    }
+
+    public function test_a_send_that_was_cut_off_can_be_sent_again(): void
+    {
+        $app = $this->fullDraft();
+        $this->mock(\App\Services\SmartFreezer\Zijia\ZijiaAlgorithmClient::class, function ($m) {
+            $m->shouldReceive('isConfigured')->andReturn(true);
+            $m->shouldReceive('applySku')->andThrow(new \RuntimeException('worker killed'));
+            $m->shouldReceive('querySkus')->andReturn(null);
+        });
+        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasNoErrors();
+        $this->assertSame('no_answer', $app->fresh()->state());
+        $this->assertStringContainsString('worker killed', $app->fresh()->last_error);
     }
 
     private function putOnFreezer(): void
