@@ -92,7 +92,7 @@
                   :label="$t('Open Door (Restock)')"
                   @opened="onFreezerDoorOpened"
                 />
-                <FreezerPasscodeButton v-if="opsJobItem.is_smart_freezer && !doorInPhotoBox" :item-id="opsJobItem.id" :machine-code="opsJobItem.vend?.code" />
+                <FreezerPasscodeButton v-if="opsJobItem.is_smart_freezer && !doorInPhotoBox" :url="`/ops-jobs/items/${opsJobItem.id}/freezer-passcode`" :machine-code="opsJobItem.vend?.code" />
                 <Menu as="div" class="relative inline-block text-left" v-if="permissions.includes('admin-access operations') && opsJobItem.status == 1">
                   <div>
                     <MenuButton class="inline-flex w-full justify-center gap-x-1.5 rounded-md bg-sky-400 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-sky-500 focus:outline-none ring-1 ring-inset ring-sky-300">
@@ -188,7 +188,7 @@
                       block
                       @opened="onFreezerDoorOpened"
                     />
-                    <FreezerPasscodeButton v-if="opsJobItem.is_smart_freezer" :item-id="opsJobItem.id" :machine-code="opsJobItem.vend?.code" block />
+                    <FreezerPasscodeButton v-if="opsJobItem.is_smart_freezer" :url="`/ops-jobs/items/${opsJobItem.id}/freezer-passcode`" :machine-code="opsJobItem.vend?.code" block />
                 </div>
               </div>
               <!-- Driver tasks item, Picked: the after photo comes after Stock In (Daniel's mock-up 4.2 e–f). -->

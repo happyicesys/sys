@@ -877,6 +877,9 @@
                                   :disabled="row.status < 3 && !(row.restock_photos?.before?.length)"
                                   :disabled-reason="row.status < 3 && !(row.restock_photos?.before?.length) ? $t('Take the before restock photo first (open the item)') : ''"
                                 />
+                                <div class="mt-1">
+                                  <FreezerPasscodeButton :url="`/ops-jobs/items/${row.id}/freezer-passcode`" :machine-code="row.vend?.code" compact />
+                                </div>
                                 <div class="text-[10px] mt-0.5 space-x-1">
                                   <span :class="row.restock_photos?.before?.length ? 'text-green-700' : 'text-amber-700'">📷 {{ $t('Before') }} {{ row.restock_photos?.before?.length ? '✓' : '—' }}</span>
                                   <span :class="row.restock_photos?.after?.length ? 'text-green-700' : (row.status >= 3 ? 'text-red-600 font-semibold' : 'text-gray-500')">{{ $t('After') }} {{ row.restock_photos?.after?.length ? '✓' : '—' }}</span>
@@ -1318,6 +1321,7 @@ import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue';
 import Button from '@/Components/Button.vue';
 import CityboxOpenDoorButton from '@/Components/CityboxOpenDoorButton.vue';
 import FreezerOpenDoorButton from '@/Components/FreezerOpenDoorButton.vue';
+import FreezerPasscodeButton from '@/Components/FreezerPasscodeButton.vue';
 import BatchChangeDriver from '@/Pages/OpsJob/BatchChangeDriver.vue';
 import CreateServiceNoticeModal from '@/Pages/OpsJob/Stops/CreateServiceNoticeModal.vue';
 import CreateStockCheckModal from '@/Pages/OpsJob/Stops/CreateStockCheckModal.vue';

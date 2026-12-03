@@ -44,7 +44,7 @@ class FreezerPasscodeTest extends TestCase
     {
         parent::setUp();
         Queue::fake([PublishMqtt::class]);
-        foreach (['read operators', 'update operators', 'update operations'] as $permission) {
+        foreach (['read operators', 'update operators', 'update operations', 'read machine-settings', 'update machine-settings'] as $permission) {
             Permission::findOrCreate($permission, 'web');
         }
 
@@ -343,5 +343,43 @@ class FreezerPasscodeTest extends TestCase
         $foreignOps = User::factory()->create(['operator_id' => $this->other->id]);
         $foreignOps->givePermissionTo('update operations');
         $this->actingAs($foreignOps)->getJson($url)->assertNotFound();
+    }
+
+    public function test_the_machine_page_shows_it_for_the_viewers_own_smart_freezers_only(): void
+    {
+        $this->save('4821');
+        $user = fn (Operator|int $operator, string $permission) => tap(
+            User::factory()->create(['operator_id' => $operator instanceof Operator ? $operator->id : $operator]),
+            fn (User $user) => $user->givePermissionTo($permission),
+        );
+        $technician = $user($this->operator, 'update machine-settings');
+        $url = "/vends/{$this->vend->id}/freezer-passcode";
+
+        $response = $this->actingAs($technician)->getJson($url)->assertOk()->assertJson([
+            'current' => ['code' => '4821'], 'previous' => ['code' => '9134'],
+            'freezer' => ['state' => 'default', 'held_code' => '9134'],
+        ]);
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+
+        // Not for a reader, another operator's staff, or a machine that is not a smart freezer.
+        $this->actingAs($user($this->operator, 'read machine-settings'))->getJson($url)->assertForbidden();
+        $this->actingAs($user($this->other, 'update machine-settings'))->getJson($url)->assertNotFound();
+        foreach ([2001 => Vend::MACHINE_TYPE_VENDING_MACHINE, 2002 => Vend::MACHINE_TYPE_SMART_CHILLER] as $code => $type) {
+            $machine = $this->freezer($code, $this->operator, ['machine_type' => $type]);
+            $this->actingAs($technician)->getJson("/vends/{$machine->id}/freezer-passcode")->assertNotFound();
+        }
+        $this->actingAs($user(1, 'update machine-settings'))->getJson($url)->assertOk();
+    }
+
+    public function test_an_ops_job_item_of_another_machine_type_has_no_passcode(): void
+    {
+        $ops = User::factory()->create(['operator_id' => $this->operator->id]);
+        $ops->givePermissionTo('update operations');
+        $job = OpsJob::create(['code' => 900201, 'date' => now()->toDateString(), 'status' => 1, 'delivered_by' => $ops->id, 'operator_id' => $this->operator->id]);
+        foreach ([2001 => Vend::MACHINE_TYPE_VENDING_MACHINE, 2002 => Vend::MACHINE_TYPE_SMART_CHILLER] as $code => $type) {
+            $machine = $this->freezer($code, $this->operator, ['machine_type' => $type]);
+            $item = OpsJobItem::create(['ops_job_id' => $job->id, 'vend_id' => $machine->id, 'customer_id' => $this->site->id, 'status' => OpsJob::STATUS_PICKED]);
+            $this->actingAs($ops)->getJson("/ops-jobs/items/{$item->id}/freezer-passcode")->assertForbidden();
+        }
     }
 }

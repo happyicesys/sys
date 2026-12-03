@@ -7,6 +7,7 @@ use App\Models\FreezerSetpointSchedule;
 use App\Models\SmartFreezerClip;
 use App\Models\Vend;
 use App\Services\Freezer\FreezerControlService;
+use App\Services\Freezer\FreezerPasscodes;
 use App\Services\Freezer\FreezerPhotoThumbnail;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -428,6 +429,14 @@ class FreezerControlController extends Controller
             'status' => $command->displayStatus(),
             'message' => $command->response_msg,
         ]);
+    }
+
+    /** The codes to try on this freezer's technician pad; asked for by a press, never part of the page. */
+    public function passcode(Vend $vend, FreezerPasscodes $passcodes): JsonResponse
+    {
+        abort_unless($vend->isSmartFreezer(), 404);
+
+        return response()->json($passcodes->forVend($vend))->header('Cache-Control', 'no-store');
     }
 
     public function store(Request $request, Vend $vend): JsonResponse

@@ -130,6 +130,10 @@
                   />
                 </span>
               </div>
+              <!-- Smart Freezer only (Brian, 2026-12-03): a vending machine has no passcode yet. -->
+              <div class="mt-2" v-if="isSmartFreezer && vend && vend.id && permissions.includes('update machine-settings')">
+                <FreezerPasscodeButton :url="`/vends/${vend.id}/freezer-passcode`" :machine-code="vend.code" compact />
+              </div>
             </div>
             <div class="sm:col-span-4">
               <FormInput v-model="form.label_name" :error="form.errors.label_name">
@@ -2006,6 +2010,7 @@ import { stockQtyLine, useStockQty } from '@/composables/useStockQty';
 import Modal from '@/Components/Modal.vue';
 import MultiSelect from '@/Components/MultiSelect.vue';
 import SearchAddressInput from '@/Components/SearchAddressInput.vue';
+import FreezerPasscodeButton from '@/Components/FreezerPasscodeButton.vue';
 import SmartFreezerPlanogramGrid from '@/Components/SmartFreezerPlanogramGrid.vue';
 import SmartFreezerRemoteControls from '@/Components/SmartFreezerRemoteControls.vue';
 import RemoteCardTerminalPanel from '@/Components/RemoteCardTerminalPanel.vue';

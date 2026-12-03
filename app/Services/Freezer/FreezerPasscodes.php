@@ -27,7 +27,7 @@ use Illuminate\Validation\ValidationException;
  *   so a freezer moved to an operator with no code keeps the one it has. Before its first code it uses the default
  *   passcode (DEFAULT_CODE).
  * - Every code is kept: after two changes while it was offline a freezer holds neither the current nor the previous one,
- *   so both pages show the code each freezer last confirmed.
+ *   so every page shows the code each freezer last confirmed.
  */
 class FreezerPasscodes
 {
@@ -170,7 +170,7 @@ class FreezerPasscodes
         ];
     }
 
-    /** Ops job item: the codes to try on this freezer. */
+    /** Ops job (job page and item page) and Setting/Edit: the codes to try on this freezer. */
     public function forVend(Vend $vend): array
     {
         $codes = $vend->operator_id ? $this->codes((int) $vend->operator_id) : collect();

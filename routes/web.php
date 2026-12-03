@@ -1221,6 +1221,9 @@ Route::middleware(['auth', 'cors'])->group(function () {
             ->middleware('can:read machine-settings');
         Route::get('/{vend}/freezer-controls/{command}/attachment', [FreezerControlController::class, 'attachment'])
             ->name('vends.freezer-controls.attachment')->middleware('can:read machine-settings');
+        // Setting/Edit "Freezer Passcode" button: the codes to try on this smart freezer's technician pad.
+        Route::get('/{vend}/freezer-passcode', [FreezerControlController::class, 'passcode'])
+            ->name('vends.freezer-passcode')->middleware('can:update machine-settings');
 
         // Remote screen capture — Setting > Edit > "View Screen". ONE frame per
         // deliberate click; the newest five per machine are kept privately as
