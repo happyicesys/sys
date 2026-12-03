@@ -351,8 +351,8 @@ class ZijiaSkuApplicationService
     }
 
     /**
-     * What Zijia is likely to refuse this application for, as messages for the person. Advice only: nothing here
-     * stops a submit (Brian, 2026-12-02 — Zijia does the blocking and we show their error).
+     * What Zijia is likely to refuse this application for, as messages for the person. The fields their
+     * document requires stop a submit (assertSendable); the square rule is advice, Zijia judges the photos.
      *
      * @return array<string, string> field => message
      */
@@ -456,6 +456,12 @@ class ZijiaSkuApplicationService
         if (! $this->client->isConfigured()) {
             throw ValidationException::withMessages(['application' => __('The service provider\'s algorithm service is not configured on this server.')]);
         }
+        // What their document (§5.2) marks required (Brian, 2026-12-03): a package photo left out came back as "Image URL
+        // cannot be null or empty". The content itself stays theirs to judge, so nothing else stops a submit.
+        $required = array_diff_key($this->missing($app), ['photos.square' => true]);
+        if ($required !== []) {
+            throw ValidationException::withMessages(['application' => implode(' ', $required)]);
+        }
         // Their answer (§7) is refused without our token (audit SF-02), so an application sent
         // without one could never be decided here.
         if ((string) config('smart_freezer.zijia.sku_callback_token') === '') {
@@ -466,8 +472,8 @@ class ZijiaSkuApplicationService
     private function send(ZijiaSkuApplication $app, ?User $user): ZijiaSkuApplication
     {
         // A draft saved before photos were squared, or one whose carried-over photo could not be
-        // read last time: square it now. The content itself is Zijia's to judge (Brian, 2026-12-02):
-        // `missing()` is advice on the page, and their refusal is shown as they worded it.
+        // read last time: square it now. The content itself is Zijia's to judge (Brian, 2026-12-02)
+        // and their refusal is shown as they worded it.
         $this->squareCarriedOver($app, $user);
         $app->refresh();
 
@@ -633,9 +639,7 @@ class ZijiaSkuApplicationService
         if ($code === '') {
             return false;
         }
-        $page = $this->client->querySkus(1, 20, null, $code);
-        $entry = collect($page['list'] ?? [])->first(fn ($s) => (string) ($s['productCode'] ?? '') === $code
-            && ZijiaBarcodeSync::normalise((string) ($s['skuName'] ?? '')) === ZijiaBarcodeSync::normalise((string) $app->sku_name));
+        $entry = collect($this->client->entriesByCode($code) ?? [])->first(fn ($s) => ZijiaBarcodeSync::normalise((string) ($s['skuName'] ?? '')) === ZijiaBarcodeSync::normalise((string) $app->sku_name));
         if ($entry === null) {
             return false;
         }

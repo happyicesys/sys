@@ -49,11 +49,11 @@ class ZijiaLibraryImport
             return self::OUTCOME_NOT_IN_LIBRARY;
         }
 
-        $page = $this->client->querySkus(1, 20, null, $barcode);
-        if ($page === null) {
+        $entries = $this->client->entriesByCode($barcode);
+        if ($entries === null) {
             return self::OUTCOME_UNREACHABLE;
         }
-        $entry = collect($page['list'])->first(fn ($s) => (string) ($s['productCode'] ?? '') === $barcode);
+        $entry = $entries[0] ?? null;
         if ($entry === null) {
             return self::OUTCOME_NOT_IN_LIBRARY;
         }

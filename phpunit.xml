@@ -29,6 +29,7 @@
         <env name="CACHE_DRIVER" value="array"/>
         <env name="DB_DATABASE" value="testing"/>
         <env name="MAIL_MAILER" value="array"/>
+        <env name="ZIJIA_ALGO_DURATION_PROBE" value="0"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <!-- Belt and braces with TestCase's FakeMqttPublisher: anything that still
              reaches for a real broker fails fast on localhost instead of

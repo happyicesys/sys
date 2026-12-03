@@ -175,11 +175,11 @@ class ZijiaSkuLinks
         if ($holder !== null) {
             throw new DomainException(__('Code :barcode is already on product :product.', ['barcode' => $code, 'product' => $holder->code]));
         }
-        $page = $this->client->querySkus(1, 20, null, $code);
-        if ($page === null) {
+        $entries = $this->client->entriesByCode($code);
+        if ($entries === null) {
             throw new DomainException(__('The service provider\'s library did not answer. Nothing was changed; try again.'));
         }
-        if (! collect($page['list'])->contains(fn ($s) => (string) ($s['productCode'] ?? '') === $code)) {
+        if ($entries === []) {
             throw new DomainException(__('The service provider\'s library no longer lists :barcode. Nothing was changed.', ['barcode' => $code]));
         }
 

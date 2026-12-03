@@ -110,18 +110,16 @@ class ZijiaAiTrainingTest extends TestCase
         $this->assertCount(1, $app->fresh()->model_pics['high']);
     }
 
-    public function test_missing_inputs_are_prompted_and_zijias_refusal_is_shown(): void
+    public function test_a_field_their_document_requires_stops_the_submit(): void
     {
         $this->save(['sku_name' => 'Basque Cheesecake - Chocolate'])->assertSessionHasNoErrors();
         $this->actingAs($this->user)->get("/products/{$this->product->id}/edit")
             ->assertInertia(fn (AssertableInertia $page) => $page->has('aiTraining.application.missing.package_type'));
 
-        Http::fake(['algo.test/*' => Http::response(['code' => 500, 'msg' => '包装类型不能为空'])]);
-        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")
-            ->assertSessionHasNoErrors()
-            ->assertSessionHas('error', 'The service provider refused the application: 500: 包装类型不能为空');
-        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'algo.test')
-            && ! isset(json_decode(json_decode($r->body(), true)['bizContent'], true)['sku']['packageType']));
+        Http::fake();
+        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasErrors('application');
+        $this->assertSame('draft', ZijiaSkuApplication::sole()->state());
+        Http::assertNothingSent();
     }
 
     public function test_submit_sends_a_signed_application_with_our_code_and_callback_and_logs_the_exchange(): void
@@ -501,6 +499,44 @@ class ZijiaAiTrainingTest extends TestCase
         $this->assertSame('8881300895037', $this->product->fresh()->barcode);
         $this->assertSame('8881300895037', $app->fresh()->product_code);
         $this->assertTrue(app(\App\Services\Product\ProductAiPhotos::class)->forProducts(collect([$this->product->fresh()]))[$this->product->id]['freezer']['approved']);
+    }
+
+    /** Their rejection names only the code first typed; the product carries the corrected one. */
+    public function test_a_rejection_after_a_corrected_code_takes_the_product_off_the_list(): void
+    {
+        $app = $this->submitted();
+        Http::fake(['algo.test/core/*' => Http::response(['list' => [['productCode' => '8881300895037', 'skuName' => 'x']], 'totalCount' => 1, 'totalPage' => 1, 'currentPage' => 1])]);
+        $notify = fn (bool $pass, array $sku) => $this->postJson('/api/smart-freezer/zijia/sku/notify?token=sku-token', ['pass' => $pass, 'sku' => $sku + ['applicationNo' => $app->application_no]])->assertOk();
+        $notify(true, ['productCode' => '8881300895037']);
+        $notify(false, ['identificationId' => '0726436016209']);
+
+        $this->assertNull($this->product->fresh()->barcode);
+        $this->assertSame('rejected', $app->fresh()->status);
+    }
+
+    public function test_an_approval_their_library_could_not_confirm_is_applied_once_it_can(): void
+    {
+        $app = $this->submitted();
+        $up = false;
+        Http::fake(['algo.test/core/*' => function () use (&$up) {
+            return $up ? Http::response(['list' => [['productCode' => '8881300895037', 'skuName' => 'x']], 'totalCount' => 1, 'totalPage' => 1, 'currentPage' => 1]) : Http::response('', 500);
+        }]);
+        $this->postJson('/api/smart-freezer/zijia/sku/notify?token=sku-token', ['pass' => true, 'sku' => ['applicationNo' => $app->application_no, 'productCode' => '8881300895037']])->assertOk();
+        $this->assertNull($this->product->fresh()->barcode);
+        $this->artisan('smart-freezer:zijia-receipts')->assertSuccessful();
+        $this->assertNull($this->product->fresh()->barcode);
+
+        $up = true;
+        $this->artisan('smart-freezer:zijia-receipts')->assertSuccessful();
+        $this->assertSame('8881300895037', $this->product->fresh()->barcode);
+        $this->assertSame('set', ZijiaSkuNotification::sole()->outcome);
+        $this->assertSame('8881300895037', $app->fresh()->product_code);
+    }
+
+    public function test_a_code_behind_a_page_of_longer_ones_is_found(): void
+    {
+        Http::fake(['algo.test/core/*' => fn (HttpRequest $r) => Http::response(['list' => [['productCode' => $r->data()['current'] === 2 ? '1' : '12']], 'totalCount' => 201, 'totalPage' => 2, 'currentPage' => $r->data()['current']])]);
+        $this->assertCount(1, app(\App\Services\SmartFreezer\Zijia\ZijiaAlgorithmClient::class)->entriesByCode('1'));
     }
 
     public function test_every_step_of_a_send_and_its_callback_is_kept(): void

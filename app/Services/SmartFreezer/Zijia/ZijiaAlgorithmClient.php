@@ -29,6 +29,8 @@ class ZijiaAlgorithmClient
 
     private const SKU_QUERY_PATH = '/core/expose/sys_sku/v1/query_list';
 
+    private const MAX_CODE_PAGES = 25;
+
     private const VERSION = 'v1';
 
     private const SIGN_TYPE = 'md5';
@@ -112,6 +114,34 @@ class ZijiaAlgorithmClient
             'currentPage' => (int) ($body['currentPage'] ?? $page),
             'totalCount' => (int) ($body['totalCount'] ?? 0),
         ] : null;
+    }
+
+    /**
+     * Their library's entries carrying exactly this code, or null when it did not answer in full. Their search is a
+     * prefix match (§8.2), so a short code's own entry may sit behind hundreds that merely start with it.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public function entriesByCode(string $code): ?array
+    {
+        $found = [];
+        for ($page = 1; $page <= self::MAX_CODE_PAGES; $page++) {
+            $body = $this->querySkus($page, 200, null, $code);
+            if ($body === null) {
+                return null;
+            }
+            foreach ($body['list'] as $entry) {
+                if ((string) ($entry['productCode'] ?? '') === $code) {
+                    $found[] = $entry;
+                }
+            }
+            if ($found !== [] || $page >= $body['totalPage']) {
+                return $found;
+            }
+        }
+
+        // More pages than we read: absence is not proven.
+        return null;
     }
 
     /**

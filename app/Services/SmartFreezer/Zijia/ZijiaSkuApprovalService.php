@@ -5,6 +5,7 @@ namespace App\Services\SmartFreezer\Zijia;
 use App\Models\Product;
 use App\Models\Vend;
 use App\Models\ZijiaSkuApplication;
+use App\Models\ZijiaSkuNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -134,6 +135,12 @@ class ZijiaSkuApprovalService
             ? ZijiaSkuApplication::query()->with('product')->where('application_no', $no)->first()
             : null;
         if ($application !== null && $application->product !== null) {
+            // A rejection names only the code first typed (`identificationId`); their reviewer may have corrected it when
+            // approving, and that corrected code is the one the product carries.
+            $approvedCode = trim((string) $application->product_code);
+            if ($kind === 'withdrawn' && $approvedCode !== '' && trim((string) $application->product->barcode) === $approvedCode) {
+                $barcode = $approvedCode;
+            }
             $trusted = $application->product_code === $barcode;
             if ($kind === 'approved' && ! $trusted && ($miss = $this->libraryMiss($barcode)) !== null) {
                 $result = ['product_id' => $application->product_id, 'outcome' => $miss];
@@ -157,6 +164,35 @@ class ZijiaSkuApprovalService
         }
 
         return $fields + $this->applyTo($product, $kind, $barcode);
+    }
+
+    /**
+     * Approvals of our applications under a corrected code their library could not confirm at the time: applied as soon
+     * as it can. Run every 5 minutes (`smart-freezer:zijia-receipts`), for a week. Only the last word on an application.
+     *
+     * @return int how many were applied
+     */
+    public function retryUnconfirmed(): int
+    {
+        $applied = 0;
+        $kept = ZijiaSkuNotification::query()->whereIn('outcome', [self::OUTCOME_UNREACHABLE, self::OUTCOME_NOT_IN_LIBRARY])
+            ->whereNotNull('zijia_sku_application_id')->where('audit_status', 'pass')->where('created_at', '>=', now()->subDays(7))->orderBy('id')->get();
+        foreach ($kept as $notification) {
+            $application = ZijiaSkuApplication::query()->with('product')->find($notification->zijia_sku_application_id);
+            $overtaken = ZijiaSkuNotification::query()->where('zijia_sku_application_id', $notification->zijia_sku_application_id)
+                ->where('id', '>', $notification->id)->exists();
+            if ($overtaken || $application?->status !== ZijiaSkuApplication::STATUS_APPROVED || filled($application->product?->barcode)
+                || $this->libraryMiss((string) $notification->product_code) !== null) {
+                continue;
+            }
+            $decidedAt = $application->decided_at;
+            $result = $this->applyApprovalCallback((array) $notification->payload);
+            $notification->update($result);
+            $application->refresh()->update(['decided_at' => $decidedAt]);
+            $applied += $result['outcome'] === self::OUTCOME_SET ? 1 : 0;
+        }
+
+        return $applied;
     }
 
     /** Whether applyTo() would change the product's barcode (fill an empty one, or clear this one). */
@@ -196,10 +232,9 @@ class ZijiaSkuApprovalService
      */
     private function libraryEntries(string $barcode)
     {
-        $page = $this->client->querySkus(1, 20, null, $barcode);
+        $entries = $this->client->entriesByCode($barcode);
 
-        return $page === null ? null
-            : collect($page['list'])->filter(fn ($s) => (string) ($s['productCode'] ?? '') === $barcode)->values();
+        return $entries === null ? null : collect($entries);
     }
 
     /** Null when Zijia's public library (§8) has this barcode; else why it cannot be applied. */

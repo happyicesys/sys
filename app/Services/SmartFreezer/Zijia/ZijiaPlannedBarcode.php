@@ -140,12 +140,9 @@ class ZijiaPlannedBarcode
     /** True / false, or null when their library did not answer. */
     private function listedByZijia(string $code): ?bool
     {
-        $page = $this->client->querySkus(1, 20, null, $code);
-        if ($page === null) {
-            return null;
-        }
+        $entries = $this->client->entriesByCode($code);
 
-        return collect($page['list'])->contains(fn ($s) => (string) ($s['productCode'] ?? '') === $code);
+        return $entries === null ? null : $entries !== [];
     }
 
     /** Saved through the model, so UserLogger records who set it. */

@@ -12,6 +12,7 @@ use App\Models\VendChannel;
 use App\Services\SmartFreezer\Claude\ClaudeShadowRecognitionService;
 use App\Services\SmartFreezer\OwnAi\OwnAiJudge;
 use App\Services\SmartFreezer\OwnAi\OwnAiLink;
+use App\Services\SmartFreezer\Zijia\OrderVideoLength;
 use App\Services\SmartFreezer\Zijia\RecognitionRequest;
 use App\Services\SmartFreezer\Zijia\RecognitionResult;
 use App\Services\SmartFreezer\Zijia\ZijiaAlgorithmClient;
@@ -44,6 +45,7 @@ class FreezerRecognitionService
         private readonly ClaudeShadowRecognitionService $claude,
         private readonly OwnAiLink $ownAi,
         private readonly OwnAiJudge $judge,
+        private readonly OrderVideoLength $videoLength,
     ) {}
 
     /**
@@ -533,15 +535,16 @@ class FreezerRecognitionService
     {
         $pushes = self::sendableVideos($recognition->videos)->map(fn (SmartFreezerVideo $v) => ZijiaVideoPush::fromPayload((array) $v->payload));
         $identity = FreezerDeviceResolver::identityOf($recognition->vend);
+        $urls = $this->videoUrls($recognition);
 
         return new RecognitionRequest(
             deviceId: (string) ($pushes->pluck('deviceNo')->filter()->first() ?? $identity['deviceNo'] ?? $pushes->pluck('imei')->filter()->first() ?? $recognition->vend->code),
             tradeId: $recognition->trade_id,
-            videoUrls: $this->videoUrls($recognition),
+            videoUrls: $urls,
             goodsCodes: array_values($this->candidateCodes($recognition->vend)),
             modelIds: $this->client->modelIds(),
             notifyUrl: $this->client->notifyUrl(),
-            videoDuration: (int) $pushes->max('videoDuration'),
+            videoDuration: (int) $pushes->max('videoDuration') ?: $this->videoLength->seconds($urls),
             doorId: (int) ($pushes->pluck('doorId')->first() ?? 1),
         );
     }

@@ -110,8 +110,7 @@ class ZijiaBarcodeSync
         if ($result['outcome'] === 'set') {
             $name = ZijiaLibrarySku::query()->where('product_code', $code)->value('sku_name');
             if ($name === null) {
-                $page = $this->client->querySkus(1, 20, null, $code);
-                $name = collect($page['list'] ?? [])->first(fn ($s) => (string) ($s['productCode'] ?? '') === $code)['skuName'] ?? null;
+                $name = ($this->client->entriesByCode($code) ?? [])[0]['skuName'] ?? null;
             }
         }
 
@@ -244,13 +243,13 @@ class ZijiaBarcodeSync
             }
             $listed = ZijiaLibrarySku::query()->where('product_code', $code)->exists();
             if (! $listed) {
-                $page = $this->client->querySkus(1, 20, null, $code);
-                if ($page === null) {
+                $entries = $this->client->entriesByCode($code);
+                if ($entries === null) {
                     $results[$product->id] = $base + ['outcome' => 'unreachable'];
 
                     continue;
                 }
-                $listed = collect($page['list'])->contains(fn ($s) => (string) ($s['productCode'] ?? '') === $code);
+                $listed = $entries !== [];
             }
             if (! $listed) {
                 $results[$product->id] = $base + ['outcome' => self::OUTCOME_WAITING_FOR_ZIJIA];

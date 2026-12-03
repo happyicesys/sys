@@ -1729,7 +1729,8 @@ unrecognised). Rules:
   `products.barcode` = `goodsList.sn` = the AI answer's `code` (not the portal's 商品编码, which no API returns). An
   application sent with none gets the time it is sent, `YmdHis` (`ZijiaPlannedBarcode::assignTo`), kept on a resend;
   nobody types it (read-only on the form, ignored on save). Submit only
-  queues it (`SubmitZijiaSkuApplication`, sends once, waits up to 300 s; state `sending`, 10 min at most). While
+  queues it (`SubmitZijiaSkuApplication`, sends once, waits up to 300 s; state `sending`, 10 min at most). It is
+  stopped only for a field §5.2 requires (package photo, package type, top photo …); content is Zijia's to judge. While
   Zijia reviews our application the sync never links that product by name. Zijia, 2026-12-03: the last callback counts,
   `pass` = usable, `status` is not used, a rejected product is corrected by their reviewer (who may also change a portal
   product's name and barcode), not submitted again.
