@@ -89,7 +89,7 @@ class SpacesFileStorageTest extends TestCase
         $mapping = ProductMapping::withoutGlobalScopes()->create(['name' => 'M1', 'operator_id' => $hipl->id, 'is_active' => true]);
         $attachment = $this->attachmentOn($mapping, 'sys/product-mappings/a.png');
 
-        $this->actingAs($this->userWith('read product-mappings'))
+        $this->actingAs($this->userWith('read product-mappings', 'update product-mappings'))
             ->delete('/attachments/'.$attachment->id)
             ->assertRedirect();
 
@@ -106,13 +106,13 @@ class SpacesFileStorageTest extends TestCase
         // The pre-fix replicate left rows like this: same file, two owners.
         $shared = $replica->attachments()->create(['local_url' => $kept->local_url, 'full_url' => $kept->full_url, 'name' => 'menu.png']);
 
-        $this->actingAs($this->userWith('read product-mappings'))->delete('/attachments/'.$shared->id);
+        $this->actingAs($this->userWith('read product-mappings', 'update product-mappings'))->delete('/attachments/'.$shared->id);
 
         $this->assertDatabaseMissing('attachments', ['id' => $shared->id]);
         Storage::disk('digitaloceanspaces')->assertExists('sys/product-mappings/shared.png');
 
         // The last owner going takes the file with it.
-        $this->actingAs($this->userWith('read product-mappings'))->delete('/attachments/'.$kept->id);
+        $this->actingAs($this->userWith('read product-mappings', 'update product-mappings'))->delete('/attachments/'.$kept->id);
         Storage::disk('digitaloceanspaces')->assertMissing('sys/product-mappings/shared.png');
     }
 
@@ -149,7 +149,7 @@ class SpacesFileStorageTest extends TestCase
         $this->assertSame('menu.png', $copy->name);
 
         // Independent: deleting the replica's image leaves the original's.
-        $this->actingAs($this->userWith('read product-mappings'))->delete('/attachments/'.$copy->id);
+        $this->actingAs($this->userWith('read product-mappings', 'update product-mappings'))->delete('/attachments/'.$copy->id);
         Storage::disk('digitaloceanspaces')->assertMissing($copy->local_url);
         Storage::disk('digitaloceanspaces')->assertExists($attachment->local_url);
     }

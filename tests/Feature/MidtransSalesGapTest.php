@@ -146,7 +146,7 @@ class MidtransSalesGapTest extends TestCase
         ];
     }
 
-    private function viewer(int $operatorId = OperatorVendFilterScope::UNRESTRICTED_OPERATOR_ID, array $permissions = []): User
+    private function viewer(int $operatorId = OperatorVendFilterScope::UNRESTRICTED_OPERATOR_ID, array $permissions = ['read transactions-payment-gateway']): User
     {
         $user = User::factory()->create(['operator_id' => $operatorId]);
         foreach ($permissions as $permission) {

@@ -35,6 +35,7 @@ trait AppendsUnreportedGatewayCsvRows
      *
      * @param  array<int, int>|null  $allowedProductIds  null = unrestricted
      * @param  string|null  $transactionAccessFrom  'Y-m-d' cut-off, null = unrestricted
+     * @param  array<int, int>  $operatorCeiling  operators the viewer may export, [] = none
      * @param  int  $columnCount  width of the CALLER's header — both callers pass
      *                            it explicitly: the chunk export is 40 wide, the
      *                            single-file export 37 (no Dispense Attempted?/
@@ -46,7 +47,7 @@ trait AppendsUnreportedGatewayCsvRows
      * @param  bool  $hasDispenseColumns  false for the single-file export, whose header
      *                                    has no Dispense Attempted? / Refund columns
      */
-    protected function appendUnreportedGatewayRows($stream, Request $request, ?User $user = null, ?array $allowedProductIds = null, ?string $transactionAccessFrom = null, int $columnCount = 34, bool $hasDispenseColumns = true): void
+    protected function appendUnreportedGatewayRows($stream, Request $request, ?User $user, ?array $allowedProductIds, ?string $transactionAccessFrom, array $operatorCeiling, int $columnCount, bool $hasDispenseColumns = true): void
     {
         if ($allowedProductIds !== null) {
             $this->putGatewayRow($stream, array_merge(
@@ -68,6 +69,8 @@ trait AppendsUnreportedGatewayCsvRows
         PaymentGatewayLog::query()
             ->with(['vend:id,code,code_prefix', 'operatorPaymentGateway.operator:id,code'])
             ->unreportedDispensed($request, $testingVendIds)
+            // whereVisibleToViewer() inside the scope above is inert in a worker.
+            ->withinOperators($operatorCeiling)
             ->tap(fn ($q) => $vendAccess->constrain($q, 'payment_gateway_logs.vend_id'))
             // "Transaction Access From". These rows are gateway money with no
             // vend_transaction behind them, so they carry their own timestamp -

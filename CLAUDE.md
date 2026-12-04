@@ -267,6 +267,9 @@ see `App\Support\OperatorScope` (sibling-group rule) and
 `OperatorVendFilterScope::viewerOperatorId()` (the narrower rule the vend and
 transaction grids enforce). The two are deliberately different — do not swap one
 for the other, it moves live numbers.
+A queue worker has no viewer: an export resolves `OperatorScope::salesCeiling()` (the narrower rule as an id list) in
+the request and its jobs apply it as their own predicate (Sales CSV, Payment Gateway Txn; `SalesExportAccessTest`).
+Attachment rename / delete follows the parent record (`AttachmentController::PARENT_PERMISSIONS`, `AttachmentAccessTest`).
 
 What an HIPL viewer's Operator filter **opens with** is a third list,
 `OperatorScope::DEFAULT_FILTER_CODES` (HIPL, HIMD, LEA, HIESG, UL-ST, XO, MSW, CB —

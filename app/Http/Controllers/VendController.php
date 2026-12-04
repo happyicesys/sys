@@ -109,6 +109,7 @@ use App\Services\VendDispenseService;
 use App\Services\VendJobService;
 use App\Support\DispenseVerdict;
 use App\Support\FreezerBasketLayout;
+use App\Support\OperatorScope;
 use App\Support\ProductAccess;
 use App\Support\ProductScopedSales;
 use App\Support\TransactionAccess;
@@ -231,7 +232,12 @@ class VendController extends Controller
         $this->middleware(['permission:read vend-customers-lite'])->only('indexCustomerLite');
         $this->middleware(['permission:read machine-view'])->only('index');
         $this->middleware(['permission:read machine-view|read vend-customers'])->only('logs');
-        $this->middleware(['permission:read transactions'])->only('transactionIndex');
+        // The page and both its exports: the exports hold exactly what the page shows.
+        $this->middleware(['permission:read transactions'])
+            ->only(['transactionIndex', 'exportTransactionExcel', 'exportTransactionCsv']);
+        // Same permission as the sidebar entry and the Ops Dashboard's link to it.
+        $this->middleware(['permission:read transactions-payment-gateway'])
+            ->only(['paymentGatewayTransactionIndex', 'exportPaymentGatewayTransactionExcel']);
 
         // Phase 2 of the Operation Dashboard (full + Lite): same gate as the two
         // pages it serves — it returns site money for any posted customer ids.
@@ -4998,6 +5004,7 @@ class VendController extends Controller
                 'vend.vendPrefix',
                 'vendTransaction.vendChannelError',
             ])
+            ->withinOperators(OperatorScope::salesCeiling(auth()->user()))
             ->filterIndex($request)
             ->where('status', '>=', PaymentGatewayLog::STATUS_APPROVE)
             ->get();
@@ -5056,6 +5063,10 @@ class VendController extends Controller
         // boundaries - do NOT apply it to $idQuery by hand as well.
         $transactionAccessFrom = TransactionAccess::current();
 
+        // Operator ceiling for the jobs, where every operator scope is off. Here the global scope
+        // on VendTransaction gives the same answer; applied anyway, so boundaries match the jobs.
+        $operatorCeiling = OperatorScope::salesCeiling($user);
+
         // Align with the aggregate cards (transactionIndex totals): only settled
         // sales and no testing machines. Must match the filters inside the
         // export jobs so row counts / chunk ID boundaries stay consistent.
@@ -5075,6 +5086,7 @@ class VendController extends Controller
             ->leftJoin('vend_channel_errors', 'vend_channel_errors.id', '=', 'vend_transactions.vend_channel_error_id')
             ->leftJoin('vend_prefixes', 'vend_prefixes.id', '=', 'vends.vend_prefix_id')
             ->tap(fn ($query) => $userVendAccess->constrain($query, 'vend_transactions.vend_id'))
+            ->whereIn('vend_transactions.operator_id', $operatorCeiling)
             ->filterTransactionIndex($request, true) // skip sort — we impose our own
             ->where('vend_transactions.settlement_status', VendTransaction::SETTLEMENT_SETTLED)
             ->when(! empty($testingVendIds), fn ($q) => $q->whereNotIn('vend_transactions.vend_id', $testingVendIds))
@@ -5088,7 +5100,7 @@ class VendController extends Controller
 
         if ($totalRows <= $chunkSize) {
             // ✅ Small export — dispatch single job (already uses cursor-safe chunk())
-            ExportVendTransactionCsv::dispatch($job->id, $request->all(), $user->id, $allowedProductIds, $transactionAccessFrom);
+            ExportVendTransactionCsv::dispatch($job->id, $request->all(), $user->id, $allowedProductIds, $transactionAccessFrom, $operatorCeiling);
         } else {
             // ✅ Large export — split by ID boundaries so each job uses whereBetween,
             //    never OFFSET. This avoids the MySQL scan-and-discard problem AND the
@@ -5112,6 +5124,7 @@ class VendController extends Controller
                     $chunkIds->last(),  // maxId — keyset upper bound
                     $allowedProductIds, // product allow-list (null = unrestricted)
                     $transactionAccessFrom, // earliest visible date (null = unrestricted)
+                    $operatorCeiling, // operators the viewer may export ([] = none)
                 );
             }
         }
@@ -5548,7 +5561,8 @@ class VendController extends Controller
         ]);
         $request->merge(['numberPerPage' => $request->numberPerPage ? $request->numberPerPage : 50]);
 
-        // dd($request->all());
+        // payment_gateway_logs has no scope of its own and the posted `operators` is a preference.
+        $operatorCeiling = OperatorScope::salesCeiling(auth()->user());
 
         $paymentGatewayLogs = PaymentGatewayLog::query()
             ->with([
@@ -5558,6 +5572,7 @@ class VendController extends Controller
                 'vend.vendPrefix',
                 'vendTransaction.vendChannelError',
             ])
+            ->withinOperators($operatorCeiling)
             ->filterIndex($request)
             ->where('status', '>=', PaymentGatewayLog::STATUS_APPROVE)
             ->paginate($request->numberPerPage === 'All' ? 10000 : $request->numberPerPage)
@@ -5571,6 +5586,7 @@ class VendController extends Controller
                 'vend.vendPrefix',
                 'vendTransaction',
             ])
+            ->withinOperators($operatorCeiling)
             ->filterIndex($request)
             ->where('status', '>=', PaymentGatewayLog::STATUS_APPROVE)
             ->leftJoin('vend_transactions', 'vend_transactions.payment_gateway_log_id', '=', 'payment_gateway_logs.id')
@@ -5611,6 +5627,7 @@ class VendController extends Controller
         $paidNotServedCount = PaymentGatewayLog::query()
             ->paidNotServed()
             ->whereVisibleToViewer()
+            ->withinOperators($operatorCeiling)
             ->where('payment_gateway_logs.created_at', '>=', now()->subDays(PaymentGatewayLog::PAID_NOT_SERVED_WINDOW_DAYS))
             ->when(! in_array('all', (array) $request->operators), fn ($q) => $q->whereHas('operatorPaymentGateway', fn ($sub) => $sub->whereIn('operator_id', (array) $request->operators)))
             ->count();

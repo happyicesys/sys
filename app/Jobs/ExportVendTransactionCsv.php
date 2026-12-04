@@ -8,6 +8,7 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Models\VendTransaction;
 use App\Models\VendTransactionItem;
+use App\Support\OperatorScope;
 use App\Support\ProductAccess;
 use App\Support\TransactionAccess;
 use App\Support\VendAccess;
@@ -60,16 +61,27 @@ class ExportVendTransactionCsv implements ShouldQueue
      */
     protected $transactionAccessFrom;
 
+    /**
+     * Operators this viewer may export (OperatorScope::salesCeiling), resolved ONCE in the
+     * controller for the same reason as the two sets above: every operator scope is off in a
+     * worker, and the posted `operators` is a preference. [] = no rows. Null only on a job queued
+     * before this property existed; handle() then resolves it from the user.
+     *
+     * @var array<int, int>|null
+     */
+    protected $operatorCeiling;
+
     // $allowedProductIds is deliberately REQUIRED (no default), matching
     // ExportVendTransactionCsvChunk: a dispatch site that forgets it must fail
     // loudly rather than silently export every product.
-    public function __construct($jobId, array $requestData, $userID, ?array $allowedProductIds, ?string $transactionAccessFrom)
+    public function __construct($jobId, array $requestData, $userID, ?array $allowedProductIds, ?string $transactionAccessFrom, array $operatorCeiling)
     {
         $this->jobId = $jobId;
         $this->requestData = $requestData;
         $this->userID = $userID;
         $this->allowedProductIds = $allowedProductIds;
         $this->transactionAccessFrom = $transactionAccessFrom;
+        $this->operatorCeiling = $operatorCeiling;
     }
 
     /**
@@ -118,6 +130,7 @@ class ExportVendTransactionCsv implements ShouldQueue
         }
 
         $user = User::find($this->userID ?? $job->user_id);
+        $operatorCeiling = $this->operatorCeiling ?? OperatorScope::salesCeiling($user);
 
         try {
             $request = new Request($this->requestData);
@@ -131,7 +144,7 @@ class ExportVendTransactionCsv implements ShouldQueue
             if (! $request->operators) {
                 if ($user->operator->code == 'HIPL') {
                     $request->merge([
-                        'operators' => \App\Support\OperatorScope::defaultFilterIds(),
+                        'operators' => OperatorScope::defaultFilterIds(),
                     ]);
                 } else {
                     $request->merge(['operators' => [$user->operator_id]]);
@@ -205,6 +218,8 @@ class ExportVendTransactionCsv implements ShouldQueue
                 // allow-list directly above - TransactionAccessScope cannot fire
                 // in a worker, so the resolved date has to travel with the job.
                 ->tap(fn ($query) => TransactionAccess::applyToColumn($query, 'vend_transactions.transaction_datetime', $this->transactionAccessFrom))
+                // The viewer's operators, as a predicate of its own (see $operatorCeiling).
+                ->whereIn('vend_transactions.operator_id', $operatorCeiling)
                 ->filterTransactionIndex($request)
                 // Mirror the aggregate-cards query (VendController@transactionIndex):
                 // only settled sales (excludes in-flight PENDING and voided REFUNDED
@@ -444,7 +459,7 @@ class ExportVendTransactionCsv implements ShouldQueue
             // tallies with the dashboard "Total Sales" (from the cutoff onward).
             // 31 = this job's header width (no Dispense Attempted?/Refund
             // Request/Refund Status columns; the chunk export has those three).
-            $this->appendUnreportedGatewayRows($stream, $request, $user, $this->allowedProductIds, $this->transactionAccessFrom, 37, false);
+            $this->appendUnreportedGatewayRows($stream, $request, $user, $this->allowedProductIds, $this->transactionAccessFrom, $operatorCeiling, 37, false);
 
             rewind($stream);
 

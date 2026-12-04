@@ -194,6 +194,18 @@ class PaymentGatewayLog extends Model
     }
 
     /**
+     * Only payments on machines of these operators (OperatorScope::salesCeiling). The machine's
+     * operator is the boundary, as in whereVisibleToViewer(); unlike it, this also holds in a queue
+     * worker, where the Vend scope is off. [] = no rows.
+     *
+     * @param  array<int, int>  $operatorIds
+     */
+    public function scopeWithinOperators($query, array $operatorIds)
+    {
+        return $query->whereHas('vend', fn ($vend) => $vend->whereIn('vends.operator_id', $operatorIds));
+    }
+
+    /**
      * Exclude gateway logs whose vend_transaction was (or would be) deleted by
      * RemoveOddTransactions, so swept revenue is never counted as
      * dispensed-but-unreported.

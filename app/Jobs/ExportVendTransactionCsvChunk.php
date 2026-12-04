@@ -10,6 +10,7 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Models\VendTransaction;
 use App\Models\VendTransactionItem;
+use App\Support\OperatorScope;
 use App\Support\ProductAccess;
 use App\Support\TransactionAccess;
 use App\Support\VendAccess;
@@ -73,10 +74,21 @@ class ExportVendTransactionCsvChunk implements ShouldQueue
      */
     protected $transactionAccessFrom;
 
-    public function __construct($jobId, array $requestData, $userID, $chunkIndex, $chunkSize, $minId, $maxId, ?array $allowedProductIds, ?string $transactionAccessFrom)
+    /**
+     * Operators this viewer may export (OperatorScope::salesCeiling), resolved ONCE in the
+     * controller for the same reason as the two sets above: every operator scope is off in a
+     * worker, and the posted `operators` is a preference. [] = no rows. Null only on a job queued
+     * before this property existed; handle() then resolves it from the user.
+     *
+     * @var array<int, int>|null
+     */
+    protected $operatorCeiling;
+
+    public function __construct($jobId, array $requestData, $userID, $chunkIndex, $chunkSize, $minId, $maxId, ?array $allowedProductIds, ?string $transactionAccessFrom, array $operatorCeiling)
     {
         $this->allowedProductIds = $allowedProductIds;
         $this->transactionAccessFrom = $transactionAccessFrom;
+        $this->operatorCeiling = $operatorCeiling;
         $this->chunkIndex = $chunkIndex;
         $this->chunkSize = $chunkSize;
         $this->jobId = $jobId;
@@ -116,6 +128,7 @@ class ExportVendTransactionCsvChunk implements ShouldQueue
         }
 
         $user = User::find($this->userID ?? $job->user_id);
+        $operatorCeiling = $this->operatorCeiling ?? OperatorScope::salesCeiling($user);
 
         try {
             $request = new Request($this->requestData);
@@ -129,7 +142,7 @@ class ExportVendTransactionCsvChunk implements ShouldQueue
             if (! $request->operators) {
                 if ($user->operator->code == 'HIPL') {
                     $request->merge([
-                        'operators' => \App\Support\OperatorScope::defaultFilterIds(),
+                        'operators' => OperatorScope::defaultFilterIds(),
                     ]);
                 } else {
                     $request->merge(['operators' => [$user->operator_id]]);
@@ -210,6 +223,8 @@ class ExportVendTransactionCsvChunk implements ShouldQueue
                 // allow-list directly above - TransactionAccessScope cannot fire
                 // in a worker, so the resolved date has to travel with the job.
                 ->tap(fn ($query) => TransactionAccess::applyToColumn($query, 'vend_transactions.transaction_datetime', $this->transactionAccessFrom))
+                // The viewer's operators, as a predicate of its own (see $operatorCeiling).
+                ->whereIn('vend_transactions.operator_id', $operatorCeiling)
                 ->filterTransactionIndex($request)
                 // Mirror the aggregate-cards query (VendController@transactionIndex):
                 // only settled sales (excludes in-flight PENDING and voided REFUNDED
@@ -532,7 +547,7 @@ class ExportVendTransactionCsvChunk implements ShouldQueue
             // Append dispensed-but-unreported gateway revenue once (first part
             // only) so the combined zip tallies with the dashboard "Total Sales".
             if ((int) $this->chunkIndex === 0) {
-                $this->appendUnreportedGatewayRows($stream, $request, $user, $this->allowedProductIds, $this->transactionAccessFrom, 40);
+                $this->appendUnreportedGatewayRows($stream, $request, $user, $this->allowedProductIds, $this->transactionAccessFrom, $operatorCeiling, 40);
             }
 
             rewind($stream);

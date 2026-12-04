@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Operator;
 use App\Models\Scopes\OperatorFilterScope;
+use App\Models\Scopes\OperatorVendFilterScope;
 use App\Models\User;
 
 /**
@@ -210,6 +211,33 @@ class OperatorScope
         }
 
         return in_array($operatorId, $user ? self::forUser($user) : self::current(), true);
+    }
+
+    /**
+     * Operators whose SALES and PAYMENTS the user may see: operator 1 every operator, anyone else
+     * their own, nobody none. This is the rule the sales pages already show through their global
+     * scopes (OperatorVendFilterScope::viewerOperatorId, OperatorTransactionFilterScope), as an id
+     * list a queue worker can apply.
+     *
+     * NOT forUser(): that is HIPL's sibling group, while operator 1 reads ARK / KMY / NMLK sales on
+     * screen, and on LSH and IDN operator 1 is not even called HIPL. A CSV must hold what its page
+     * shows. Not memoised: an export asks once.
+     *
+     * @return array<int, int> [] = sees nothing, and must still be applied
+     */
+    public static function salesCeiling(?User $user): array
+    {
+        $operatorId = (int) $user?->operator_id;
+
+        if ($operatorId === 0) {
+            return [];
+        }
+
+        if ($operatorId !== OperatorVendFilterScope::UNRESTRICTED_OPERATOR_ID) {
+            return [$operatorId];
+        }
+
+        return Operator::withoutGlobalScopes()->pluck('id')->map(fn ($id) => (int) $id)->all();
     }
 
     /**

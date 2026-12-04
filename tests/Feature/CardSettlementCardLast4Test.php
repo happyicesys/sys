@@ -175,10 +175,10 @@ class CardSettlementCardLast4Test extends TestCase
         $request = ['date_from' => '2026-09-21', 'date_to' => '2026-09-21', 'operators' => [$operator->id]];
 
         if ($which === 'single') {
-            (new ExportVendTransactionCsv($job->id, $request, $user->id, null, null))->handle();
+            (new ExportVendTransactionCsv($job->id, $request, $user->id, null, null, [$operator->id]))->handle();
         } else {
             \App\Models\ExportJobChunk::create(['export_job_id' => $job->id, 'chunk_index' => 0, 'status' => 'pending']);
-            (new ExportVendTransactionCsvChunk($job->id, $request, $user->id, 0, 20000, $failed->id, $retry->id, null, null))->handle();
+            (new ExportVendTransactionCsvChunk($job->id, $request, $user->id, 0, 20000, $failed->id, $retry->id, null, null, [$operator->id]))->handle();
         }
 
         $this->assertNotSame('failed', $job->fresh()->status, (string) $job->fresh()->error_message);
