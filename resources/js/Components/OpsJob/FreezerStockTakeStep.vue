@@ -56,15 +56,10 @@
           </div>
           <div class="text-center">
             <div class="text-xs text-indigo-700">{{ $t('Stock-Take Qty') }}</div>
-            <div class="flex items-center">
-              <button type="button" class="flex h-11 w-11 items-center justify-center rounded-l-md border-2 border-r-0 border-indigo-400 bg-indigo-50 text-xl font-bold text-indigo-700 active:bg-indigo-100 disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-400"
-                :disabled="!!locked" :aria-label="$t('One less')" @click="step(line, -1)">−</button>
-              <input type="number" min="0" :max="MAX_QTY" step="1" inputmode="numeric"
-                class="h-11 w-14 border-2 border-indigo-400 px-1 text-center text-base font-semibold focus:border-indigo-600 focus:ring-indigo-600 disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-400"
-                :disabled="!!locked" :value="counted(line)" @input="onCountInput(line, $event.target.value)" />
-              <button type="button" class="flex h-11 w-11 items-center justify-center rounded-r-md border-2 border-l-0 border-indigo-400 bg-indigo-50 text-xl font-bold text-indigo-700 active:bg-indigo-100 disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-400"
-                :disabled="!!locked" :aria-label="$t('One more')" @click="step(line, 1)">+</button>
-            </div>
+            <select class="h-11 w-24 rounded-md border-2 border-indigo-400 pl-2 pr-6 text-center text-base font-semibold focus:border-indigo-600 focus:ring-indigo-600 disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-400"
+              :disabled="!!locked" :aria-label="$t('Stock-Take Qty')" :value="counted(line)" @change="onCountInput(line, $event.target.value)">
+              <option v-for="n in countOptions(line)" :key="n" :value="n">{{ n }}</option>
+            </select>
           </div>
           <div class="text-center">
             <div class="text-xs text-red-700">{{ $t('Removed') }}</div>
@@ -120,9 +115,10 @@
             </td>
             <td class="px-2 py-3 text-center font-semibold text-gray-800">{{ line.qty }}</td>
             <td class="bg-indigo-50/40 px-2 py-3 text-center">
-              <input type="number" min="0" :max="MAX_QTY" step="1" inputmode="numeric"
-                class="w-20 rounded-md border-2 border-indigo-400 px-1 text-center font-semibold focus:border-indigo-600 focus:ring-indigo-600 disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-400"
-                :disabled="!!locked" :value="counted(line)" @input="onCountInput(line, $event.target.value)" />
+              <select class="w-20 rounded-md border-2 border-indigo-400 pl-1.5 pr-5 text-center font-semibold focus:border-indigo-600 focus:ring-indigo-600 disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-400"
+                :disabled="!!locked" :aria-label="$t('Stock-Take Qty')" :value="counted(line)" @change="onCountInput(line, $event.target.value)">
+                <option v-for="n in countOptions(line)" :key="n" :value="n">{{ n }}</option>
+              </select>
               <div v-if="raisedNote(line)" class="mx-auto mt-1 max-w-[10rem] rounded bg-amber-50 px-1 py-0.5 text-xs font-medium text-amber-800">{{ raisedNote(line) }}</div>
               <div v-else-if="!line.task_stock_take" class="mx-auto mt-1 max-w-[10rem] text-xs text-gray-500">{{ checkOnlyHint(line) }}</div>
             </td>
@@ -161,7 +157,7 @@
 import Button from '@/Components/Button.vue'
 import StockTakeAddSkus from '@/Components/OpsJob/StockTakeAddSkus.vue'
 import axios from 'axios'
-import { MAX_QTY, useStockTakeCount } from '@/composables/useStockTakeCount'
+import { useStockTakeCount } from '@/composables/useStockTakeCount'
 import { computed, defineComponent, h, ref } from 'vue'
 import { useToast } from 'vue-toastification'
 import { t } from '@/i18n'
@@ -181,7 +177,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['confirmed', 'reload'])
 const toast = useToast()
-const { counted, onCountInput, step, onRemovedChange, removedOf, removedOptions, raisedNote, adjustment, entries, missing } = useStockTakeCount()
+const { counted, onCountInput, countOptions, onRemovedChange, removedOf, removedOptions, raisedNote, adjustment, entries, missing } = useStockTakeCount()
 const submitting = ref(false)
 
 const TaskBadges = defineComponent({

@@ -1403,8 +1403,8 @@ freezer menu nudge for a chiller.
   stay hidden until Confirm; with no tick the page is unchanged. Its boxes stay shut ("Take the before photo, then Open
   Door" / "Open Door first") until Open Door (an `ok` ops-job `unlock` on that freezer since `picked_at`, or the
   driver's "Door already open?" link); until then Site details show, after it only the
-  ticked SKUs do. Back and Undo Picked stay all the way to Confirm (Brian, 2026-12-03). Stock-Take Qty is prefilled with the
-  live qty; Removed starts at 0 (Brian, 2026-12-02: no "?" to pick first; the server still refuses an empty value). A SKU ticked only for Chk Expired/defect shows the count too
+  ticked SKUs do. Back and Undo Picked stay all the way to Confirm (Brian, 2026-12-03). Stock-Take Qty is a dropdown prefilled with the
+  live qty (0 … the larger of qty and capacity + 10, Brian 2026-12-04: same format as Removed and Stock In); Removed starts at 0 (Brian, 2026-12-02: no "?" to pick first; the server still refuses an empty value). A SKU ticked only for Chk Expired/defect shows the count too
   (Brian, 2026-12-02, job 61159: CC-02 read 0 with expired packs in the basket, so Removed offered only 0), prefilled
   and sent only when changed; a changed count is a COUNT_DIFF row like any other. Removed offers up to the count + 2 (Brian, 2026-12-02: "Allow 2 more qty from the current qty"); removing more than the count sends the count as the removed number (the packs were there), so the SKU ends at 0 — the server still refuses removed > counted. Confirm (assigned driver or `update operations`) sets each SKU to
   counted − removed in `vend_channels.qty` (the freezer's ledger: it reads `/menu` `stock`, nudged at once), refusing if

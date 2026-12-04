@@ -10,6 +10,9 @@ import { t } from '@/i18n'
 export const MAX_QTY = 999
 // Brian, 2026-12-02: "Allow 2 more qty from the current qty" — Removed runs 0 … count + 2.
 export const REMOVED_EXTRA = 2
+// Brian, 2026-12-04: Stock-Take Qty is a dropdown like Removed and Stock In. It runs 0 … the larger of the system qty
+// and the capacity, plus COUNT_EXTRA (a basket may hold more than the system thinks).
+export const COUNT_EXTRA = 10
 
 export function useStockTakeCount() {
   // The driver's own entries, by job line id. A count the driver has not touched follows the system qty,
@@ -42,12 +45,6 @@ export function useStockTakeCount() {
     if (c != null && removedOf(line) > c + REMOVED_EXTRA) removed[line.id] = c + REMOVED_EXTRA
   }
 
-  // The phone's − / + buttons: one unit at a time from what the box shows now, never below 0.
-  function step(line, delta) {
-    const now = countedNumber(line) ?? Number(line.qty)
-    onCountInput(line, Math.min(MAX_QTY, Math.max(0, now + delta)))
-  }
-
   function onRemovedChange(line, value) {
     removed[line.id] = Number(value) || 0
   }
@@ -55,6 +52,11 @@ export function useStockTakeCount() {
   // Removed starts at 0 (Brian, 2026-12-02): the driver changes it only when something came out.
   function removedOf(line) {
     return removed[line.id] ?? 0
+  }
+
+  function countOptions(line) {
+    const top = Math.max(Number(line.qty) || 0, Number(line.capacity) || 0, countedNumber(line) ?? 0) + COUNT_EXTRA
+    return Array.from({ length: Math.min(MAX_QTY, top) + 1 }, (_, i) => i)
   }
 
   function removedOptions(line) {
@@ -117,7 +119,7 @@ export function useStockTakeCount() {
   }
 
   return {
-    skuName, counted, countedNumber, onCountInput, step, onRemovedChange, removedOf, removedOptions,
+    skuName, counted, countedNumber, onCountInput, onRemovedChange, removedOf, removedOptions, countOptions,
     effectiveCount, raisedNote, countDiff, adjustment, qtyAfterCount, countedForSubmit, entries, missing,
   }
 }
