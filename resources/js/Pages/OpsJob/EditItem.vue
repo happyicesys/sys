@@ -2394,8 +2394,8 @@ function openStockInCard() {
 const stockInRows = computed(() => channels.value.map(c => ({
   id: c.id,
   code: c.code,
-  sku: c.product?.code || '',
   name: c.product?.name || '',
+  photo: c.product?.thumbnail?.full_url || null,
   system: Number(c.qty),
   counted: countsHere(c),
   diff: countsHere(c) ? count.countDiff(c) : 0,

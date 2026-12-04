@@ -33,9 +33,12 @@
             <tbody class="divide-y divide-slate-100">
               <tr v-for="row in movedRows" :key="row.id" :class="row.rowClass">
                 <td class="px-2 py-1.5">
-                  <span class="mr-1 font-mono text-[11px] text-slate-500">{{ row.code }}</span>
-                  <span class="font-semibold">{{ row.sku }}</span>
-                  <span class="block text-[11px] leading-4 text-slate-600 sm:text-xs">{{ row.name }}</span>
+                  <div class="flex items-center gap-2">
+                    <span class="w-7 shrink-0 text-center text-sm font-bold text-slate-700">#{{ row.code }}</span>
+                    <img v-if="row.photo" :src="row.photo" alt="" class="h-10 w-10 shrink-0 rounded border border-slate-200 bg-white object-contain p-0.5" />
+                    <span v-else class="h-10 w-10 shrink-0 rounded border border-dashed border-slate-200"></span>
+                    <span class="text-xs leading-4 text-slate-800 sm:text-sm">{{ row.name }}</span>
+                  </div>
                 </td>
                 <td class="px-1 py-1.5 text-center tabular-nums">{{ row.system }}</td>
                 <td v-if="hasCount" class="px-1 py-1.5 text-center font-semibold tabular-nums" :class="signClass(row.diff)">{{ row.counted ? signed(row.diff) : '—' }}</td>
@@ -81,7 +84,7 @@ import { t } from '@/i18n'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
-  // [{ id, code, sku, name, system, counted (bool), diff, removed, refill, after, rowClass }] in page order.
+  // [{ id, code, name, photo, system, counted (bool), diff, removed, refill, after, rowClass }] in page order.
   rows: { type: Array, default: () => [] },
   // The item's AFTER restock photos.
   photos: { type: Array, default: () => [] },
