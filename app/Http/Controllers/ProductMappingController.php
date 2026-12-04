@@ -1211,6 +1211,9 @@ class ProductMappingController extends Controller
             'lookalikeGroups' => fn () => $productMapping->is_smart
                 ? app(\App\Services\SmartFreezer\LookalikeGroups::class)->options()
                 : [],
+            // Mapped products with no selling price for the RP the bound Sites sell at (a freezer tile reads
+            // "Unavailable"); a closure so the page's partial reloads can ask for it again.
+            'missingPrices' => fn () => app(\App\Services\ProductMapping\MissingSellingPrices::class)->forMapping($productMapping),
             // send current sort back so the header arrows know what to show
             'sortKey' => $sortKey,
             'sortBy' => $sortDesc,

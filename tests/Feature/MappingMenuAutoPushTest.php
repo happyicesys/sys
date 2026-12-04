@@ -264,6 +264,42 @@ class MappingMenuAutoPushTest extends TestCase
         Queue::assertPushed(PushMappingMenuSync::class, fn ($job) => $this->serverPriceOnly($job));
     }
 
+    public function test_a_new_selling_price_tells_active_freezers_carrying_the_product(): void
+    {
+        // 50002, 2026-12-05: EZ-101/102/106/110 read "Unavailable" with no price; a price added on Product → Edit
+        // must reach the freezer without a restart.
+        $product = $this->product('EZ-101', 'Eatz Rice');
+        $freezerMapping = ProductMapping::create(['name' => 'EATZ_SF1', 'operator_id' => 1, 'machine_type' => Vend::MACHINE_TYPE_SMART_FREEZER, 'is_smart' => true]);
+        $this->item($freezerMapping, $product, '41');
+        $freezer = $this->vend(50002, $freezerMapping, ['machine_type' => Vend::MACHINE_TYPE_SMART_FREEZER, 'is_using_server_price' => 1]);
+        $this->vend(50003, $freezerMapping, ['machine_type' => Vend::MACHINE_TYPE_SMART_FREEZER, 'is_using_server_price' => 1, 'is_active' => 0]);
+        $this->vend(50004, $this->mapping('Other'), ['machine_type' => Vend::MACHINE_TYPE_SMART_FREEZER, 'is_using_server_price' => 1]);
+        Queue::fake([PushMappingMenuSync::class, \App\Jobs\Vend\SendMachineNudge::class]);
+
+        $this->actingAs($this->admin())
+            ->post("/products/{$product->id}/update", $this->productPayload($product, [
+                'sellingPrices' => [['amount' => 7.90, 'type' => SellingPrice::TYPE_2]],
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $nudges = Queue::pushed(\App\Jobs\Vend\SendMachineNudge::class);
+        $this->assertCount(1, $nudges);
+        $this->assertSame($freezer->id, $nudges->first()->vendId);
+        $this->assertSame(\App\Services\Vend\MachineNudgePacer::MENU_AUTO, $nudges->first()->kind);
+    }
+
+    public function test_a_planogram_write_does_not_add_a_second_freezer_nudge(): void
+    {
+        // SmartFreezerCatalogPush already tells freezers on a planogram write; the debounced mapping push must not.
+        $freezerMapping = ProductMapping::create(['name' => 'EATZ_SF1', 'operator_id' => 1, 'machine_type' => Vend::MACHINE_TYPE_SMART_FREEZER, 'is_smart' => true]);
+        $this->vend(50002, $freezerMapping, ['machine_type' => Vend::MACHINE_TYPE_SMART_FREEZER, 'is_using_server_price' => 1]);
+        Queue::fake([\App\Jobs\Vend\SendMachineNudge::class]);
+
+        PushMappingMenuSync::schedule($freezerMapping->id);
+
+        Queue::assertNotPushed(\App\Jobs\Vend\SendMachineNudge::class);
+    }
+
     private function jobProp(PushMappingMenuSync $job, string $name): bool
     {
         return (bool) (new \ReflectionProperty($job, $name))->getValue($job);

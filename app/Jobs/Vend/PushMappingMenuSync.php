@@ -28,7 +28,8 @@ use Illuminate\Support\Facades\Log;
  * only when told to, and nothing told it.
  *
  * Smart freezers are left to SmartFreezerCatalogPush, which ProductMappingController
- * already calls on every planogram write; chillers have no APK. Vending machines
+ * already calls on every planogram write; a PRODUCT change (scheduleForProducts)
+ * tells them through nudgeFreezersOn. Chillers have no APK. Vending machines
  * are told here.
  *
  * DEBOUNCED per mapping, like PushApkSettingSync: the mapping editor commits each
@@ -113,6 +114,35 @@ class PushMappingMenuSync implements ShouldQueue
 
         foreach ($mappingIds as $mappingId) {
             self::schedule((int) $mappingId, $serverPriceOnly, $textOnly);
+        }
+
+        self::nudgeFreezersOn($mappingIds);
+    }
+
+    /**
+     * A product changed (price, name, photo, labels): every active Smart Freezer on a mapping that carries it re-reads
+     * `/menu` (Brian, 2026-12-05). SmartFreezerCatalogPush covers planogram writes only, so a price added on Product →
+     * Edit left 50002's tiles "Unavailable" until the freezer restarted. Paced as MENU_AUTO (NudgeFreezerMenu), held
+     * DEBOUNCE_SECONDS so the product page's field saves become one re-read; never fails the save.
+     */
+    private static function nudgeFreezersOn(iterable $mappingIds): void
+    {
+        $mappingIds = collect($mappingIds)->map(fn ($id) => (int) $id)->filter()->values();
+        if ($mappingIds->isEmpty()) {
+            return;
+        }
+
+        try {
+            $vendIds = Vend::withoutGlobalScopes()
+                ->whereIn('product_mapping_id', $mappingIds->all())
+                ->where('machine_type', Vend::MACHINE_TYPE_SMART_FREEZER)
+                ->where('is_active', true)
+                ->pluck('id');
+            if ($vendIds->isNotEmpty()) {
+                app(MachineNudgePacer::class)->schedule($vendIds, MachineNudgePacer::MENU_AUTO, self::DEBOUNCE_SECONDS);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('PushMappingMenuSync freezer nudge failed', ['error' => $e->getMessage()]);
         }
     }
 

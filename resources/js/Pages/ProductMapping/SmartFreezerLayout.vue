@@ -214,6 +214,20 @@
                   >
                     {{ cell.item.product && cell.item.product.name }}
                   </div>
+                  <!-- No selling price for the Site's RP = the freezer drops the /menu row: "Unavailable", cannot be bought. -->
+                  <a
+                    v-if="cell.item.product && missingPriceFor(cell.item.product.id)"
+                    :href="'/products/' + cell.item.product.id + '/edit'"
+                    target="_blank"
+                    class="mt-0.5 inline-flex rounded border border-red-300 bg-red-50 px-1 py-px text-[10px] font-semibold leading-4 text-red-700 hover:underline"
+                    :title="$t('The freezer shows this product as “Unavailable” until it has a selling price. Click to set it on Product → Edit.')"
+                    @click.stop
+                    @mousedown.stop
+                  >
+                    {{ missingPriceFor(cell.item.product.id).has_any_price
+                      ? $t('No :types price', { types: missingPriceFor(cell.item.product.id).missing.join(', ') })
+                      : $t('No price') }}
+                  </a>
                   <!-- No barcode = not in goodsList, so the AI can never name this product (SKU Links). -->
                   <a
                     v-if="cell.item.product && cell.item.product.has_barcode === false"
@@ -418,7 +432,14 @@ const props = defineProps({
   basketLayout: { type: Array, default: () => [] },
   // Look-alike groups [{id, name, products: [{id, code, name}]}] (LookalikeGroups::options).
   lookalikeGroups: { type: Array, default: () => [] },
+  // Mapped products with no selling price for the bound Sites' RP (MissingSellingPrices items).
+  missingPrices: { type: Array, default: () => [] },
 })
+
+const missingPriceByProduct = computed(() => new Map((props.missingPrices || []).map(m => [Number(m.product_id), m])))
+function missingPriceFor(productId) {
+  return missingPriceByProduct.value.get(Number(productId)) || null
+}
 
 const emit = defineEmits(['layout-changed', 'items-changed'])
 

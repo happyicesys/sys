@@ -171,6 +171,45 @@
                   </div>
                 </div>
 
+                <!-- Mapped products with no selling price (MissingSellingPrices, Brian 2026-12-05): a freezer shows such a
+                     tile as "Unavailable" and it cannot be bought; a vending machine on Server Price sells it at the
+                     board price. A warning, never a block: the price is set on Product → Edit. -->
+                <div class="sm:col-span-6" v-if="form.id && missingPriceItems.length">
+                  <div class="flex items-start gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200">
+                    <ExclamationTriangleIcon class="mt-0.5 h-5 w-5 flex-none" />
+                    <div class="min-w-0 flex-1">
+                      <div class="font-semibold">
+                        {{ tc(':count product has no selling price|:count products have no selling price', missingPriceItems.length) }}
+                      </div>
+                      <div class="mt-0.5 text-red-700">
+                        {{ form.is_smart
+                          ? $t('The freezer shows these as “Unavailable” and customers cannot buy them. Set the price on Product → Edit; the freezer reads it at once.')
+                          : $t('Machines on Server Price cannot sell these at a server price. Set the price on Product → Edit.') }}
+                        <span v-if="missingPriceTypes.length">
+                          {{ $t('Price type used by the machines on this mapping: :types', { types: missingPriceTypes.join(', ') }) }}
+                        </span>
+                      </div>
+                      <ul class="mt-2 space-y-1">
+                        <li v-for="m in missingPriceItems" :key="m.product_id" class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span class="inline-flex rounded bg-white px-1.5 py-px text-xs font-semibold ring-1 ring-red-200">{{ m.channel_codes.join(', ') }}</span>
+                          <span class="font-medium">{{ m.code }}</span>
+                          <span class="truncate">{{ m.name }}</span>
+                          <span class="text-xs text-red-600">
+                            {{ m.has_any_price
+                              ? $t('No :types price', { types: m.missing.join(', ') })
+                              : $t('No price at all') }}
+                          </span>
+                          <a
+                            :href="'/products/' + m.product_id + '/edit'"
+                            target="_blank"
+                            class="text-xs font-semibold text-indigo-700 underline hover:text-indigo-900"
+                          >{{ $t('Set price') }}</a>
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+
                 <!--
                   Smart-freezer planogram editor. Drives the SAME backend endpoints
                   the vending row below uses (POST /items/create, DELETE /items/{id}),
@@ -185,6 +224,7 @@
                     :productMappingItems="productMappingItems"
                     :basketLayout="form.basket_layout_json || []"
                     :lookalikeGroups="lookalikeGroups"
+                    :missingPrices="missingPriceItems"
                     @layout-changed="onSmartLayoutChanged"
                     @items-changed="onSmartItemsChanged"
                   />
@@ -357,6 +397,17 @@
                                 <span>
                                   {{ productMappingItem.product.name }}
                                 </span>
+                                <a
+                                  v-if="productMappingItem.product && missingPriceFor(productMappingItem.product.id)"
+                                  :href="'/products/' + productMappingItem.product.id + '/edit'"
+                                  target="_blank"
+                                  class="ml-1 inline-flex rounded border border-red-300 bg-red-50 px-1.5 py-px text-xs font-semibold text-red-700 hover:underline"
+                                  :title="$t('Click to set the price on Product → Edit')"
+                                >
+                                  {{ missingPriceFor(productMappingItem.product.id).has_any_price
+                                    ? $t('No :types price', { types: missingPriceFor(productMappingItem.product.id).missing.join(', ') })
+                                    : $t('No price') }}
+                                </a>
                               </td>
                               <td class="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-semibold text-gray-900 sm:pl-6 text-center">
                                 <span v-if="productMappingItem.product.category && productMappingItem.product.categoryGroup">
@@ -534,11 +585,11 @@ import ImagePreviewModal from '@/Components/ImagePreviewModal.vue';
 import SmartFreezerLayout from '@/Pages/ProductMapping/SmartFreezerLayout.vue';
 import TableHeadSort from '@/Components/TableHeadSort.vue';
 import UploadFileInput from '@/Components/UploadFileInput.vue';
-import { ArrowUturnLeftIcon, BackspaceIcon, CheckCircleIcon, DocumentDuplicateIcon, FolderMinusIcon, FolderPlusIcon, PlusCircleIcon } from '@heroicons/vue/20/solid';
+import { ArrowUturnLeftIcon, BackspaceIcon, CheckCircleIcon, DocumentDuplicateIcon, ExclamationTriangleIcon, FolderMinusIcon, FolderPlusIcon, PlusCircleIcon } from '@heroicons/vue/20/solid';
 import { ref, onMounted, computed, watch } from 'vue'
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { useToast } from "vue-toastification";
-import { t, tk } from '@/i18n';
+import { t, tk, tc } from '@/i18n';
 
 const props = defineProps({
   priceTypeOptions: Object,
@@ -547,7 +598,16 @@ const props = defineProps({
   operatorOptions: Object,
   upcomingProductMappingOptions: Object,
   lookalikeGroups: { type: Array, default: () => [] },
+  // MissingSellingPrices::forMapping: { price_types: ['RP2'], items: [{ product_id, code, name, channel_codes, missing, has_any_price }] }
+  missingPrices: { type: Object, default: () => ({ price_types: [], items: [] }) },
 })
+
+const missingPriceItems = computed(() => props.missingPrices?.items || [])
+const missingPriceTypes = computed(() => props.missingPrices?.price_types || [])
+const missingPriceByProduct = computed(() => new Map(missingPriceItems.value.map(m => [Number(m.product_id), m])))
+function missingPriceFor(productId) {
+  return missingPriceByProduct.value.get(Number(productId)) || null
+}
 
 const emit = defineEmits(['modalClose'])
 
@@ -770,7 +830,7 @@ function onSequenceChanged(changedItem) {
     });
     // Reload the page to get fresh data
     router.reload({
-      only: ['productMapping'],
+      only: ['productMapping', 'missingPrices'],
       replace: true,
       preserveState: true,
       preserveScroll: true,
@@ -790,7 +850,7 @@ function onSequenceChanged(changedItem) {
       : []
 
       router.reload({
-        only: ['productMappingItems'],
+        only: ['productMappingItems', 'missingPrices'],
         replace: true,
         preserveState: true,
       })
@@ -900,7 +960,7 @@ function bindProductMappingItem() {
 
       // Reload to ensure fresh data with proper IDs
       router.reload({
-        only: ['productMapping'],
+        only: ['productMapping', 'missingPrices'],
         replace: true,
         preserveState: true,
         preserveScroll: true,
@@ -946,7 +1006,7 @@ function onSearchFilterUpdated() {
 
 function onSellingPriceChanged() {
   router.reload({
-    only: ['productMapping'],
+    only: ['productMapping', 'missingPrices'],
     data: {
       selling_price_type: form.value.selling_price_type?.id,
     },
