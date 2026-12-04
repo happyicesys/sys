@@ -428,6 +428,13 @@ null / 0 there means the machine charges its board price, which stays the fallba
 [--days=31] [--vend=] [--apply]` — re-prices a basket only when the new line prices add up exactly to what was paid (Happy
 Hour baskets are left to `happy-hour:reprice-vending-baskets`). Regression coverage: `tests/Feature/BasketLineServerPriceTest.php`.
 
+**A basket's GST rate is the SELLING operator's** (2026-12-04). Prices are GST-inclusive, and `revenue` / `gross_profit` on the
+sale are without GST. A single sale takes its product's operator's rate; a basket header (no single product) and a sale whose
+product is unknown take the rate of the operator stored on the sale (`VendTransactionService::usesSellingOperatorGst`,
+`PreCreatedSaleFactory::operatorGstRate`; a TRADE filling a pre-created row uses that row's own operator). Until then the
+TRADE ingest stored 0 on every basket, erasing the QR pre-create's rate too. Rows stored before were not backfilled; figures:
+`BASKET_GST_2026-12-04.md`. Regression coverage: `tests/Feature/BasketGstRateTest.php`.
+
 **A Smart Freezer has no choice: always Yes** (Brian, 2026-09-14). The freezer
 APK has no board price and drops every menu row without `server_price`, so No
 means an empty kiosk (50001 was created that way). `Vend::requiresServerPrice()`

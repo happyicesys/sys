@@ -22,6 +22,7 @@ use App\Models\VendTransaction;
 use App\Models\VendTransactionItem;
 use App\Services\CardSettlement\CardSettlementMatcher;
 use App\Services\Sales\LateTradeTracker;
+use App\Services\Sales\PreCreatedSaleFactory;
 use App\Support\DispenseVerdict;
 use App\Support\Sales\ChannelChargedPrice;
 use App\Support\TradeTimestampResolver;
@@ -581,6 +582,10 @@ class VendTransactionService
     private function applyTradeToPreCreatedRow(VendTransaction $transaction, $vend, $input, bool $isCurrentTime = true): void
     {
         $gstVatRate = $input['gstVatRate'];
+        // The row's operator was frozen when the money came in; the machine may have moved since.
+        if (self::usesSellingOperatorGst($input['isMultiple'], $input['productID']) && $transaction->operator) {
+            $gstVatRate = (float) $transaction->operator->gst_vat_rate;
+        }
         $amount = $transaction->amount; // keep the gateway-charged amount
         $unitCostValue = $input['unitCostValue'] ?? 0;
         $revenue = $amount / (1.00 + ($gstVatRate / 100));
@@ -1005,6 +1010,16 @@ class VendTransactionService
         return (int) $numericValue;
     }
 
+    /**
+     * A basket has no single product, so its GST rate is the selling operator's (the operator stored on
+     * the sale), as is that of a single sale whose product is unknown. A rate of 0 there books the GST
+     * as revenue and gross profit. A single sale with a product takes its product's operator's rate.
+     */
+    private static function usesSellingOperatorGst($isMultiple, $productId): bool
+    {
+        return (bool) $isMultiple || ! $productId;
+    }
+
     private function processMapping($vend, $input)
     {
         $gstVatRate = 0;
@@ -1079,6 +1094,10 @@ class VendTransactionService
                 $unitCostValue = $unitCost->cost * 100;
             }
             $gstVatRate = $product->operator ? $product->operator->gst_vat_rate : 0;
+        }
+
+        if (self::usesSellingOperatorGst($input['isMultiple'] ?? false, $product?->id)) {
+            $gstVatRate = PreCreatedSaleFactory::operatorGstRate($vend);
         }
 
         // handle not found vend channel (vending only — smart freezers never
