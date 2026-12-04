@@ -9,10 +9,14 @@ use App\Models\ProductMapping;
  * `[{basket, divisions, groups: [{from, to, split, since}]}]`. A division is one channel code ("12" = basket 1, division
  * 2); they run left to right as the CUSTOMER sees the planogram.
  *
- * A basket has three physical slots, fixed by its partition. Since 2026-12-03 (Daniel + Brian) one physical slot may hold
- * two SKUs: two NEIGHBOURING divisions form a group, placed UP_DOWN (one behind the other: the first is up, the far half)
- * or LEFT_RIGHT. Codes still run 11, 12, 13 …; only the picture and the AI read the group. Wanted in baskets 1 and 4, the
- * short ones, but any basket may have it.
+ * Since 2026-12-03 (Daniel + Brian) one physical slot may hold two SKUs: two NEIGHBOURING divisions form a group, placed
+ * UP_DOWN (one behind the other: the first is up, the far half) or LEFT_RIGHT. Codes still run 11, 12, 13 …; only the
+ * picture and the AI read the group. Wanted in baskets 1 and 4, the short ones, but any basket may have it.
+ *
+ * How many physical slots a basket may have (Brian, 2026-12-04; he calls a physical slot a "division"): up to MAX_SLOTS
+ * (4) with no group, up to MAX_SLOTS_WHEN_SHARED (3) once any slot holds two. A group is two SKUs, never more. So the
+ * most SKUs in one basket is 6 (three pairs). `slotRuleBroken()` is the rule; the arranger and the page save refuse a
+ * basket that breaks it. A stored layout that breaks it still reads and draws (`from()` does not cut it).
  *
  * Immutable. The one reader and writer of the JSON's shape: the editor, the menu, the planogram popups and both AIs draw
  * from `cells()`. `since` is when the group was made, so a door session filmed before it is read without it.
@@ -25,8 +29,14 @@ final class FreezerBasketLayout
 
     public const SPLITS = [self::UP_DOWN, self::LEFT_RIGHT];
 
-    /** Three physical slots, two SKUs each. */
+    /** Codes in one basket: three physical slots, two SKUs each. */
     public const MAX_DIVISIONS = 6;
+
+    /** Physical slots in a basket with no shared slot (Brian, 2026-12-04). */
+    public const MAX_SLOTS = 4;
+
+    /** Physical slots in a basket once any slot holds two SKUs (Brian, 2026-12-04). */
+    public const MAX_SLOTS_WHEN_SHARED = 3;
 
     /** A new Smart Freezer mapping's divisions per basket (Brian, 2026-12-04: four; was two). */
     public const DEFAULT_DIVISIONS = 4;
@@ -117,6 +127,45 @@ final class FreezerBasketLayout
         }
 
         return new self(array_intersect_key($layout->baskets, $this->baskets));
+    }
+
+    /** The most physical slots a basket may have: fewer once a slot is shared. */
+    public static function maxSlots(bool $shared): int
+    {
+        return $shared ? self::MAX_SLOTS_WHEN_SHARED : self::MAX_SLOTS;
+    }
+
+    /** Whether $slots physical slots, $groups of them shared, break the rule. */
+    public static function breaksSlotRule(int $slots, int $groups): bool
+    {
+        return $slots > self::maxSlots($groups > 0);
+    }
+
+    /** The message a refusal shows. */
+    public static function slotRuleMessage(int $basket): string
+    {
+        return __('Basket :no: up to :max divisions, or up to :shared when any division holds two SKUs.',
+            ['no' => $basket, 'max' => self::MAX_SLOTS, 'shared' => self::MAX_SLOTS_WHEN_SHARED]);
+    }
+
+    /** Whether this layout's basket breaks the rule. */
+    public function slotRuleBroken(int $basket): bool
+    {
+        return self::breaksSlotRule(count($this->slots($basket)), count($this->groups($basket)));
+    }
+
+    /** @return list<int> the baskets whose shape differs between the two layouts */
+    public function basketsChangedFrom(self $other): array
+    {
+        $out = [];
+        foreach (range(1, FreezerBasket::COUNT) as $basket) {
+            $shape = fn (self $l) => [$l->divisions($basket), array_map(fn ($g) => [$g['from'], $g['split']], $l->groups($basket))];
+            if ($shape($this) !== $shape($other)) {
+                $out[] = $basket;
+            }
+        }
+
+        return $out;
     }
 
     public function divisions(int $basket): int

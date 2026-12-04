@@ -1249,7 +1249,14 @@ class ProductMappingController extends Controller
         if (! $productMapping->is_smart) {
             $productMapping->basket_layout_json = null;
         } elseif ($request->has('basket_layout_json') && $productMapping->basket_layout_json) {
-            $productMapping->basket_layout_json = FreezerBasketLayout::forMapping($productMapping)
+            $layoutAfter = FreezerBasketLayout::forMapping($productMapping);
+            // Only a basket this save changes is held to the division rule, so a layout stored before it still saves.
+            foreach ($layoutAfter->basketsChangedFrom($layoutBefore) as $basket) {
+                if ($layoutAfter->slotRuleBroken($basket)) {
+                    throw ValidationException::withMessages(['basket_layout_json' => FreezerBasketLayout::slotRuleMessage($basket)]);
+                }
+            }
+            $productMapping->basket_layout_json = $layoutAfter
                 ->datedAgainst($layoutBefore, Carbon::now()->toIso8601String())->toArray();
         }
 

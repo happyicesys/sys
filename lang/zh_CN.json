@@ -7721,5 +7721,9 @@
     "🔁 Re-match Order ID": "🔁 重新匹配订单 ID",
     "🔗 Auto-matched": "🔗 自动匹配",
     "🔗 Match Order ID": "🔗 匹配订单 ID",
-    "🗑 Delete ticket (permanent)": "🗑 删除申请（永久）"
+    "🗑 Delete ticket (permanent)": "🗑 删除申请（永久）",
+    "Basket :no: up to :max divisions, or up to :shared when any division holds two SKUs.": "第 :no 篮：最多 :max 个分隔；任何一个分隔放两个 SKU 时，最多 :shared 个。",
+    "Up to :max divisions, or up to :shared when any division holds two SKUs.": "最多 :max 个分隔；任何一个分隔放两个 SKU 时，最多 :shared 个。",
+    "No room for one more division here: up to :max, or up to :shared when any division holds two SKUs.": "这里不能再多一个分隔：最多 :max 个；任何一个分隔放两个 SKU 时，最多 :shared 个。",
+    "A basket with 4 divisions cannot share a slot. Remove a division first.": "有 4 个分隔的篮子不能共用格位。请先减少一个分隔。"
 }

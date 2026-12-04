@@ -1,7 +1,7 @@
 <template>
   <!-- A slot with one SKU: share it with a new division, or with the slot on its right. -->
-  <Menu as="div" class="relative" v-slot="{ open }">
-    <MenuButton type="button" :disabled="disabled" @mousedown.stop
+  <Menu as="div" class="relative" v-slot="{ open }" :title="blocked ? $t('A basket with 4 divisions cannot share a slot. Remove a division first.') : null">
+    <MenuButton type="button" :disabled="disabled || blocked" @mousedown.stop
       class="inline-flex h-7 w-full items-center justify-center gap-1 rounded-lg border border-dashed px-2 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-40"
       :class="open ? 'border-fuchsia-400 bg-fuchsia-50 text-fuchsia-800' : 'border-slate-300 text-slate-500 hover:border-fuchsia-300 hover:text-fuchsia-700'">
       <Squares2X2Icon class="h-3.5 w-3.5" />{{ $t('Share slot') }}
@@ -37,6 +37,8 @@ defineProps({
   nextCode: { type: String, default: null },
   // False when the basket already has its most divisions.
   canAdd: { type: Boolean, default: true },
+  // True when the basket may not share any slot (four divisions, Brian 2026-12-04).
+  blocked: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
 })
 defineEmits(['add', 'join'])

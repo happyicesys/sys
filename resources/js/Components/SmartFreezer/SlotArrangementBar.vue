@@ -9,20 +9,27 @@
         <component :is="o.icon" class="h-3.5 w-3.5" aria-hidden="true" />{{ o.label() }}
       </button>
     </div>
-    <button type="button" :disabled="disabled" :title="$t('Give each SKU its own slot')" :aria-label="$t('Give each SKU its own slot')"
-      class="grid h-7 w-7 place-items-center rounded-full text-fuchsia-500 hover:bg-fuchsia-100 hover:text-fuchsia-800 disabled:cursor-wait"
+    <span :title="canSplit ? $t('Give each SKU its own slot') : $t('No room for one more division here: up to :max, or up to :shared when any division holds two SKUs.', { max: MAX_SLOTS, shared: MAX_SLOTS_WHEN_SHARED })">
+    <button type="button" :disabled="disabled || !canSplit" :aria-label="$t('Give each SKU its own slot')"
+      class="grid h-7 w-7 place-items-center rounded-full text-fuchsia-500 hover:bg-fuchsia-100 hover:text-fuchsia-800 disabled:cursor-not-allowed disabled:opacity-30"
       @mousedown.stop @click.prevent="$emit('ungroup')">
       <ScissorsIcon class="h-4 w-4" />
     </button>
+    </span>
   </div>
 </template>
 
 <script setup>
 import { ArrowsRightLeftIcon, ArrowsUpDownIcon, ScissorsIcon } from '@heroicons/vue/20/solid'
 import { t } from '@/i18n'
-import { LEFT_RIGHT, UP_DOWN } from '@/utils/freezerSlots'
+import { LEFT_RIGHT, MAX_SLOTS, MAX_SLOTS_WHEN_SHARED, UP_DOWN } from '@/utils/freezerSlots'
 
-defineProps({ split: { type: String, required: true }, disabled: { type: Boolean, default: false } })
+defineProps({
+  split: { type: String, required: true },
+  disabled: { type: Boolean, default: false },
+  // False when two slots instead of this one would break the basket's division rule.
+  canSplit: { type: Boolean, default: true },
+})
 defineEmits(['change', 'ungroup'])
 
 const OPTIONS = [

@@ -129,6 +129,42 @@ class FreezerBasketArrangeTest extends TestCase
         $this->assertSame(['A' => '11', 'B' => '13', 'C' => '15', 'D' => '21'], $this->codes());
     }
 
+    /** Brian, 2026-12-04: 4 divisions (physical slots) with nothing shared, 3 once any holds two SKUs; a group is two. */
+    public function test_four_divisions_with_nothing_shared_but_never_five(): void
+    {
+        $this->arrange([[null, ['A']], [null, ['B']], [null, ['C']], [null, [null]]])->assertSessionHasNoErrors();
+        $this->assertSame(4, $this->layout()['divisions']);
+
+        $this->arrange([[null, ['A']], [null, ['B']], [null, ['C']], [null, [null]], [null, [null]]])->assertSessionHasErrors('basket');
+        $this->assertSame(4, $this->layout()['divisions'], 'a refused fifth division changes nothing');
+    }
+
+    public function test_a_shared_slot_caps_the_basket_at_three_divisions(): void
+    {
+        // Four divisions, one of them shared: refused, whichever way it was reached (a fourth added, a pair split).
+        $this->arrange([['left_right', ['A', 'B']], [null, ['C']], [null, [null]], [null, [null]]])->assertSessionHasErrors('basket');
+        $this->arrange([['left_right', ['A', 'B']], ['up_down', ['C', null]], [null, [null]]])->assertSessionHasNoErrors();
+        $this->arrange([[null, ['A']], [null, ['B']], ['up_down', ['C', null]], [null, [null]]])->assertSessionHasErrors('basket');
+
+        $layout = $this->layout();
+        $this->assertSame(5, $layout['divisions']);
+        $this->assertCount(2, $layout['groups']);
+    }
+
+    public function test_a_page_save_holds_only_a_changed_basket_to_the_division_rule(): void
+    {
+        // A basket stored before the rule (five divisions, nothing shared) still saves while the save leaves it alone.
+        $this->mapping->forceFill(['basket_layout_json' => [['basket' => 1, 'divisions' => 5], ['basket' => 2, 'divisions' => 3]]])->save();
+        $save = fn (array $two) => $this->actingAs($this->user)->from('/x')->post("/product-mappings/{$this->mapping->id}/update", ['name' => 'SF2',
+            'is_smart' => true, 'basket_layout_json' => [['basket' => 1, 'divisions' => 5], ['basket' => 2] + $two]]);
+
+        $save(['divisions' => 3])->assertSessionHasNoErrors();
+        $save(['divisions' => 5, 'groups' => [['from' => 1, 'to' => 2, 'split' => 'up_down']]])->assertSessionHasErrors('basket_layout_json');
+        $this->assertSame(3, $this->layout(2)['divisions']);
+        $save(['divisions' => 4, 'groups' => [['from' => 1, 'to' => 2, 'split' => 'up_down']]])->assertSessionHasNoErrors();
+        $this->assertSame(4, $this->layout(2)['divisions']);
+    }
+
     public function test_a_shared_slot_holds_half(): void
     {
         $this->arrange([['up_down', ['A', 'B']], [null, ['C']]]);

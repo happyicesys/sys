@@ -4,9 +4,18 @@
 
 export const UP_DOWN = 'up_down'
 export const LEFT_RIGHT = 'left_right'
-// The basket's partition makes three slots; each holds up to two SKUs.
+// A slot holds one SKU or two. Brian, 2026-12-04 (he calls a physical slot a "division"): a basket has up to
+// MAX_SLOTS slots while none is shared, and up to MAX_SLOTS_WHEN_SHARED once any slot holds two; so at most 6 codes.
+// Same rule as FreezerBasketLayout::breaksSlotRule() on the server.
 export const PHYSICAL_SLOTS = 3
+export const MAX_SLOTS = 4
+export const MAX_SLOTS_WHEN_SHARED = 3
 export const MAX_DIVISIONS = 6
+
+/** Whether `slots` physical slots, `shared` of them holding two SKUs, break the rule. */
+export function breaksSlotRule(slots, shared) {
+  return slots > (shared > 0 ? MAX_SLOTS_WHEN_SHARED : MAX_SLOTS)
+}
 
 export function groupsOf(basket) {
   return Array.isArray(basket?.groups) ? basket.groups : []
@@ -38,9 +47,13 @@ export function layoutFromSlots(slots) {
   return { divisions: n, groups }
 }
 
-/** CSS grid columns: slots share the width, a side-by-side slot is drawn wider so both SKUs stay readable. */
+/**
+ * CSS grid columns: every physical slot is as wide as the others, shared or not, as in the basket and in
+ * FreezerBasketLayout::cells() (Brian, 2026-12-04: a shared pair "belongs to one basket, it shouldn't take the space
+ * from another"; a side-by-side slot was drawn 1.7x wide).
+ */
 export function slotColumns(slots) {
-  return slots.map(s => `minmax(0, ${s.split === LEFT_RIGHT ? 1.7 : 1}fr)`).join(' ')
+  return slots.map(() => 'minmax(0, 1fr)').join(' ')
 }
 
 /** How many SKUs share this channel code's slot: 1 or 2. */
@@ -60,4 +73,21 @@ export function placementOf(baskets, code) {
   if (!group) return null
   const first = group.from === division
   return { split: group.split, place: PLACES[group.split]?.[first ? 0 : 1], with: `${basket.basket}${first ? group.to : group.from}` }
+}
+
+/** What a basket may still do under the slot rule: add a slot, share one, split a pair back into two slots. */
+export function slotRoom(basket) {
+  const slots = slotsOf(basket)
+  const shared = slots.filter(s => s.split).length
+  return {
+    slots: slots.length,
+    shared,
+    broken: breaksSlotRule(slots.length, shared),
+    // One more single slot.
+    addSlot: !breaksSlotRule(slots.length + 1, shared),
+    // Any sharing at all: never with four slots (Brian: "when there's 4 division, then totally cannot do any grouping").
+    share: slots.length < MAX_SLOTS,
+    // Splitting one pair: one slot more, one pair fewer.
+    split: !breaksSlotRule(slots.length + 1, shared - 1),
+  }
 }

@@ -107,7 +107,6 @@
           <span class="text-sm font-semibold text-slate-800">{{ $t('Basket :no', { no: basket.basket }) }}</span>
           <span class="text-xs text-slate-400">
             {{ $t(':bound/:total bound', { bound: boundIn(basket), total: cellsFor(basket).length }) }}
-            · {{ $tc(':count slot|:count slots', slotsFor(basket).length) }}
           </span>
         </div>
         <div class="flex items-center gap-2" :title="$t('Divisions in this basket')">
@@ -117,20 +116,20 @@
               type="button"
               class="grid h-7 w-7 place-items-center rounded-l-md text-slate-500 hover:bg-slate-50 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-30"
               @click.prevent="decDivisions(basket)"
-              :disabled="arranging || basket.divisions <= MIN_DIVISIONS"
+              :disabled="arranging || slotsFor(basket).length <= MIN_DIVISIONS"
               :title="$t('Fewer divisions in basket :no', { no: basket.basket })"
             >
               <MinusIcon class="h-3.5 w-3.5" />
             </button>
             <span class="w-6 text-center text-sm font-semibold tabular-nums text-slate-800">
-              {{ basket.divisions }}
+              {{ slotsFor(basket).length }}
             </span>
             <button
               type="button"
               class="grid h-7 w-7 place-items-center rounded-r-md text-slate-500 hover:bg-slate-50 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-30"
               @click.prevent="incDivisions(basket)"
-              :disabled="arranging || basket.divisions >= MAX_DIVISIONS"
-              :title="$t('More divisions in basket :no', { no: basket.basket })"
+              :disabled="arranging || !slotRoom(basket).addSlot"
+              :title="slotRoom(basket).addSlot ? $t('More divisions in basket :no', { no: basket.basket }) : slotRuleText()"
             >
               <PlusIcon class="h-3.5 w-3.5" />
             </button>
@@ -138,8 +137,8 @@
         </div>
       </header>
 
-      <div v-if="slotsFor(basket).length > PHYSICAL_SLOTS" class="mx-2.5 mb-2 rounded-lg bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
-        {{ $t('The basket partition makes :slots slots. Put two SKUs in one slot instead.', { slots: PHYSICAL_SLOTS }) }}
+      <div v-if="slotRoom(basket).broken" class="mx-2.5 mb-2 rounded-lg bg-red-50 px-2 py-1 text-[11px] font-medium text-red-800 ring-1 ring-inset ring-red-200">
+        {{ slotRuleText() }}
       </div>
       <div class="flex-1 px-2.5 pb-2.5">
         <!-- One column per physical slot, always on one row, as in the basket. -->
@@ -150,7 +149,7 @@
           class="flex min-w-0 flex-col gap-1.5"
           :class="slot.split ? 'rounded-2xl border-2 border-fuchsia-300 bg-fuchsia-50/60 p-1.5' : ''"
         >
-          <SlotArrangementBar v-if="slot.split" :split="slot.split" :disabled="!!arranging"
+          <SlotArrangementBar v-if="slot.split" :split="slot.split" :disabled="!!arranging" :can-split="slotRoom(basket).split"
             @change="split => setSplit(basket, slotIndex, split)" @ungroup="ungroup(basket, slotIndex)" />
           <div class="min-h-0 flex-1 gap-1.5" :class="slot.split === 'left_right' ? 'grid grid-cols-2' : 'flex flex-col'">
           <div
@@ -386,7 +385,7 @@
           </div>
           </div>
           <SlotShareMenu v-if="!slot.split" :code="slot.cells[0].code" :next-code="nextSingleCode(basket, slotIndex)"
-            :can-add="basket.divisions < MAX_DIVISIONS" :disabled="!!arranging"
+            :can-add="slotRoom(basket).share" :blocked="!slotRoom(basket).share" :disabled="!!arranging"
             @add="split => addToSlot(basket, slotIndex, split)" @join="split => joinNext(basket, slotIndex, split)" />
         </div>
         </div>
@@ -406,7 +405,7 @@ import MultiSelect from '@/Components/MultiSelect.vue'
 import SlotArrangementBadge from '@/Components/SmartFreezer/SlotArrangementBadge.vue'
 import SlotArrangementBar from '@/Components/SmartFreezer/SlotArrangementBar.vue'
 import SlotShareMenu from '@/Components/SmartFreezer/SlotShareMenu.vue'
-import { MAX_DIVISIONS, PHYSICAL_SLOTS, groupsOf, layoutFromSlots, sharedBy, slotColumns, slotsOf } from '@/utils/freezerSlots'
+import { MAX_DIVISIONS, MAX_SLOTS, MAX_SLOTS_WHEN_SHARED, PHYSICAL_SLOTS, groupsOf, layoutFromSlots, sharedBy, slotColumns, slotRoom, slotsOf } from '@/utils/freezerSlots'
 import { ExclamationTriangleIcon, MinusIcon, PhotoIcon, PlusCircleIcon, PlusIcon, XMarkIcon } from '@heroicons/vue/20/solid'
 
 const props = defineProps({
@@ -710,23 +709,28 @@ function arrange(basket, slots) {
   })
 }
 
+// The Divisions stepper counts physical slots (Brian's "divisions", 2026-12-04): up to 4, or 3 once one is shared.
+function slotRuleText() {
+  return t('Up to :max divisions, or up to :shared when any division holds two SKUs.', { max: MAX_SLOTS, shared: MAX_SLOTS_WHEN_SHARED })
+}
+
 function incDivisions(basket) {
-  if (basket.divisions >= MAX_DIVISIONS) return
+  if (!slotRoom(basket).addSlot) return
   arrange(basket, [...slotRows(basket), { split: null, items: [null] }])
 }
 
 async function decDivisions(basket) {
-  if (basket.divisions <= MIN_DIVISIONS) return
-  // The last division goes; if it is bound we confirm before dropping it.
-  const last = cellsFor(basket)[basket.divisions - 1]
-  if (last.item) {
-    const name = (last.item.product && last.item.product.name) || t('a product')
+  const slots = slotsFor(basket)
+  if (slots.length <= MIN_DIVISIONS) return
+  // The last slot goes, both SKUs of a shared one; each bound SKU is confirmed and unbound first.
+  for (const cell of slots[slots.length - 1].cells.filter(c => c.item)) {
+    const name = (cell.item.product && cell.item.product.name) || t('a product')
     const ok = window.confirm(
-      t('Slot :code is currently bound to ":name". Remove the binding and shrink this basket?', { code: last.code, name })
+      t('Slot :code is currently bound to ":name". Remove the binding and shrink this basket?', { code: cell.code, name })
     )
-    if (!ok || !(await deleteItem(last.item))) return
+    if (!ok || !(await deleteItem(cell.item))) return
   }
-  removeDivision(basket, { ...last, item: null })
+  arrange(basket, slotRows(basket).slice(0, -1).map(s => ({ ...s })))
 }
 
 // Takes one division out; a slot that had two SKUs keeps the other one, and the codes after it move up.

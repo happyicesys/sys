@@ -7721,5 +7721,9 @@
     "🔁 Re-match Order ID": "🔁 Cocokkan Ulang Order ID",
     "🔗 Auto-matched": "🔗 Cocok otomatis",
     "🔗 Match Order ID": "🔗 Cocokkan Order ID",
-    "🗑 Delete ticket (permanent)": "🗑 Hapus tiket (permanen)"
+    "🗑 Delete ticket (permanent)": "🗑 Hapus tiket (permanen)",
+    "Basket :no: up to :max divisions, or up to :shared when any division holds two SKUs.": "Keranjang :no: paling banyak :max sekat, atau paling banyak :shared jika ada sekat yang berisi dua SKU.",
+    "Up to :max divisions, or up to :shared when any division holds two SKUs.": "Paling banyak :max sekat, atau paling banyak :shared jika ada sekat yang berisi dua SKU.",
+    "No room for one more division here: up to :max, or up to :shared when any division holds two SKUs.": "Tidak ada tempat untuk satu sekat lagi: paling banyak :max, atau paling banyak :shared jika ada sekat yang berisi dua SKU.",
+    "A basket with 4 divisions cannot share a slot. Remove a division first.": "Keranjang dengan 4 sekat tidak bisa berbagi slot. Kurangi satu sekat dulu."
 }

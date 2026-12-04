@@ -1366,8 +1366,14 @@ Tests: `FreezerOnePageStockInTest`.
 
 ## Smart Freezer planogram: two SKUs in one physical slot
 
-Brian + Daniel 2026-12-03. A basket's partition makes 3 slots; two NEIGHBOURING divisions may share one, `up_down` or
-`left_right`, so a basket has up to 6 divisions. Any basket may (needed in 1 and 4). Codes still run 11, 12, 13 … (letters are
+Brian + Daniel 2026-12-03. Two NEIGHBOURING divisions (codes) may share one physical slot, `up_down` or `left_right`; any
+basket may (needed in 1 and 4). **How many physical slots** (Brian, 2026-12-04; he calls a physical slot a "division"): up to
+**4** while nothing is shared, up to **3** once any slot holds two SKUs, and a shared slot holds exactly two. So 4 slots never
+share (the editor's Share slot is off there, even a join), a 4th slot cannot be added beside a pair, a pair cannot be split
+when that makes a 4th slot beside another pair, and the most SKUs in a basket is 6 (three pairs). `FreezerBasketLayout::
+breaksSlotRule()` is the rule (JS `slotRoom()`); the arranger refuses a breaking basket, the page save refuses only a basket
+it CHANGES (an older layout still saves), and the editor's Divisions stepper counts physical slots. A stored layout that
+breaks it still reads and draws, with a red note in the editor. Codes still run 11, 12, 13 … (letters are
 impossible: the freezer app drops a slot that is not a number). `App\Support\FreezerBasketLayout` is the one reader/writer of
 `product_mappings.basket_layout_json` (`groups: [{from, to, split, since}]`, absent = as before) and of the drawn geometry
 (`cells()`); JS twin `utils/freezerSlots.js`.

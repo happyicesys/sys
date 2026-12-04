@@ -15,6 +15,8 @@ use Illuminate\Validation\ValidationException;
  * two share a physical slot and how (Brian, 2026-12-03). Codes always run 1, 2, 3 … left to right, so adding, removing or
  * moving a division renumbers the ones after it; a SKU takes its own Real Capacity with it (halved where it now shares).
  *
+ * A basket has up to 4 physical slots, or up to 3 once any of them holds two SKUs (Brian, 2026-12-04).
+ *
  * It never adds or drops a SKU: the slots must name exactly the items the basket holds, or the page is out of date.
  */
 class BasketArranger
@@ -26,6 +28,10 @@ class BasketArranger
             $this->refuse(__('Baskets can be arranged only on a Smart Freezer mapping.'));
         }
         [$divisions, $groups] = $this->read($slots);
+        // Brian, 2026-12-04: 4 physical slots at most, 3 once any of them holds two SKUs.
+        if (FreezerBasketLayout::breaksSlotRule(count($slots), count($groups))) {
+            $this->refuse(FreezerBasketLayout::slotRuleMessage($basket));
+        }
 
         DB::transaction(function () use ($mapping, $basket, $divisions, $groups) {
             $locked = ProductMapping::withoutGlobalScopes()->whereKey($mapping->id)->lockForUpdate()->firstOrFail();

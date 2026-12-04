@@ -93,4 +93,17 @@ class FreezerBasketLayoutTest extends TestCase
         $this->assertGreaterThan($map['12']['y'], $map['11']['y'], 'up = the far half from the customer = nearer camera 3, lower in its picture');
         $this->assertEqualsWithDelta(0.55, $map['14']['x'], 1e-9);
     }
+
+    public function test_four_slots_with_nothing_shared_three_once_one_is_shared(): void
+    {
+        $this->assertFalse(FreezerBasketLayout::breaksSlotRule(4, 0));
+        $this->assertTrue(FreezerBasketLayout::breaksSlotRule(5, 0));
+        $this->assertFalse(FreezerBasketLayout::breaksSlotRule(3, 3), 'three pairs = six SKUs, the most');
+        $this->assertTrue(FreezerBasketLayout::breaksSlotRule(4, 1));
+
+        $layout = FreezerBasketLayout::from([['basket' => 1, 'divisions' => 5, 'groups' => [['from' => 1, 'to' => 2, 'split' => 'left_right']]],
+            ['basket' => 2, 'divisions' => 5, 'groups' => [['from' => 1, 'to' => 2, 'split' => 'up_down'], ['from' => 4, 'to' => 5, 'split' => 'up_down']]]]);
+        $this->assertTrue($layout->slotRuleBroken(1), 'four slots, one shared');
+        $this->assertFalse($layout->slotRuleBroken(2), 'three slots, two shared');
+    }
 }
