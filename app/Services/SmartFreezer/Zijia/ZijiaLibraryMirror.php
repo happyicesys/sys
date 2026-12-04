@@ -5,74 +5,45 @@ namespace App\Services\SmartFreezer\Zijia;
 use App\Models\ZijiaLibrarySku;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Keeps `zijia_library_skus` in step with the newest end of Zijia's SKU library (Brian, 2026-11-03).
+ * Keeps `zijia_library_skus` the same as our own products in Zijia's SKU library (Brian, 2026-11-03).
  *
- * Their search is a substring match on the text we send, so searching by our product name cannot
- * find "Durian-family pack" from "Durian - family pack", let alone "Choc Eclair" from "Chocolate
- * Eclair". Reading what was registered and comparing here has neither problem. The library lists
- * oldest first and holds ~58k entries, so this walks back from the last page: to SINCE once a day,
- * which also drops entries they removed, and otherwise only until a whole page holds nothing new or
- * changed (3 calls on a normal run).
+ * Their search is a substring match on the text we send, so searching by our product name cannot find "Durian-family
+ * pack" from "Durian - family pack", let alone "Choc Eclair" from "Chocolate Eclair". Reading what is registered and
+ * comparing here has neither problem. Since 2026-12-04 their search takes our appId and lists ours alone (77 of 59k).
  */
 class ZijiaLibraryMirror
 {
-    /** The first entry of ours is 1789349264435782 (2026-09-14); older ones are China packs. */
-    public const SINCE_SYS_SKU_ID = 1789000000000000;
+    private const COUNT_CACHE_KEY = 'zijia-library-mirror:own-count';
 
-    private const PAGE_SIZE = 200;
-
-    private const MAX_PAGES = 20;
-
-    private const WALKED_BACK_CACHE_KEY = 'zijia-library-mirror:walked-back';
+    /** Below this a list may halve without it looking like a fault on their side. */
+    private const SMALL = 20;
 
     public function __construct(private readonly ZijiaAlgorithmClient $client) {}
 
-    /** @return array{new: int, changed: int, pages: int, reachable: bool} */
+    /** @return array{new: int, changed: int, removed: int, reachable: bool} */
     public function refresh(): array
     {
-        $result = ['new' => 0, 'changed' => 0, 'pages' => 0, 'reachable' => false];
-        $probe = $this->client->querySkus(1, 1);
-        if ($probe === null) {
+        $result = ['new' => 0, 'changed' => 0, 'removed' => 0, 'reachable' => false];
+        $entries = $this->client->ownLibrary();
+        if ($entries === null) {
             return $result;
         }
-        $result['reachable'] = true;
+        $rows = array_filter($entries, fn ($s) => filled($s['sysSkuId'] ?? null) && filled($s['productCode'] ?? null));
+        $result = ['reachable' => true] + $this->store($rows) + $result;
 
-        $page = (int) ceil($probe['totalCount'] / self::PAGE_SIZE);
-        $mayStopEarly = Cache::has(self::WALKED_BACK_CACHE_KEY);
-        $seen = [];
-        while ($page >= 1 && $result['pages'] < self::MAX_PAGES) {
-            $body = $this->client->querySkus($page, self::PAGE_SIZE);
-            if ($body === null) {
-                $result['reachable'] = false;
-                break;
-            }
-            $result['pages']++;
+        // Half of ours gone at once is their fault, not a clean-up: kept until a list is whole again.
+        $before = (int) Cache::get(self::COUNT_CACHE_KEY, 0);
+        if ($before > self::SMALL && count($rows) * 2 < $before) {
+            Log::warning('zijia library lists less than half of our products, nothing removed', ['before' => $before, 'now' => count($rows)]);
 
-            $rows = collect($body['list'])->filter(fn ($s) => filled($s['sysSkuId'] ?? null) && filled($s['productCode'] ?? null));
-            $recent = $rows->filter(fn ($s) => (int) $s['sysSkuId'] >= self::SINCE_SYS_SKU_ID);
-            $moved = $this->store($recent->all());
-            $result['new'] += $moved['new'];
-            $result['changed'] += $moved['changed'];
-            foreach ($recent as $entry) {
-                $seen[] = (string) $entry['sysSkuId'];
-            }
-
-            if ($recent->isEmpty()) {
-                // The whole recent end was read: what it did not list, they removed.
-                ZijiaLibrarySku::query()->whereNotIn('sys_sku_id', $seen)->delete();
-                Cache::put(self::WALKED_BACK_CACHE_KEY, true, now()->addDay());
-                break;
-            }
-            // A last page may hold a single entry, so a quiet page alone proves nothing until the
-            // one before it is quiet too.
-            if ($mayStopEarly && $moved['new'] === 0 && $moved['changed'] === 0 && $result['pages'] >= 2) {
-                break;
-            }
-            $page--;
+            return $result;
         }
+        Cache::put(self::COUNT_CACHE_KEY, count($rows), now()->addWeek());
+        $result['removed'] = ZijiaLibrarySku::query()->whereNotIn('sys_sku_id', array_map(fn ($s) => (string) $s['sysSkuId'], $rows))->delete();
 
         return $result;
     }

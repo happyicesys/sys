@@ -1685,8 +1685,10 @@ unrecognised). Rules:
   (case/punctuation aside) — their library is shared by all their customers and carries no link to
   our product, so a near name ("Cat, Basque Cheesecake Original") or two entries with our name are
   left for a person; an existing barcode is never touched. Each write is a `user_logs` row (`source`
-  zijia-sync, "Zijia sync"). **Names are compared against a local copy of the library's recent end**
-  (`ZijiaLibraryMirror`, `zijia_library_skus`, Brian 2026-11-03) as well as their search, which only
+  zijia-sync, "Zijia sync"). **Their search takes our `appId` (2026-12-04) and lists ours alone** (77 of 59k; `ownLibrary()`
+  reads it whole, an unknown appId answers an EMPTY list, so empty or halved never counts as removed; only "is this code
+  free" searches every customer). **Names are compared against a local copy of it**
+  (`ZijiaLibraryMirror`, `zijia_library_skus`, Brian 2026-11-03), not their search, which only
   finds a substring of the exact text sent, so one space or hyphen hid a registered SKU for weeks. The
   copy also links a product on no freezer yet when its name is one product's in the whole table. A
   server with no smart freezer makes no call. **`ZijiaSkuLinks` is the one coverage rule**: a product

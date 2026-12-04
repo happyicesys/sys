@@ -24,8 +24,8 @@ use Throwable;
  * barcode is never touched. Anything else is left for a person: AI Recognition → SKU Links lists it
  * with its near matches (ZijiaSkuLinks), and the 08:30 health email says so (`lastResults`).
  *
- * Names are compared against ZijiaLibraryMirror's local copy as well as their search, which only
- * finds a substring of the exact text it is sent (2026-11-03). The copy also links a product that is
+ * Names are compared against ZijiaLibraryMirror's local copy, not their search, which only finds a
+ * substring of the exact text it is sent (2026-11-03). The copy also links a product that is
  * on no freezer yet, so it is on the AI's list from the moment it is mapped.
  *
  * Barcode first, then the name (Brian, 2026-11-29): a product whose barcode was chosen in mark1 and typed in
@@ -60,8 +60,9 @@ class ZijiaBarcodeSync
         if ($this->freezerProductIds()->isEmpty()) {
             return [];
         }
+        $reachable = false;
         try {
-            $this->mirror->refresh();
+            $reachable = $this->mirror->refresh()['reachable'];
         } catch (Throwable $e) {
             report($e);
         }
@@ -83,9 +84,9 @@ class ZijiaBarcodeSync
 
                 continue;
             }
-            $byName = $this->syncOne($product, $library, $unapproved);
+            $byName = $this->syncOne($product, $library, $unapproved, $reachable);
             $planned = $results[$product->id] ?? null;
-            if ($planned !== null && $byName['outcome'] === 'not_in_library') {
+            if ($planned !== null && in_array($byName['outcome'], ['not_in_library', 'unreachable'], true)) {
                 continue; // the barcode's own outcome says more: Zijia has not approved it yet
             }
             $results[$product->id] = $byName + ($planned !== null ? ['planned' => $planned['planned']] : []);
@@ -131,8 +132,8 @@ class ZijiaBarcodeSync
      * Mirrors every smart-freezer product WITH a barcode, and any other whose barcode is in our copy
      * of their library, into mark1 — what it was approved with in vms4, photos included — and picks
      * up changes made there since (ZijiaLibraryImport). The second group has its photos on the
-     * Products index before it goes on a freezer. Cheap when nothing changed: one library query per
-     * product.
+     * Products index before it goes on a freezer. Cheap when nothing changed: our whole
+     * library is read once (one call per product until 2026-12-04).
      *
      * @return array<int, array{product_id: int, name: string, outcome: string}>
      */
@@ -144,10 +145,13 @@ class ZijiaBarcodeSync
                 ->orWhereIn('barcode', ZijiaLibrarySku::query()->select('product_code')))
             ->whereNotNull('barcode')->where('barcode', '!=', '')
             ->orderBy('id')->get(['id', 'code', 'name', 'barcode']);
+        $library = $products->isEmpty() ? null : $this->client->ownLibrary();
+        $byCode = $library === null ? null : collect($library)->groupBy(fn ($s) => (string) ($s['productCode'] ?? ''));
         foreach ($products as $product) {
             // One product's failure (a photo host, bad data) never stops the others.
             try {
-                $outcome = $this->import->sync($product);
+                $outcome = $byCode === null ? ZijiaLibraryImport::OUTCOME_UNREACHABLE
+                    : $this->import->sync($product, $byCode->get(trim((string) $product->barcode))?->all() ?? []);
             } catch (\Throwable $e) {
                 report($e);
                 $outcome = 'error: '.mb_substr($e->getMessage(), 0, 120);
@@ -187,21 +191,16 @@ class ZijiaBarcodeSync
      * @param  list<string>  $unapproved
      * @return array{product_id: int, name: string, outcome: string, barcode?: string, candidates?: list<string>}
      */
-    private function syncOne(Product $product, Collection $library, array $unapproved): array
+    private function syncOne(Product $product, Collection $library, array $unapproved, bool $reachable): array
     {
         $base = ['product_id' => $product->id, 'name' => $product->name];
         $want = self::normalise($product->name);
         $codes = collect($library->get($want, []))->pluck('product_code')->map(fn ($c) => (string) $c);
 
-        // Their search also reaches the older library (China packs) the local copy leaves out.
-        $page = $this->client->querySkus(1, 50, $product->name);
-        if ($page === null && $codes->isEmpty()) {
+        if (! $reachable && $codes->isEmpty()) {
             return $base + ['outcome' => 'unreachable'];
         }
-        $codes = $codes->merge(collect($page['list'] ?? [])
-            ->filter(fn ($sku) => self::normalise((string) ($sku['skuName'] ?? '')) === $want)
-            ->pluck('productCode')->filter()->map(fn ($c) => (string) $c))
-            ->unique()->reject(fn (string $c) => in_array($c, $unapproved, true))->values();
+        $codes = $codes->unique()->reject(fn (string $c) => in_array($c, $unapproved, true))->values();
 
         if ($codes->isEmpty()) {
             return $base + ['outcome' => 'not_in_library'];

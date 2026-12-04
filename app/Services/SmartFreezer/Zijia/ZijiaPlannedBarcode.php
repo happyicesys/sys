@@ -137,10 +137,10 @@ class ZijiaPlannedBarcode
             || ZijiaLibrarySku::query()->where('product_code', $code)->exists();
     }
 
-    /** True / false, or null when their library did not answer. */
+    /** Anyone's, as the code must be free for all their customers; true / false, or null when nothing answered. */
     private function listedByZijia(string $code): ?bool
     {
-        $entries = $this->client->entriesByCode($code);
+        $entries = $this->client->entriesByCode($code, everyCustomer: true) ?? $this->client->entriesByCode($code);
 
         return $entries === null ? null : $entries !== [];
     }

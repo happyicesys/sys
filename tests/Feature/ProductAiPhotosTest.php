@@ -193,6 +193,8 @@ class ProductAiPhotosTest extends TestCase
         $inLibrary = $this->product('L', '555');
         $notInLibrary = $this->product('M', '8888002087005');
         ZijiaLibrarySku::query()->create(['sys_sku_id' => '1789000000000001', 'product_code' => '555', 'sku_name' => 'L', 'name_key' => 'l']);
+        config(['smart_freezer.zijia.algorithm.base_url' => 'https://algo.test', 'smart_freezer.zijia.algorithm.app_id' => 'app-1']);
+        \Illuminate\Support\Facades\Http::fake(['algo.test/*' => \Illuminate\Support\Facades\Http::response(['list' => [['productCode' => '555']], 'totalCount' => 1, 'totalPage' => 1, 'currentPage' => 1])]);
         $import = Mockery::mock(ZijiaLibraryImport::class);
         $import->shouldReceive('sync')->once()->withArgs(fn (Product $p) => $p->id === $inLibrary->id)->andReturn(ZijiaLibraryImport::OUTCOME_IMPORTED);
         $this->app->instance(ZijiaLibraryImport::class, $import);

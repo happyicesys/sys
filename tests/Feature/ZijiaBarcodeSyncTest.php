@@ -24,24 +24,19 @@ class ZijiaBarcodeSyncTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['smart_freezer.zijia.algorithm.base_url' => 'https://algo.test']);
+        config(['smart_freezer.zijia.algorithm.base_url' => 'https://algo.test', 'smart_freezer.zijia.algorithm.app_id' => 'app-1']);
         $vend = new Vend;
         $vend->forceFill(['code' => 50001, 'machine_type' => Vend::MACHINE_TYPE_SMART_FREEZER, 'is_active' => 1, 'operator_id' => 1, 'vend_model_id' => 1])->save();
         $this->freezer = $vend;
 
-        // Their library, searched by name (substring), as the live API answers.
+        // Our products in their library; nothing for an appId they do not know.
         $library = [
-            ['skuName' => 'Basque Cheesecake - Chocolate', 'productCode' => '0726436016209'],
-            ['skuName' => 'Cat, Basque Cheesecake Original', 'productCode' => '9726436016148'],
-            ['skuName' => 'Cornetto Classic Chocolate', 'productCode' => '8851932434300'],
-            ['skuName' => 'Cornetto Classic Chocolate', 'productCode' => '1111111111111'],
+            ['skuName' => 'Basque Cheesecake - Chocolate', 'productCode' => '0726436016209', 'sysSkuId' => 1793000000000000],
+            ['skuName' => 'Cat, Basque Cheesecake Original', 'productCode' => '9726436016148', 'sysSkuId' => 1793000000000001],
+            ['skuName' => 'Cornetto Classic Chocolate', 'productCode' => '8851932434300', 'sysSkuId' => 1793000000000002],
+            ['skuName' => 'Cornetto Classic Chocolate', 'productCode' => '1111111111111', 'sysSkuId' => 1793000000000003],
         ];
-        Http::fake(['algo.test/*' => function ($request) use ($library) {
-            $name = mb_strtolower((string) ($request->data()['skuName'] ?? ''));
-
-            return Http::response(['list' => array_values(array_filter($library, fn ($s) => str_contains(mb_strtolower($s['skuName']), $name))),
-                'totalPage' => 1, 'currentPage' => 1, 'totalCount' => 1]);
-        }]);
+        Http::fake(['algo.test/*' => fn ($request) => Http::response(['list' => ($request->data()['appId'] ?? null) === 'app-1' ? $library : [], 'totalPage' => 1, 'currentPage' => 1, 'totalCount' => 4])]);
     }
 
     private function onFreezer(string $name, ?string $barcode = null, ?Vend $vend = null): Product

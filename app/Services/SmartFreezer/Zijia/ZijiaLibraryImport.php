@@ -42,14 +42,15 @@ class ZijiaLibraryImport
         private readonly ZijiaSkuApplicationService $applications,
     ) {}
 
-    public function sync(Product $product): string
+    /** @param  list<array<string, mixed>>|null  $entries  their entries of its barcode, when already read */
+    public function sync(Product $product, ?array $entries = null): string
     {
         $barcode = trim((string) $product->barcode);
         if ($barcode === '') {
             return self::OUTCOME_NOT_IN_LIBRARY;
         }
 
-        $entries = $this->client->entriesByCode($barcode);
+        $entries ??= $this->client->entriesByCode($barcode);
         if ($entries === null) {
             return self::OUTCOME_UNREACHABLE;
         }

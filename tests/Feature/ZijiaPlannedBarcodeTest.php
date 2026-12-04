@@ -39,7 +39,7 @@ class ZijiaPlannedBarcodeTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['smart_freezer.zijia.algorithm.base_url' => 'https://algo.test']);
+        config(['smart_freezer.zijia.algorithm.base_url' => 'https://algo.test', 'smart_freezer.zijia.algorithm.app_id' => 'app-1']);
         $this->freezer = Vend::create(['code' => 50001, 'machine_type' => Vend::MACHINE_TYPE_SMART_FREEZER, 'is_active' => 1, 'operator_id' => 1]);
         Http::fake(['algo.test/*' => fn ($request) => $this->answer($request->data())]);
     }

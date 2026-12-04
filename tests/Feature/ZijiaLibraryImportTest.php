@@ -35,7 +35,7 @@ class ZijiaLibraryImportTest extends TestCase
     {
         parent::setUp();
         Storage::fake(config('filesystems.default'));
-        config(['smart_freezer.zijia.algorithm.base_url' => 'https://algo.test']);
+        config(['smart_freezer.zijia.algorithm.base_url' => 'https://algo.test', 'smart_freezer.zijia.algorithm.app_id' => 'app-1']);
 
         $vend = new Vend;
         $vend->forceFill(['code' => 50001, 'machine_type' => Vend::MACHINE_TYPE_SMART_FREEZER, 'is_active' => 1, 'operator_id' => 1, 'vend_model_id' => 1])->save();
@@ -60,7 +60,7 @@ class ZijiaLibraryImportTest extends TestCase
             if (str_contains($r->url(), 'query_list')) {
                 $code = $r->data()['productCode'] ?? null;
 
-                return Http::response(['list' => $code === $this->entry['productCode'] ? [$this->entry] : [], 'totalPage' => 1, 'currentPage' => 1, 'totalCount' => 1]);
+                return Http::response(['list' => in_array($code, [null, $this->entry['productCode']], true) ? [$this->entry] : [], 'totalPage' => 1, 'currentPage' => 1, 'totalCount' => 1]);
             }
             $this->downloads++;
             if (in_array($r->url(), $this->failing, true)) {

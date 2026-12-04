@@ -14,7 +14,6 @@ use App\Services\SmartFreezer\Zijia\ZijiaLibraryMirror;
 use App\Services\SmartFreezer\Zijia\ZijiaSkuLinks;
 use App\Services\SmartFreezer\Zijia\ZijiaSkuMatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia;
@@ -37,7 +36,7 @@ class ZijiaSkuLinksTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['smart_freezer.zijia.algorithm.base_url' => 'https://algo.test']);
+        config(['smart_freezer.zijia.algorithm.base_url' => 'https://algo.test', 'smart_freezer.zijia.algorithm.app_id' => 'app-1']);
         $this->freezer = Vend::create(['code' => 50001, 'machine_type' => Vend::MACHINE_TYPE_SMART_FREEZER, 'is_active' => 1, 'operator_id' => 1]);
         Http::fake(['algo.test/*' => fn ($request) => $this->answer($request->data())]);
     }
@@ -168,11 +167,9 @@ class ZijiaSkuLinksTest extends TestCase
         $this->assertNull($melona->fresh()->barcode);
     }
 
-    public function test_the_mirror_walks_back_to_the_recent_end_then_stops_early_and_drops_removed_entries(): void
+    public function test_the_mirror_holds_exactly_our_own_products(): void
     {
-        for ($i = 0; $i < 450; $i++) {
-            $this->library[] = ['skuName' => "旧 {$i}", 'productCode' => "old{$i}", 'sysSkuId' => 1641000000000000 + $i];
-        }
+        ZijiaLibrarySku::query()->create(['sys_sku_id' => '1', 'product_code' => 'theirs', 'sku_name' => 'x', 'name_key' => 'x']); // another customer's, from before
         for ($i = 0; $i < 450; $i++) {
             $this->registered("New {$i}", "new{$i}", 1793000000000000 + $i);
         }
@@ -181,15 +178,31 @@ class ZijiaSkuLinksTest extends TestCase
 
         $this->assertSame(450, $first['new']);
         $this->assertSame(450, ZijiaLibrarySku::query()->count());
-        $this->assertFalse(ZijiaLibrarySku::query()->where('product_code', 'old1')->exists());
+        Http::assertSentCount(3);
+        Http::assertSent(fn ($r) => $r->data()['appId'] === 'app-1');
+        $this->assertSame(0, app(ZijiaLibraryMirror::class)->refresh()['new']);
 
-        $quiet = app(ZijiaLibraryMirror::class)->refresh();
-        $this->assertSame(2, $quiet['pages'], 'a quiet run stops after two pages');
+        array_splice($this->library, 60, 1);
+        $this->assertSame(1, app(ZijiaLibraryMirror::class)->refresh()['removed']);
+        $this->assertSame(449, ZijiaLibrarySku::query()->count());
+    }
 
-        array_splice($this->library, 460, 1);
-        Cache::forget('zijia-library-mirror:walked-back');
-        app(ZijiaLibraryMirror::class)->refresh();
-        $this->assertSame(449, ZijiaLibrarySku::query()->count(), 'the daily full walk drops what they removed');
+    /** An appId they do not know answers an empty list, not an error (seen 2026-12-04). */
+    public function test_an_empty_or_halved_list_removes_nothing(): void
+    {
+        for ($i = 0; $i < 30; $i++) {
+            $this->registered("New {$i}", "new{$i}", 1793000000000000 + $i);
+        }
+        $mirror = app(ZijiaLibraryMirror::class);
+        $mirror->refresh();
+
+        $this->library = array_slice($this->library, 0, 10);
+        $mirror->refresh();
+        $this->assertSame(30, ZijiaLibrarySku::query()->count());
+
+        $this->library = [];
+        $this->assertFalse($mirror->refresh()['reachable']);
+        $this->assertSame(30, ZijiaLibrarySku::query()->count());
     }
 
     public function test_coverage_counts_active_products_only_and_matches_what_is_sent_to_the_ai(): void
@@ -210,6 +223,7 @@ class ZijiaSkuLinksTest extends TestCase
     public function test_a_barcode_their_library_dropped_is_reported_as_the_worse_failure(): void
     {
         $gone = $this->onFreezer('Withdrawn', '9999999999999');
+        $this->registered('Another of ours', '8881');
 
         $sync = app(ZijiaBarcodeSync::class);
         $sync->run();

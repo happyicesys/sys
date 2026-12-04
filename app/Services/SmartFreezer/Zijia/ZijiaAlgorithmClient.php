@@ -84,17 +84,19 @@ class ZijiaAlgorithmClient
     }
 
     /**
-     * One page of their SKU library (§8) — unauthenticated on their side. Used to find the
-     * barcode (`productCode`) the algorithm knows a product by.
+     * One page of their SKU library (§8): our own products, named by our appId (required since 2026-12-04; an id they do
+     * not know answers an empty list, not an error). `$everyCustomer` leaves it out and searches the whole shared
+     * library, for "is this code taken?" only.
      *
      * @return array{list: list<array<string, mixed>>, totalPage: int, currentPage: int, totalCount: int}|null
      */
-    public function querySkus(int $page = 1, int $pageSize = 50, ?string $name = null, ?string $productCode = null): ?array
+    public function querySkus(int $page = 1, int $pageSize = 50, ?string $name = null, ?string $productCode = null, bool $everyCustomer = false): ?array
     {
         try {
             $body = Http::timeout($this->timeout())
                 ->acceptJson()
                 ->post($this->url(self::SKU_QUERY_PATH), array_filter([
+                    'appId' => $everyCustomer ? null : (string) ($this->config['app_id'] ?? ''),
                     'current' => max(1, $page),
                     'pageSize' => min(200, max(1, $pageSize)),
                     'skuName' => $name,
@@ -117,16 +119,16 @@ class ZijiaAlgorithmClient
     }
 
     /**
-     * Their library's entries carrying exactly this code, or null when it did not answer in full. Their search is a
+     * Our entries in their library (or every customer's) carrying exactly this code, or null when it did not answer in full. Their search is a
      * prefix match (§8.2), so a short code's own entry may sit behind hundreds that merely start with it.
      *
      * @return list<array<string, mixed>>|null
      */
-    public function entriesByCode(string $code): ?array
+    public function entriesByCode(string $code, bool $everyCustomer = false): ?array
     {
         $found = [];
         for ($page = 1; $page <= self::MAX_CODE_PAGES; $page++) {
-            $body = $this->querySkus($page, 200, null, $code);
+            $body = $this->querySkus($page, 200, null, $code, $everyCustomer);
             if ($body === null) {
                 return null;
             }
@@ -142,6 +144,30 @@ class ZijiaAlgorithmClient
 
         // More pages than we read: absence is not proven.
         return null;
+    }
+
+    /**
+     * Every product of ours in their library, or null when it was not read whole: no appId, no answer, an empty list (an
+     * appId they do not know looks like that) or a count that moved between pages. So what it lacks, they do not list.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public function ownLibrary(): ?array
+    {
+        if (blank($this->config['app_id'] ?? null)) {
+            return null;
+        }
+        $entries = [];
+        $page = 1;
+        do {
+            $body = $this->querySkus($page, 200);
+            if ($body === null) {
+                return null;
+            }
+            array_push($entries, ...$body['list']);
+        } while ($body['list'] !== [] && $page++ < $body['totalPage']);
+
+        return $entries !== [] && count($entries) === $body['totalCount'] ? $entries : null;
     }
 
     /**
