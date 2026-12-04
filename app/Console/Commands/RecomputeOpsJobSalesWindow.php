@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\DB;
  *   php artisan ops-jobs:recompute-sales-window                 # chillers, last 31 days
  *   php artisan ops-jobs:recompute-sales-window --all-time      # chillers, every stop
  *   php artisan ops-jobs:recompute-sales-window --vend=1362 --dry-run
+ *   php artisan ops-jobs:recompute-sales-window --all-types --days=60   # every kind (2026-12-04 items-sold backfill)
  */
 class RecomputeOpsJobSalesWindow extends Command
 {
@@ -31,11 +32,12 @@ class RecomputeOpsJobSalesWindow extends Command
                             {--days=31 : Stops completed in the last N days}
                             {--all-time : Every completed stop, whatever its age}
                             {--vend=* : Only these vend ids (any machine kind)}
+                            {--all-types : Every machine kind, not only chillers}
                             {--dry-run : Report the changes, write nothing}';
 
     protected $description = "Recompute ops-job stops' sales since the previous stop (Smart Chillers by default)";
 
-    private const FIELDS = ['acc_total_amount', 'acc_total_count', 'acc_total_cash_amount', 'acc_total_cashless_amount', 'acc_total_promo_amount'];
+    private const FIELDS = ['acc_total_amount', 'acc_total_count', 'acc_total_txn_count', 'acc_total_cash_amount', 'acc_total_cashless_amount', 'acc_total_promo_amount'];
 
     public function handle(OpsJobItemSalesWindow $window): int
     {
@@ -51,7 +53,7 @@ class RecomputeOpsJobSalesWindow extends Command
 
         if ($vendIds) {
             $query->whereIn('vend_id', $vendIds);
-        } else {
+        } elseif (! $this->option('all-types')) {
             $query->whereIn('vend_id', Vend::query()->where('machine_type', Vend::MACHINE_TYPE_SMART_CHILLER)->select('id'));
         }
 
@@ -82,7 +84,7 @@ class RecomputeOpsJobSalesWindow extends Command
             if ($this->differs($before, $after)) {
                 $changed++;
                 $this->line(sprintf(
-                    'item %d (vend %d, completed %s): %s → %s cents, %s → %s sales',
+                    'item %d (vend %d, completed %s): %s → %s cents, %s → %s items',
                     $item->id, $item->vend_id, $item->completed_at,
                     $before['acc_total_amount'] ?? 'null', $after['acc_total_amount'] ?? 'null',
                     $before['acc_total_count'] ?? 'null', $after['acc_total_count'] ?? 'null',

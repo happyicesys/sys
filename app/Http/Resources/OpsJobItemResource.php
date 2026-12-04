@@ -36,6 +36,9 @@ class OpsJobItemResource extends JsonResource
             'acc_vend_transactions_cashless_amount' => isset($this->acc_vend_transactions_cashless_amount) ? $this->acc_vend_transactions_cashless_amount / 100 : 0,
             'acc_vend_transactions_promo_amount' => isset($this->acc_vend_transactions_promo_amount) ? $this->acc_vend_transactions_promo_amount / 100 : 0,
             'acc_vend_transactions_count' => isset($this->acc_vend_transactions_count) ? $this->acc_vend_transactions_count : 0,
+            // Number of sales in the same window (acc_vend_transactions_count = items sold); null on stops
+            // completed before 2026-12-04 that were not recomputed.
+            'acc_vend_transactions_txn_count' => isset($this->acc_total_txn_count) ? (int) $this->acc_total_txn_count : null,
             // Restock photos have their own slots on a chiller stop (RestockPhotoService); the
             // generic list stays the generic uploads.
             'attachments' => AttachmentResource::collection($this->whenLoaded('attachments', fn () => $this->attachments->reject(fn ($a) => in_array((int) $a->type, \App\Models\OpsJobItem::RESTOCK_PHOTO_TYPES, true))->values())),

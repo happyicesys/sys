@@ -1443,6 +1443,16 @@ freezer menu nudge for a chiller.
   `freezer:rebuild-stock` starts from it. A T05 hold decided after the count moves the ledger again; the page only warns.
 Regression coverage: `tests/Feature/FreezerStockTakeTest.php` (the spec's worked example).
 
+## Ops job item: sales since the last refill (Stock Out)
+
+Each stop stores, at Stock In, the machine's sales since its previous completed stop (`OpsJobItemSalesWindow`, every
+machine kind; chillers recomputed nightly). **Qty = items sold** (Brian, 2026-12-04: a basket of 3 read as 1, so 50001's
+stop said 57 for 97 items): `acc_total_count` = each sale's `success_qty`, or its `qty` when the TRADE never came (code
+99). The number of sales is `acc_total_txn_count`, shown as "Transactions" on the item page (null on stops not
+recomputed since). Every page reading `acc_total_count` (job list, Summary, Operation Dashboard "(qty)") therefore shows
+items. Recompute old stops: `ops-jobs:recompute-sales-window --all-types --days=N [--dry-run]`.
+Regression coverage: `tests/Feature/OpsJobItemSalesWindowTest.php`.
+
 ## Ops job item: current status → next status
 
 Brian, 2026-12-02: the item page header shows two pills instead of the old status badge

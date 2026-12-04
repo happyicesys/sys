@@ -41,13 +41,13 @@ class OpsJobItemSalesWindowTest extends TestCase
         ]);
     }
 
-    private function sale(Vend $vend, int $cents, string $paidAt, string $createdAt): void
+    private function sale(Vend $vend, int $cents, string $paidAt, string $createdAt, array $extra = []): void
     {
         $t = VendTransaction::forceCreate([
             'order_id' => 'O-'.uniqid(), 'vend_id' => $vend->id, 'customer_id' => $vend->customer_id, 'vend_channel_id' => 0,
             'amount' => $cents, 'transaction_datetime' => Carbon::parse($paidAt), 'gst_vat_rate' => 0, 'operator_id' => 1,
             'settlement_status' => VendTransaction::SETTLEMENT_SETTLED,
-        ]);
+        ] + $extra + ['qty' => 1, 'success_qty' => 1]);
         VendTransaction::whereKey($t->id)->update(['created_at' => Carbon::parse($createdAt)]);
     }
 
@@ -110,5 +110,53 @@ class OpsJobItemSalesWindowTest extends TestCase
         $this->artisan('ops-jobs:recompute-sales-window')->assertSuccessful();
         $this->assertSame(860, (int) $chillerStop->refresh()->acc_total_amount);
         $this->assertSame(0, (int) $vmStop->refresh()->acc_total_amount, 'a vending stop is left to its completion-time figure');
+    }
+
+    // Brian, 2026-12-04: Total Qty since the last refill is ITEMS sold, the sales count is Transactions.
+    public function test_qty_counts_items_sold_and_transactions_separately(): void
+    {
+        $freezer = $this->machine(Vend::MACHINE_TYPE_SMART_FREEZER);
+        $this->stop($freezer, '2026-11-22 09:00:00');
+        $second = $this->stop($freezer, '2026-12-03 11:00:00');
+
+        $this->sale($freezer, 900, '2026-11-25 10:00:00', '2026-11-25 10:00:00', ['qty' => 3, 'success_qty' => 3]);
+        $this->sale($freezer, 300, '2026-11-26 10:00:00', '2026-11-26 10:00:00', ['qty' => 1, 'success_qty' => 1]);
+        // A basket with one line that failed: two items went out, the money is kept.
+        $this->sale($freezer, 600, '2026-11-27 10:00:00', '2026-11-27 10:00:00', ['qty' => 3, 'success_qty' => 2]);
+
+        app(OpsJobItemSalesWindow::class)->apply($second);
+        $second->refresh();
+
+        $this->assertSame(1800, (int) $second->acc_total_amount);
+        $this->assertSame(6, (int) $second->acc_total_count, 'items sold');
+        $this->assertSame(3, (int) $second->acc_total_txn_count, 'transactions');
+    }
+
+    public function test_a_paid_sale_with_no_trade_counts_its_ordered_qty(): void
+    {
+        $vm = $this->machine(Vend::MACHINE_TYPE_VENDING_MACHINE);
+        $this->stop($vm, '2026-11-01 10:00:00');
+        $second = $this->stop($vm, '2026-11-08 10:00:00');
+        $na = \App\Models\VendChannelError::firstOrCreate(['code' => 99], ['desc' => 'Machine transaction not found (NA)']);
+
+        $this->sale($vm, 340, '2026-11-03 10:00:00', '2026-11-03 10:00:00', ['qty' => 2, 'success_qty' => 0, 'vend_channel_error_id' => $na->id]);
+
+        app(OpsJobItemSalesWindow::class)->apply($second);
+
+        $this->assertSame(2, (int) $second->refresh()->acc_total_count);
+        $this->assertSame(1, (int) $second->acc_total_txn_count);
+    }
+
+    public function test_the_command_recounts_every_kind_with_all_types(): void
+    {
+        $vm = $this->machine(Vend::MACHINE_TYPE_VENDING_MACHINE);
+        $this->stop($vm, now()->subDays(10)->toDateTimeString());
+        $vmStop = $this->stop($vm, now()->subDays(2)->toDateTimeString());
+        $this->sale($vm, 100, now()->subDays(5)->toDateTimeString(), now()->subDays(5)->toDateTimeString(), ['qty' => 2, 'success_qty' => 2]);
+
+        $this->artisan('ops-jobs:recompute-sales-window --all-types')->assertSuccessful();
+
+        $this->assertSame(2, (int) $vmStop->refresh()->acc_total_count);
+        $this->assertSame(1, (int) $vmStop->acc_total_txn_count);
     }
 }

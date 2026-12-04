@@ -5,7 +5,10 @@ namespace App\Services\Sales;
 use App\Models\OpsJob;
 use App\Models\OpsJobItem;
 use App\Models\Vend;
+use App\Models\VendChannelError;
 use App\Models\VendTransaction;
+use App\Support\DispenseVerdict;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * The sales a machine made between two completed ops-job stops — the "Transaction
@@ -20,6 +23,10 @@ use App\Models\VendTransaction;
  * can be days after the sale (pay-later up to 14 days; the 2026-10-13 backfill
  * created every earlier order that day), so `created_at` put every chiller sale
  * in the wrong window or none.
+ *
+ * Qty (`acc_total_count`) is ITEMS sold, not sales (Brian, 2026-12-04: a basket of 3 read as 1, so a freezer
+ * stop read 57 for 97 items): each sale's dispensed units (`success_qty`), or its ordered `qty` when the TRADE
+ * never came (code 99, paid, dispense unknown). The number of sales is `acc_total_txn_count` ("Transactions").
  *
  * Written once when the stop completes (OpsJobController); a chiller's past
  * windows keep changing as late orders arrive, so `ops-jobs:recompute-sales-window`
@@ -58,22 +65,45 @@ class OpsJobItemSalesWindow
             ->where('vend_transactions.vend_id', $item->vend_id)
             ->isSuccessful()
             ->selectRaw('SUM(vend_transactions.amount) as total_amount')
-            ->selectRaw('COUNT(*) as total_count')
+            ->selectRaw('COUNT(*) as total_txn_count')
+            ->selectRaw(
+                'SUM(CASE WHEN vend_transactions.vend_channel_error_id IN ('.self::notFoundIdsSql().') THEN COALESCE(vend_transactions.qty, 1)'
+                .' ELSE COALESCE(vend_transactions.success_qty, vend_transactions.qty, 1) END) as total_count'
+            )
             ->selectRaw('SUM(CASE WHEN payment_methods.code = 0 THEN vend_transactions.amount ELSE 0 END) as total_cash_amount')
             ->selectRaw('SUM(CASE WHEN payment_methods.code <> 0 THEN vend_transactions.amount ELSE 0 END) as total_cashless_amount')
             ->selectRaw('SUM(vend_channels.amount - vend_transactions.amount) as total_promo_amount')
             ->first();
 
-        $item->update([
+        $values = [
             'previous_ops_job_item_id' => $previous->id,
             'acc_total_amount' => $totals->total_amount,
             'acc_total_cash_amount' => $totals->total_cash_amount,
             'acc_total_cashless_amount' => $totals->total_cashless_amount,
             'acc_total_promo_amount' => $totals->total_promo_amount,
-            'acc_total_count' => $totals->total_count,
-        ]);
+            'acc_total_count' => (int) $totals->total_count,
+        ];
+        // Deploy gap: the code is served a few seconds before the migration adds the column.
+        if (self::hasTxnCountColumn()) {
+            $values['acc_total_txn_count'] = (int) $totals->total_txn_count;
+        }
+        $item->update($values);
 
         return true;
+    }
+
+    private static function notFoundIdsSql(): string
+    {
+        $ids = VendChannelError::idsForCodes([DispenseVerdict::NOT_FOUND_CODE])->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        return $ids ? implode(',', $ids) : '0';
+    }
+
+    private static function hasTxnCountColumn(): bool
+    {
+        static $has = null;
+
+        return $has ??= Schema::hasColumn('ops_job_items', 'acc_total_txn_count');
     }
 
     public static function timeColumnFor(?Vend $vend): string

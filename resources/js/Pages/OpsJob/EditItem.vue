@@ -1766,6 +1766,10 @@
                     <!-- <FormInput inputType="number" v-model="form.acc_vend_transactions_count" class="text-center" :disabled="true">
                     </FormInput> -->
                   </div>
+                  <div v-if="form.acc_vend_transactions_txn_count != null" class="flex items-center space-x-2 justify-between">
+                    <span class="font-semibold">{{ $t('Transactions') }}</span>
+                    <span class="py-3 px-2 font-semibold">{{ Number(form.acc_vend_transactions_txn_count).toLocaleString() }}</span>
+                  </div>
                   <div class="flex items-center space-x-2 justify-between">
                     <label for="acc_vend_transactions_amount" class="font-semibold">
                       {{ $t('Total Amount') }}

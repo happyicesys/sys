@@ -58,6 +58,7 @@ class OpsJobItem extends Model
         'acc_total_cash_amount',
         'acc_total_cashless_amount',
         'acc_total_count',
+        'acc_total_txn_count',
         'acc_total_promo_amount',
         'cancelled_at',
         'cancelled_by',
