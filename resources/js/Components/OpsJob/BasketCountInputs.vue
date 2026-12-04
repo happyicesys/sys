@@ -2,11 +2,11 @@
   <!-- Phone: two labelled tiles, 44 px controls and 16 px text (no zoom on focus). -->
   <div v-if="compact" class="space-y-1.5">
     <div class="rounded-lg bg-white px-2.5 py-1.5 ring-1 ring-indigo-300">
-      <div class="mb-1 flex items-baseline justify-between">
+      <div class="flex flex-wrap items-baseline justify-between gap-x-2">
         <span class="text-[11px] font-semibold uppercase tracking-wide text-indigo-800">{{ $t('Stock-Take Qty') }}</span>
         <span class="text-[11px] text-gray-500">{{ $t('System :qty', { qty: line.qty }) }}</span>
       </div>
-      <select class="h-11 w-full rounded-md border-2 border-indigo-400 pl-2 pr-6 text-center text-base font-semibold focus:border-indigo-600 focus:ring-indigo-600 disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-400"
+      <select class="mt-1 h-10 w-full rounded-md border-indigo-400 text-base font-semibold text-indigo-900 focus:border-indigo-600 focus:ring-indigo-600 disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-400"
         :disabled="disabled" :aria-label="$t('Stock-Take Qty')" :value="count.counted(line)" @change="count.onCountInput(line, $event.target.value)">
         <option v-for="n in count.countOptions(line)" :key="n" :value="n">{{ n }}</option>
       </select>
