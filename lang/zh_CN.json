@@ -739,6 +739,7 @@
     "added :price": "新增 :price",
     "added by :name": "由 :name 添加",
     "Added on site": "现场添加",
+    "Selected by system": "系统选定",
     "Adding this product in the service provider's portal? Type this exact barcode as 商品条形码. Once the service provider approves it, ConnectVend links the product within 30 minutes, even if the name there is different.": "要在服务商后台添加这个商品？请把这个条码原样填入「商品条形码」。服务商审核通过后，ConnectVend 会在 30 分钟内自动关联该商品，即使那边的名称不同。",
     "Adding…": "正在添加…",
     "Address": "地址",

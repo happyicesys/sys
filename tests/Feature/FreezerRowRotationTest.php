@@ -135,6 +135,20 @@ class FreezerRowRotationTest extends TestCase
         $this->assertSame([3, 6], $this->ticked($this->newItem()));
     }
 
+    public function test_only_the_systems_own_tick_wears_the_badge(): void
+    {
+        $item = $this->newItem();
+        $system = fn () => $item->opsJobItemChannels()->get()->filter->isSystemTicked()
+            ->map(fn ($l) => FreezerBasket::of($l->vend_channel_code))->unique()->sort()->values()->all();
+        $this->assertSame([2, 5], $system());
+
+        $this->tick($item, 1, true);
+        $this->tick($item, 5, false);
+        $this->assertSame([2], $system());
+        $this->tick($item, 5, true);
+        $this->assertSame([2], $system());
+    }
+
     public function test_a_row_half_counted_is_still_due(): void
     {
         $item = $this->newItem();

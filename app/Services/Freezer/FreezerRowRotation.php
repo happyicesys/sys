@@ -23,7 +23,11 @@ class FreezerRowRotation
     /** @var array<int, array<int, int>> rows of baskets, in counting order: 20s & 50s, 30s & 60s, 10s & 40s */
     public const ROWS = [[2, 5], [3, 6], [1, 4]];
 
-    /** Ticks the due row on an item that has no tick yet. Called when the item is made, and when its Stock Action comes off. */
+    /**
+     * Ticks the due row on an item that has no tick yet. Called when the item is made, and when its Stock Action comes off.
+     * A time with nobody (`task_added_at` set, `task_added_by` null) marks the system's own tick: the page's badge
+     * (OpsJobItemChannel::isSystemTicked). The office's ticks have neither, the driver's have both.
+     */
     public static function tickDueRow(OpsJobItem $item): void
     {
         $item->unsetRelation('vend');
@@ -37,7 +41,7 @@ class FreezerRowRotation
         }
         self::lines($item)->filter(fn (OpsJobItemChannel $l) => in_array(FreezerBasket::of($l->vend_channel_code), $row, true))
             ->each(fn (OpsJobItemChannel $l) => $l->forceFill([
-                'task_stock_take' => true, 'task_check_expired' => true, 'task_added_by' => null, 'task_added_at' => null,
+                'task_stock_take' => true, 'task_check_expired' => true, 'task_added_by' => null, 'task_added_at' => now(),
             ])->save());
     }
 

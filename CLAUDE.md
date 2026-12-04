@@ -1338,7 +1338,7 @@ in `createOpsJobItem` for a Smart Freezer (`OpsJobItem::stockInFlowFor`); **no b
 (NULL) and every CityBox chiller item keep the per-SKU steps of the next section, untouched. A change to one flow must not
 leak into the other (`usesOnePageStockIn()` on the server, `onePage` in `EditItem.vue`).
 - **Basket = series**: `App\Support\FreezerBasket` (first digit of the code: 11–16 = the 10 series). The page draws each basket
-  as one box (`BasketHead.vue`, colours in `utils/freezerBaskets.js`; ticked = solid head in the border's shade, unticked = grey, Brian 2026-12-03), in channel order; no Driver tasks column, no Pick last.
+  as one box (`BasketHead.vue`, colours in `utils/freezerBaskets.js`; ticked = purple for every basket since 2026-12-04, solid head in the border's shade, unticked = grey, Brian 2026-12-03), in channel order; no Driver tasks column, no Pick last.
 - **One tick per basket** = stock-take AND remove expired/defect for every SKU in it (`FreezerStockTake::setBasketTasks`,
   `POST /ops-jobs/items/{id}/driver-tasks/basket`; Planner while Pending, the driver adds a basket on site once Picked and may
   take off only those). The per-SKU routes refuse a one-page item. A SKU added to a ticked basket joins it. Target: a third of
@@ -1347,7 +1347,7 @@ leak into the other (`usesOnePageStockIn()` on the server, `onePage` in `EditIte
   Nothing stores whose turn it is: the due row is the one uncounted the longest, read from the confirmed counts still in the
   database, so a deleted, cancelled or unticked row stays due. A row ticked on another unfinished job dated today or later
   waits; a row half counted is still due. Ticked again when a Stock Action comes off, never after the office unticked it. The
-  ticks are the office's. Each head shows the basket's last whole count (`lastCounted`; a changed SKU keeps it).
+  ticks are the office's (a driver cannot take them off) and wear a "Selected by system" badge (`isSystemTicked`). Each head shows the basket's last whole count (`lastCounted`; a changed SKU keeps it).
   Tests: `FreezerRowRotationTest`.
 - **Picked**: the count (Stock-Take Qty, Removed) sits beside Stock In for ticked baskets only, shut until the before photo and
   Open Door; no confirmed card, no Total adj., no Freezer Inventory Count and no after-photo box on the page.

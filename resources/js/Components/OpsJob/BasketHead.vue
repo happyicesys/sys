@@ -9,6 +9,7 @@
       <span class="inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-xs font-bold text-white" :class="colours.chip">{{ basket }}</span>
       <span class="text-sm font-bold">{{ $t(':series series', { series: basket * 10 }) }}</span>
       <span class="text-xs font-normal opacity-90">{{ $tc(':count SKU|:count SKUs', skus) }}</span>
+      <span v-if="ticked && bySystem" class="whitespace-nowrap rounded-full bg-amber-300 px-2 py-0.5 text-[11px] font-bold text-amber-950">{{ $t('Selected by system') }}</span>
     </span>
 
     <template v-if="stage === 'pending'">
@@ -53,6 +54,8 @@ defineProps({
   // 'pending' (office ticks) | 'picked' (the driver) | 'done' (after Stock In) | 'plain' (an item with a Stock Action)
   stage: { type: String, required: true },
   ticked: { type: Boolean, default: false },
+  // The system ticked it when the job was made (the due row).
+  bySystem: { type: Boolean, default: false },
   onSite: { type: Boolean, default: false },
   editable: { type: Boolean, default: false },
   busy: { type: Boolean, default: false },

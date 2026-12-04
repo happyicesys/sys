@@ -53,6 +53,12 @@ class OpsJobItemChannel extends Model
         return (bool) $this->task_stock_take || (bool) $this->task_check_expired;
     }
 
+    /** The tick is the system's own (FreezerRowRotation::tickDueRow), not the office's or the driver's. */
+    public function isSystemTicked(): bool
+    {
+        return $this->hasDriverTask() && $this->task_added_by === null && $this->task_added_at !== null;
+    }
+
     /** Counted − system qty; null when the SKU was not ticked for stock-take or not confirmed. */
     public function stockTakeCountDiff(): ?int
     {

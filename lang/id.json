@@ -740,6 +740,7 @@
     "added :price": "ditambah :price",
     "added by :name": "ditambahkan oleh :name",
     "Added on site": "Ditambah di lokasi",
+    "Selected by system": "Dipilih sistem",
     "Adding this product in the service provider's portal? Type this exact barcode as 商品条形码. Once the service provider approves it, ConnectVend links the product within 30 minutes, even if the name there is different.": "Menambahkan produk ini di portal penyedia layanan? Ketik barcode ini persis sebagai 商品条形码. Setelah penyedia layanan menyetujuinya, ConnectVend menautkan produk dalam 30 menit, meskipun namanya di sana berbeda.",
     "Adding…": "Menambahkan…",
     "Address": "Alamat",

@@ -767,6 +767,7 @@
                               :stage="basketStage"
                               :ticked="tickedBaskets.has(basketOf(channel.code))"
                               :on-site="onSiteBaskets.has(basketOf(channel.code))"
+                              :by-system="systemBaskets.has(basketOf(channel.code))"
                               :editable="canToggleBaskets"
                               :busy="basketBusy"
                               :last="basketLastDone(basketOf(channel.code))"
@@ -1274,6 +1275,7 @@
                               :stage="basketStage"
                               :ticked="tickedBaskets.has(basketOf(channel.code))"
                               :on-site="onSiteBaskets.has(basketOf(channel.code))"
+                              :by-system="systemBaskets.has(basketOf(channel.code))"
                               :editable="canToggleBaskets"
                               :busy="basketBusy"
                               :last="basketLastDone(basketOf(channel.code))"
@@ -2312,6 +2314,8 @@ const basketList = computed(() => onePage.value ? [...new Set(stockTakeCandidate
 const tickedBaskets = computed(() => new Set(onePage.value ? tickedChannels.value.map(c => basketOf(c.code)) : []))
 // Every tick of the basket was added by the driver.
 const onSiteBaskets = computed(() => new Set([...tickedBaskets.value].filter(b => basketLines(b).filter(c => c.task_stock_take).every(c => c.task_added_on_site))))
+// Ticked by the system when the job was made (the due row); gone once the office ticks it itself.
+const systemBaskets = computed(() => new Set([...tickedBaskets.value].filter(b => basketLines(b).some(c => c.task_by_system))))
 // A third of the machine's baskets a visit (Brian, 2026-12-02: 1/3 of the SKUs), rounded up.
 const basketTarget = computed(() => Math.ceil(basketList.value.length / 3))
 const showsBasketSummary = computed(() => onePage.value && driverTasksApply.value && opsJobItem.value.status == 1)
@@ -2335,7 +2339,7 @@ function countsHere(channel) { return onePageCounting.value && !channel.is_upcom
 function baseQty(channel) { return countsHere(channel) ? count.qtyAfterCount(channel) : Number(channel.qty) }
 function basketColoursOf(channel) {
   const basket = basketOf(channel.code)
-  return basketColours(basket, tickedBaskets.value.has(basket))
+  return basketColours(tickedBaskets.value.has(basket))
 }
 function basketHeadBefore(i) {
   if (!onePage.value) return false
@@ -2370,6 +2374,7 @@ async function onBasketToggled(basket, on) {
       c.task_stock_take = on
       c.task_check_expired = on
       c.task_added_on_site = on && opsJobItem.value.status == 2
+      c.task_by_system = false
     })
   } catch (e) {
     toast.error(e?.response?.data?.message || t('Could not save the driver task'), { timeout: 6000 })
@@ -2769,6 +2774,7 @@ function loadingData() {
       task_stock_take: !!opsJobItemChannel.task_stock_take,
       task_check_expired: !!opsJobItemChannel.task_check_expired,
       task_added_on_site: !!opsJobItemChannel.task_added_on_site,
+      task_by_system: !!opsJobItemChannel.task_by_system,
       stocktake_system_qty: opsJobItemChannel.stocktake_system_qty,
       stocktake_counted_qty: opsJobItemChannel.stocktake_counted_qty,
       stocktake_removed_qty: opsJobItemChannel.stocktake_removed_qty,
