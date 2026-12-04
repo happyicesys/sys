@@ -17,7 +17,6 @@
           :checked="ticked" :disabled="!editable || busy" @change="$emit('toggle', $event.target.checked)" />
         <span class="text-sm font-semibold">{{ $t('Stock-take & remove expired/defect') }}</span>
       </label>
-      <span v-if="last" class="whitespace-nowrap rounded px-1.5 text-[11px] leading-5 tabular-nums" :class="last.class" :title="last.title">{{ last.text }}</span>
     </template>
 
     <template v-else-if="stage === 'picked'">
@@ -39,6 +38,11 @@
     <span v-else-if="ticked" class="rounded-full px-2.5 py-0.5 text-xs font-semibold text-white" :class="colours.chip">
       ✓ {{ $t('Counted') }}<template v-if="onSite"> · {{ $t('Added on site') }}</template>
     </span>
+
+    <span v-if="stage !== 'plain'" class="whitespace-nowrap rounded px-1.5 text-[11px] leading-5 tabular-nums"
+      :class="last ? last.class : 'bg-gray-100 text-gray-500'">
+      {{ $t('Last stock-take') }}: {{ last ? last.text : $t('Never') }}
+    </span>
   </div>
 </template>
 
@@ -52,7 +56,7 @@ defineProps({
   onSite: { type: Boolean, default: false },
   editable: { type: Boolean, default: false },
   busy: { type: Boolean, default: false },
-  // { text, title, class }: when the basket was last counted.
+  // { text, class }: when the whole basket was last counted; null = never.
   last: { type: Object, default: null },
   colours: { type: Object, required: true },
 })

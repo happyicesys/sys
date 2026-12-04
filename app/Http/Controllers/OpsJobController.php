@@ -1826,6 +1826,10 @@ class OpsJobController extends Controller
             'undecided_sales' => (string) $item->status === OpsJob::STATUS_PICKED ? \App\Services\Freezer\FreezerStockTake::undecidedSales($item) : 0,
             // When each SKU's stock-take / expiry check was last confirmed, keyed by line id (blank = never).
             'last_done' => \App\Services\Freezer\FreezerStockTake::lastDone($item),
+            // One page: when each basket was last counted, and the row due (FreezerRowRotation); none on other items.
+            'basket_last' => $item->usesOnePageStockIn() ? \App\Services\Freezer\FreezerRowRotation::lastCountedForPage($item) : [],
+            'due_row' => $item->usesOnePageStockIn() && (string) $item->status === OpsJob::STATUS_PENDING
+                ? \App\Services\Freezer\FreezerRowRotation::dueRow($item) : [],
         ];
     }
 
@@ -2573,6 +2577,7 @@ class OpsJobController extends Controller
         $stockActionType = $request->stock_action_type;
         $this->assertStockActionAllowedForMachine($opsJobItem, $stockActionType);
 
+        $hadStockAction = (bool) $opsJobItem->stock_action_type;
         $opsJobItem->update([
             'stock_action_type' => $stockActionType,
         ]);
@@ -2631,6 +2636,10 @@ class OpsJobController extends Controller
                 'picked_qty' => null,
                 'saved_picked_qty' => null,
             ]);
+            // The action had cleared the ticks: the due row comes back. Never on an item the office unticked itself.
+            if ($hadStockAction) {
+                \App\Services\Freezer\FreezerRowRotation::tickDueRow($opsJobItem);
+            }
         }
 
         return redirect()->back()->with('success', __('Stock Action updated successfully.'));
@@ -2666,6 +2675,7 @@ class OpsJobController extends Controller
             'saved_picked_qty' => null,
             'picked_before_qty' => null,
         ]);
+        \App\Services\Freezer\FreezerRowRotation::tickDueRow($opsJobItem);
 
         return redirect()->back()->with('success', __('Stock action cleared and item reverted to Pending.'));
     }
@@ -2685,12 +2695,17 @@ class OpsJobController extends Controller
             // job leaves such items without a stock action instead of failing.
             $ruleVend = $this->vendForStockActionRule($item);
             if ($ruleVend && ! $ruleVend->allowsStockAction($request->stock_action_type)) {
+                $hadStockAction = (bool) $item->stock_action_type;
                 $item->update(['stock_action_type' => null]);
                 $item->opsJobItemChannels()->where('is_upcoming_product', true)->delete();
+                if ($hadStockAction) {
+                    \App\Services\Freezer\FreezerRowRotation::tickDueRow($item);
+                }
 
                 continue;
             }
 
+            $hadStockAction = (bool) $item->stock_action_type;
             $item->update(['stock_action_type' => $request->stock_action_type]);
             if ($request->stock_action_type) {
                 \App\Services\Freezer\FreezerStockTake::clearTasks($item);
@@ -2702,6 +2717,9 @@ class OpsJobController extends Controller
                 $this->applyReturnStockToItem($item);
             } else {
                 $item->opsJobItemChannels()->where('is_upcoming_product', true)->delete();
+                if ($hadStockAction) {
+                    \App\Services\Freezer\FreezerRowRotation::tickDueRow($item);
+                }
             }
         }
 
@@ -3159,6 +3177,7 @@ class OpsJobController extends Controller
                     'picked_qty' => 0,
                 ]);
             }
+            \App\Services\Freezer\FreezerRowRotation::tickDueRow($opsJobItem);
         }
         // sync next invoice date and next invoice driver
         // temporary disable to record ops job item without interffere with cms

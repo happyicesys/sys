@@ -227,6 +227,9 @@
                   {{ tickedBaskets.size >= basketTarget ? '✓ ' : '' }}{{ $t('Stock-take target :done / :target', { done: tickedBaskets.size, target: basketTarget }) }}
                 </span>
                 <span v-if="basketTarget > 0" class="text-xs text-sky-700">{{ $t('1/3 of :count baskets on this machine', { count: basketList.length }) }}</span>
+                <span v-if="dueRow.length" class="w-full text-xs font-semibold" :class="dueRowTicked ? 'text-sky-800' : 'text-amber-800'">
+                  {{ dueRowTicked ? $t('Due this visit: :row (ticked)', { row: dueRowName }) : $t('Due this visit: :row. Not all ticked, so it stays due for the next job.', { row: dueRowName }) }}
+                </span>
               </div>
               <div v-if="onePageCounting && countLock" class="mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
                 🔒 {{ $tc('The office marked :count basket to count.|The office marked :count baskets to count.', tickedBaskets.size) }}
@@ -2347,18 +2350,16 @@ function basketRowClass(i) {
   const last = basketOf(channels.value[i + 1]?.code) !== basketOf(channel.code)
   return ['border-x-[3px]', colours.border, channel.is_replaced ? '' : colours.row, last ? 'border-b-[3px]' : ''].join(' ')
 }
-// The basket's oldest stock-take, so a basket with one SKU long uncounted reads old.
+// When the whole basket was last counted, on any job still in the system (FreezerRowRotation); null = never.
 function basketLastDone(basket) {
-  const done = basketLines(basket).map(c => props.freezerStockTake?.last_done?.[c.ops_job_item_channel_id])
-    .filter(d => d?.stock_take_at)
-  if (!done.length) return null
-  const oldest = done.reduce((a, b) => (Number(b.stock_take_days) > Number(a.stock_take_days) ? b : a))
-  return {
-    text: oldest.stock_take_at + ' (L' + oldest.stock_take_days + 'd)',
-    title: t('Last counted') + ' · ' + lastDoneAgo(oldest.stock_take_days),
-    class: lastDoneClass('stock_take', oldest.stock_take_days),
-  }
+  const last = props.freezerStockTake?.basket_last?.[basket]
+  if (!last) return null
+  return { text: last.at + ' (' + lastDoneAgo(last.days) + ')', class: lastDoneClass('stock_take', last.days) }
 }
+// The row whose turn it is: ticked when the job was made; amber once the office took any of it off.
+const dueRow = computed(() => props.freezerStockTake?.due_row || [])
+const dueRowName = computed(() => dueRow.value.map(b => t(':series series', { series: b * 10 })).join(' + '))
+const dueRowTicked = computed(() => dueRow.value.every(b => tickedBaskets.value.has(b)))
 async function onBasketToggled(basket, on) {
   if (basketBusy.value) return
   basketBusy.value = true
