@@ -27,7 +27,7 @@ class MarkProductMappingAsSmart extends Command
     protected $signature = 'product-mapping:mark-smart
         {id : ProductMapping ID}
         {--unmark : Revert to vending mode}
-        {--reset-layout : Force basket_layout_json back to the default (6 baskets × 2 divisions); refuses if any item would be orphaned unless --force is also passed}
+        {--reset-layout : Force basket_layout_json back to the default (6 baskets × 4 divisions); refuses if any item would be orphaned unless --force is also passed}
         {--force : Skip the orphan-items confirmation (--reset-layout) and the bound-machines-of-another-kind refusal}';
 
     protected $description = 'Mark an existing ProductMapping as a smart-freezer planogram (or revert with --unmark, or reset its basket layout with --reset-layout).';
@@ -81,7 +81,7 @@ class MarkProductMappingAsSmart extends Command
         $mapping->machine_type = \App\Models\Vend::MACHINE_TYPE_SMART_FREEZER;
 
         $defaultLayout = collect(range(1, 6))
-            ->map(fn ($basket) => ['basket' => $basket, 'divisions' => 2])
+            ->map(fn ($basket) => ['basket' => $basket, 'divisions' => \App\Support\FreezerBasketLayout::DEFAULT_DIVISIONS])
             ->all();
 
         if ($this->option('reset-layout')) {
@@ -99,7 +99,7 @@ class MarkProductMappingAsSmart extends Command
 
             if (! empty($orphanItems) && ! $this->option('force')) {
                 $this->error(sprintf(
-                    'Refusing to reset: %d bound item(s) would be unreachable in the 6×2 default (codes: %s). Re-run with --force to proceed (the rows stay in the DB but stop rendering), or unbind them in the UI first.',
+                    'Refusing to reset: %d bound item(s) would be unreachable in the 6×4 default (codes: %s). Re-run with --force to proceed (the rows stay in the DB but stop rendering), or unbind them in the UI first.',
                     count($orphanItems),
                     implode(', ', array_slice($orphanItems, 0, 10)).(count($orphanItems) > 10 ? '…' : '')
                 ));
@@ -108,7 +108,7 @@ class MarkProductMappingAsSmart extends Command
             }
 
             $mapping->basket_layout_json = $defaultLayout;
-            $this->info('Reset basket_layout_json to default (6 baskets × 2 divisions).');
+            $this->info('Reset basket_layout_json to default (6 baskets × 4 divisions).');
             if (! empty($orphanItems)) {
                 $this->warn(sprintf(
                     '%d item(s) are now outside the rendered grid: %s. They remain in product_mapping_items; unbind them in the UI or delete via /items/{id}.',
@@ -118,7 +118,7 @@ class MarkProductMappingAsSmart extends Command
             }
         } elseif (empty($mapping->basket_layout_json)) {
             $mapping->basket_layout_json = $defaultLayout;
-            $this->info('Seeded default basket layout (6 baskets × 2 divisions).');
+            $this->info('Seeded default basket layout (6 baskets × 4 divisions).');
         } else {
             $this->info('Existing basket_layout_json preserved (pass --reset-layout to overwrite).');
         }

@@ -105,6 +105,29 @@ class ProductMappingBasketLayoutScopeTest extends TestCase
         $this->assertSame([['basket' => 3, 'divisions' => 4]], $mapping->fresh()->basket_layout_json);
     }
 
+    public function test_a_new_freezer_mapping_starts_with_four_divisions_in_every_basket(): void
+    {
+        $this->post('/product-mappings/create', ['name' => 'New freezer '.uniqid(), 'machine_type' => Vend::MACHINE_TYPE_SMART_FREEZER])
+            ->assertSessionHasNoErrors();
+
+        $mapping = ProductMapping::latest('id')->first();
+        $this->assertSame(
+            collect(range(1, 6))->map(fn ($b) => ['basket' => $b, 'divisions' => 4])->all(),
+            $mapping->basket_layout_json,
+        );
+    }
+
+    public function test_a_vending_mapping_turned_freezer_gets_four_divisions_where_no_code_says_otherwise(): void
+    {
+        $mapping = $this->mapping(Vend::MACHINE_TYPE_VENDING_MACHINE, null);
+        $mapping->productMappingItems()->create(['channel_code' => '12', 'product_id' => \App\Models\Product::create(['code' => 'CC-01', 'name' => 'Cheesecake'])->id, 'sequence' => 1]);
+
+        $this->post('/product-mappings/'.$mapping->id.'/toggle-smart')->assertSessionHasNoErrors();
+
+        $layout = collect($mapping->fresh()->basket_layout_json)->pluck('divisions', 'basket')->all();
+        $this->assertSame([1 => 2, 2 => 4, 3 => 4, 4 => 4, 5 => 4, 6 => 4], $layout);
+    }
+
     public function test_the_clear_command_nulls_only_non_freezer_layouts(): void
     {
         $chiller = $this->mapping(Vend::MACHINE_TYPE_SMART_CHILLER, self::MIRROR_LAYOUT);

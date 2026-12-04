@@ -692,14 +692,12 @@ class ProductMappingController extends Controller
         // upcoming_product_mapping_id is fillable, so an API caller can preset it at create.
         $this->assertPresetUpcomingCompatible($productMapping);
 
-        // Seed a sensible default basket layout for smart-freezer mappings so
-        // the Edit page can render the grid immediately. Six baskets, each with
-        // two divisions (numeric slots 1 & 2, e.g. "11"/"12") — the common
-        // physical shape for our smart freezers. Users can set divisions 1-6
-        // per basket on the Edit UI to match the real unit. Vending stays null.
+        // Seed a default basket layout for smart-freezer mappings so the Edit page can render the grid
+        // immediately: six baskets of FreezerBasketLayout::DEFAULT_DIVISIONS (four since 2026-12-04, Brian;
+        // codes 11-14 … 61-64). Users set 1-6 per basket on the Edit UI to match the real unit. Vending stays null.
         if ($productMapping->is_smart && empty($productMapping->basket_layout_json)) {
             $productMapping->basket_layout_json = collect(range(1, 6))
-                ->map(fn ($basket) => ['basket' => $basket, 'divisions' => 2])
+                ->map(fn ($basket) => ['basket' => $basket, 'divisions' => FreezerBasketLayout::DEFAULT_DIVISIONS])
                 ->all();
         }
 
@@ -918,7 +916,7 @@ class ProductMappingController extends Controller
     /**
      * Shape a 6-basket layout from bound channel codes. Numeric "<basket><division>"
      * codes (e.g. "11","64") set that basket's division count to the highest
-     * division seen (clamped to FreezerBasketLayout::MAX_DIVISIONS); baskets with no numeric code default to 2.
+     * division seen (clamped to FreezerBasketLayout::MAX_DIVISIONS); baskets with no numeric code get FreezerBasketLayout::DEFAULT_DIVISIONS.
      */
     private function deriveBasketLayout($items)
     {
@@ -937,7 +935,7 @@ class ProductMappingController extends Controller
         return collect(range(1, 6))
             ->map(fn ($basket) => [
                 'basket' => $basket,
-                'divisions' => $maxDivision[$basket] ?? 2,
+                'divisions' => $maxDivision[$basket] ?? FreezerBasketLayout::DEFAULT_DIVISIONS,
             ])
             ->all();
     }

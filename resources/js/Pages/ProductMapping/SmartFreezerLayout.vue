@@ -424,6 +424,8 @@ const props = defineProps({
 const emit = defineEmits(['layout-changed', 'items-changed'])
 
 const MIN_DIVISIONS = 1
+// A new mapping's divisions per basket; same as FreezerBasketLayout::DEFAULT_DIVISIONS (four since 2026-12-04).
+const DEFAULT_DIVISIONS = 4
 const BASKET_COUNT = 6
 
 const toast = useToast()
@@ -552,8 +554,8 @@ function maxDivisionInBasket(basketNum) {
 function deriveInitialLayout(layout) {
   const base = (Array.isArray(layout) && layout.length)
     ? layout.map(b => ({ basket: Number(b.basket), divisions: Number(b.divisions ?? MIN_DIVISIONS), groups: groupsOf(b) }))
-    // Match the server-side seed (ProductMappingController::create): 6 baskets × 2.
-    : Array.from({ length: BASKET_COUNT }, (_, i) => ({ basket: i + 1, divisions: 2, groups: [] }))
+    // Match the server-side seed (ProductMappingController::store, FreezerBasketLayout::DEFAULT_DIVISIONS): 6 baskets × 4.
+    : Array.from({ length: BASKET_COUNT }, (_, i) => ({ basket: i + 1, divisions: DEFAULT_DIVISIONS, groups: [] }))
 
   return base.map(b => {
     // Clamp to 1..6, and never below the highest occupied division so no bound

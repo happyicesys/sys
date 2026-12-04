@@ -28,7 +28,8 @@ final class FreezerBasketLayout
     /** Three physical slots, two SKUs each. */
     public const MAX_DIVISIONS = 6;
 
-    public const DEFAULT_DIVISIONS = 2;
+    /** A new Smart Freezer mapping's divisions per basket (Brian, 2026-12-04: four; was two). */
+    public const DEFAULT_DIVISIONS = 4;
 
     /** Where the two SKUs of a group sit, in code order. */
     private const PLACES = [self::UP_DOWN => ['up', 'down'], self::LEFT_RIGHT => ['left', 'right']];
