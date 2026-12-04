@@ -178,27 +178,31 @@
                   <div class="flex items-start gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200">
                     <ExclamationTriangleIcon class="mt-0.5 h-5 w-5 flex-none" />
                     <div class="min-w-0 flex-1">
-                      <div class="font-semibold">
+                      <div class="flex flex-wrap items-center gap-2 font-semibold">
                         {{ tc(':count product has no selling price|:count products have no selling price', missingPriceItems.length) }}
+                        <span
+                          v-for="rp in missingPriceTypes"
+                          :key="rp"
+                          class="inline-flex rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white"
+                          :title="$t('The Sites of the machines on this mapping sell at this price type')"
+                        >{{ rp }}</span>
                       </div>
                       <div class="mt-0.5 text-red-700">
                         {{ form.is_smart
                           ? $t('The freezer shows these as “Unavailable” and customers cannot buy them. Set the price on Product → Edit; the freezer reads it at once.')
                           : $t('Machines on Server Price cannot sell these at a server price. Set the price on Product → Edit.') }}
-                        <span v-if="missingPriceTypes.length">
-                          {{ $t('Price type used by the machines on this mapping: :types', { types: missingPriceTypes.join(', ') }) }}
-                        </span>
                       </div>
                       <ul class="mt-2 space-y-1">
                         <li v-for="m in missingPriceItems" :key="m.product_id" class="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span class="inline-flex rounded bg-white px-1.5 py-px text-xs font-semibold ring-1 ring-red-200">{{ m.channel_codes.join(', ') }}</span>
                           <span class="font-medium">{{ m.code }}</span>
                           <span class="truncate">{{ m.name }}</span>
-                          <span class="text-xs text-red-600">
-                            {{ m.has_any_price
+                          <span class="inline-flex rounded border border-red-300 bg-white px-1.5 py-px text-xs font-semibold text-red-700">
+                            {{ m.missing.length
                               ? $t('No :types price', { types: m.missing.join(', ') })
-                              : $t('No price at all') }}
+                              : $t('No price') }}
                           </span>
+                          <span v-if="!m.has_any_price" class="text-xs text-red-600">{{ $t('No price at all') }}</span>
                           <a
                             :href="'/products/' + m.product_id + '/edit'"
                             target="_blank"
@@ -404,7 +408,7 @@
                                   class="ml-1 inline-flex rounded border border-red-300 bg-red-50 px-1.5 py-px text-xs font-semibold text-red-700 hover:underline"
                                   :title="$t('Click to set the price on Product → Edit')"
                                 >
-                                  {{ missingPriceFor(productMappingItem.product.id).has_any_price
+                                  {{ missingPriceFor(productMappingItem.product.id).missing.length
                                     ? $t('No :types price', { types: missingPriceFor(productMappingItem.product.id).missing.join(', ') })
                                     : $t('No price') }}
                                 </a>

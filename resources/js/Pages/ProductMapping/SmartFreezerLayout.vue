@@ -224,7 +224,7 @@
                     @click.stop
                     @mousedown.stop
                   >
-                    {{ missingPriceFor(cell.item.product.id).has_any_price
+                    {{ missingPriceFor(cell.item.product.id).missing.length
                       ? $t('No :types price', { types: missingPriceFor(cell.item.product.id).missing.join(', ') })
                       : $t('No price') }}
                   </a>
