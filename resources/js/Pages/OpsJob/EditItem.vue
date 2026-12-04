@@ -1651,11 +1651,12 @@
             </div>
           </div>
 
-          <!-- Cash block: hidden for CityBox chillers and Smart Freezers — both cashless (QR / card). The chiller is settled through
-               their gateway; the JV holds the books (design §6c.4). One flag, no per-field v-if sprawl. -->
-          <div class="px-2 pt-3 border-b mb-2 border-gray-100 text-left" v-if="showsCash">
+          <!-- Cash rows: hidden for CityBox chillers and Smart Freezers — both cashless (QR / card). The chiller is settled through
+               their gateway; the JV holds the books (design §6c.4). One flag, no per-field v-if sprawl.
+               Stock Out (sales since the last refill) shows on every machine kind (Brian, 2026-12-04: drivers' commission). -->
+          <div class="px-2 pt-3 border-b mb-2 border-gray-100 text-left" v-if="showsCash || opsJobItem.status > 2">
             <dl class="divide-y divide-gray-100">
-              <div class="flex justify-between">
+              <div class="flex justify-between" v-if="showsCash">
                 <div class="flex flex-col md:flex-row md:items-center px-4 py-3 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0" v-if="opsJobItem.status >= 2">
                   <dt class="text-sm font-medium leading-6 text-gray-900">
                     {{ $t('Cash Collected (Machine)') }}
