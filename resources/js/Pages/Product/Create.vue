@@ -37,6 +37,7 @@
                 <FormInput v-model="form.code" :error="form.errors.code" :disabled="!permissions.includes('update products')" required="true">
                   {{ $t('Code') }}
                 </FormInput>
+                <ProductCodeCheck v-if="!form.errors.code && permissions.includes('update products')" :code="form.code" @use="code => form.code = code" />
               </div>
               <div class="sm:col-span-4">
                 <FormInput v-model="form.name" :error="form.errors.name" :disabled="!permissions.includes('update products')" required="true">
@@ -534,6 +535,7 @@ import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue';
 import Button from '@/Components/Button.vue';
 import DatePicker from '@/Components/DatePicker.vue';
 import FormInput from '@/Components/FormInput.vue';
+import ProductCodeCheck from '@/Components/Product/ProductCodeCheck.vue';
 import FormTextarea from '@/Components/FormTextarea.vue';
 import moment from 'moment';
 import MultiSelect from '@/Components/MultiSelect.vue';

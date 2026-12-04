@@ -296,7 +296,11 @@ HIPL's products) and the Access Product(s) lists on User / Operator edit read it
 **The same SKU for another operator = a replicated product** (Brian, 2026-12-03). The warehouse ledger, unit cost, prices,
 Available tick and pick limit are per PRODUCT with no operator in them, so operators never share one: Product → Edit
 "Replicate" (`App\Services\Product\ProductReplicator`, `create products`) copies it for another operator under a code
-that is new in the whole table (CMS quantities, CMS invoices and Zijia find a product by code). Copied too: the AI
+that is new in the whole table (CMS quantities, CMS invoices and Zijia find a product by code). **That rule covers Create
+and Edit too** (Brian, 2026-12-04): `App\Support\ProductCode` is the one check — trimmed, case-blind, every operator,
+inactive included — used by store, update (only a CHANGED code: prod still holds 28 old duplicate codes, which stay
+saveable as they are), replicate and the forms' live check (`GET /products/code-check`, `ProductCodeCheck.vue`: says
+taken + a free code, never whose). Selling prices are copied only while "Copy the selling prices" is ticked (default on). Copied too: the AI
 Training form and photos (`copyDraft`, never sent) with the Zijia product code (`barcode`, planned code) and its approval —
 so two products may share ONE code: a sale reads it as the one paid for (`productByCode`), a rejection clears it on both,
 a person still cannot key a code another product holds — and the finished

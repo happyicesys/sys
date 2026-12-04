@@ -878,6 +878,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::get('/create', [ProductController::class, 'create']);
         Route::get('/{id}/edit', [ProductController::class, 'edit'])->name('products.edit');
         Route::post('/store', [ProductController::class, 'store']);
+        Route::get('/code-check', [ProductController::class, 'codeCheck'])->name('products.code-check');
         Route::post('/{id}/update', [ProductController::class, 'update']);
         Route::post('/{id}/children', [ProductController::class, 'saveChildren']);
         Route::post('/{id}/replicate', [ProductController::class, 'replicate'])->whereNumber('id')->name('products.replicate');

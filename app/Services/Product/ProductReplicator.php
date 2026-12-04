@@ -8,7 +8,7 @@ use App\Models\UnitCost;
 use App\Models\User;
 use App\Services\Products\WelcomeSketch\ProductWelcomeSketchService;
 use App\Services\SmartFreezer\Zijia\ZijiaSkuApplicationService;
-use Illuminate\Support\Facades\Cache;
+use App\Support\ProductCode;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -17,8 +17,9 @@ use Illuminate\Validation\ValidationException;
  * Everything that is kept per product — warehouse ledger, unit cost, selling prices, Available tick, pick
  * limit — is then that operator's own, with no rule to share or split.
  *
- *  - The code must be new in the whole table: CMS quantities, CMS invoices and Zijia all find a product by it.
- *  - Copied: the product's details, photo, labels, UOMs, selling prices, (optional) unit cost, the Smart Freezer
+ *  - The code must be new in the whole table (App\Support\ProductCode): CMS quantities, CMS invoices and Zijia all find a
+ *    product by it.
+ *  - Copied: the product's details, photo, labels, UOMs, (optional, Brian 2026-12-04) selling prices, (optional) unit cost, the Smart Freezer
  *    AI Training form and photos, the Zijia product code with its approval (Brian, 2026-12-03: it is the same
  *    physical SKU, so the AI knows both by one code) and the freezer welcome sketches. Nothing is sent to Zijia.
  *  - Not copied, because it belongs to the original: stock, remarks, Available tick, pick limit, sales figures,
@@ -37,9 +38,9 @@ class ProductReplicator
     public function __construct(private ZijiaSkuApplicationService $applications, private ProductWelcomeSketchService $sketches) {}
 
     /** @throws ValidationException */
-    public function replicate(Product $product, string $code, int $operatorId, WarehouseQtySource $source, bool $withUnitCost, ?int $userId): Product
+    public function replicate(Product $product, string $code, int $operatorId, WarehouseQtySource $source, bool $withUnitCost, ?int $userId, bool $withSellingPrices = true): Product
     {
-        $code = trim($code);
+        $code = ProductCode::normalize($code);
 
         if ($product->is_parent_sku) {
             throw ValidationException::withMessages(['code' => __('A blind SKU cannot be replicated.')]);
@@ -50,14 +51,12 @@ class ProductReplicator
 
         // products.code has no unique index (old duplicates), so two people pressing Save with the same code
         // are kept apart by a lock.
-        return Cache::lock('product-code:'.mb_strtolower($code), 30)->block(10, function () use ($product, $code, $operatorId, $source, $withUnitCost, $userId) {
-            if ($this->codeTaken($code)) {
-                throw ValidationException::withMessages(['code' => __('Product code :code is already used. Try :next.', [
-                    'code' => $code, 'next' => $this->nextFree($code),
-                ])]);
+        return ProductCode::whileHeld($code, function () use ($product, $code, $operatorId, $source, $withUnitCost, $userId, $withSellingPrices) {
+            if (ProductCode::isTaken($code)) {
+                throw ValidationException::withMessages(['code' => ProductCode::takenMessage($code)]);
             }
 
-            return DB::transaction(function () use ($product, $code, $operatorId, $source, $withUnitCost, $userId) {
+            return DB::transaction(function () use ($product, $code, $operatorId, $source, $withUnitCost, $userId, $withSellingPrices) {
                 // Read again: the caller's row may carry page-only attributes.
                 $copy = Product::withoutGlobalScopes()->findOrFail($product->id)->replicate(self::NOT_COPIED);
                 $copy->code = $code;
@@ -78,7 +77,7 @@ class ProductReplicator
                     $row->product_id = $copy->id;
                     $row->save();
                 }
-                foreach ($product->sellingPrices()->get() as $price) {
+                foreach ($withSellingPrices ? $product->sellingPrices()->get() : [] as $price) {
                     $row = $price->replicate();
                     $row->product_id = $copy->id;
                     $row->created_by = $userId;
@@ -110,17 +109,5 @@ class ProductReplicator
         $viewer = \App\Models\Scopes\OperatorVendFilterScope::viewerOperatorId();
 
         return $viewer === null ? null : [$viewer];
-    }
-
-    private function codeTaken(string $code): bool
-    {
-        return Product::withoutGlobalScopes()->where('code', $code)->exists();
-    }
-
-    private function nextFree(string $code): string
-    {
-        for ($n = 2; $this->codeTaken("{$code}-{$n}"); $n++);
-
-        return "{$code}-{$n}";
     }
 }

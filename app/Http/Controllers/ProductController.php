@@ -211,8 +211,15 @@ class ProductController extends Controller
 
     public function store(Request $request)
     {
+        // One product per code in the whole table (ProductCode), held while saving so two Saves cannot both take it.
+        return \App\Support\ProductCode::whileHeld((string) $request->input('code'), fn () => $this->storeProduct($request));
+    }
+
+    private function storeProduct(Request $request)
+    {
+        $request->merge(['code' => \App\Support\ProductCode::normalize($request->input('code'))]);
         $request->validate([
-            'code' => 'required',
+            'code' => ['required', \App\Support\ProductCode::rule()],
             'name' => 'required',
             'operator_id' => 'required',
         ], [
@@ -257,6 +264,25 @@ class ProductController extends Controller
         return redirect()->route('products.edit', ['id' => $product->id])->with('success', __('Product saved successfully'));
     }
 
+    /**
+     * The product form's live check (Create, Edit, Replicate): is this code free in the whole table? Says only whether
+     * it is taken and a free one, never whose product holds it (another operator's catalogue).
+     */
+    public function codeCheck(Request $request)
+    {
+        $data = $request->validate(['code' => ['nullable', 'string', 'max:255'], 'except' => ['nullable', 'integer']]);
+        $code = \App\Support\ProductCode::normalize($data['code'] ?? '');
+        $except = isset($data['except']) ? (int) $data['except'] : null;
+        $taken = $code !== '' && \App\Support\ProductCode::isTaken($code, $except);
+
+        return response()->json([
+            'code' => $code,
+            'taken' => $taken,
+            'message' => $taken ? \App\Support\ProductCode::takenMessage($code, $except) : null,
+            'suggestion' => $taken ? \App\Support\ProductCode::nextFree($code, $except) : null,
+        ]);
+    }
+
     /** Replicate: the same SKU for another operator, as its own product with its own code (ProductReplicator). */
     public function replicate(Request $request, ProductReplicator $replicator, $productId)
     {
@@ -268,6 +294,7 @@ class ProductController extends Controller
                 ...($replicator->allowedOperators() === null ? [] : [\Illuminate\Validation\Rule::in($replicator->allowedOperators())])],
             'warehouse_qty_source' => ['nullable', \Illuminate\Validation\Rule::in(['cms', 'ledger'])],
             'with_unit_cost' => ['required', 'boolean'],
+            'with_selling_prices' => ['sometimes', 'boolean'],
         ], [
             'operator_id.required' => __('Please choose the operator.'),
         ]);
@@ -278,7 +305,8 @@ class ProductController extends Controller
             (int) $data['operator_id'],
             WarehouseQtySource::tryFrom((string) ($data['warehouse_qty_source'] ?? '')) ?? WarehouseQtySource::defaultFor($data['operator_id']),
             (bool) $data['with_unit_cost'],
-            auth()->id()
+            auth()->id(),
+            (bool) ($data['with_selling_prices'] ?? true),
         );
 
         return redirect()->route('products.edit', ['id' => $copy->id])->with('success', __('Product replicated as :code', ['code' => $copy->code]));
@@ -1035,6 +1063,22 @@ class ProductController extends Controller
         ]);
 
         $product = Product::findOrFail($productId);
+
+        // A changed code must be free in the whole table (ProductCode); an unchanged one is left alone, old duplicates included.
+        $request->merge(['code' => \App\Support\ProductCode::normalize($request->input('code'))]);
+        if (mb_strtolower($request->input('code')) !== mb_strtolower(\App\Support\ProductCode::normalize($product->code))) {
+            return \App\Support\ProductCode::whileHeld($request->input('code'), function () use ($request, $product) {
+                $request->validate(['code' => [\App\Support\ProductCode::rule($product->id)]]);
+
+                return $this->updateProduct($request, $product);
+            });
+        }
+
+        return $this->updateProduct($request, $product);
+    }
+
+    private function updateProduct(Request $request, Product $product)
+    {
         $product->fill($request->except(['is_available', 'is_available_updated_at']));
         $product->save();
 

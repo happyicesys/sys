@@ -338,4 +338,54 @@ class ProductReplicateTest extends TestCase
         $this->replicate(['code' => 'ARK-1B'], $this->staff($this->ark), $mine)->assertSessionHasNoErrors();
         $this->replicate(['operator_id' => 999999])->assertSessionHasErrors('operator_id');
     }
+
+    public function test_the_selling_prices_are_left_out_when_unticked(): void
+    {
+        $this->replicate(['with_selling_prices' => false])->assertSessionHasNoErrors();
+        $this->assertSame(0, SellingPrice::where('product_id', $this->copy()->id)->count());
+        $this->assertSame(2, SellingPrice::where('product_id', $this->u01->id)->count());
+    }
+
+    public function test_a_new_product_cannot_take_a_code_any_product_holds(): void
+    {
+        $other = Product::withoutGlobalScopes()->create(['code' => 'ARK-9', 'name' => 'Ark own', 'operator_id' => $this->ark, 'is_active' => false]);
+        $store = fn (string $code) => $this->actingAs($this->staff())->post('/products/store', ['code' => $code, 'name' => 'New', 'operator_id' => 1]);
+
+        $store('U-01')->assertSessionHasErrors(['code' => 'Product code U-01 is already used. Try U-01-2.']);
+        $store(' u-01 ')->assertSessionHasErrors('code');
+        $store('ark-9')->assertSessionHasErrors('code'); // another operator's, inactive
+        $store(' NEW-1 ')->assertSessionHasNoErrors();
+
+        $this->assertSame(1, Product::withoutGlobalScopes()->where('code', 'NEW-1')->count()); // stored trimmed
+        $this->assertSame(1, Product::withoutGlobalScopes()->whereRaw('LOWER(code) = ?', ['u-01'])->count());
+        $this->assertSame(1, Product::withoutGlobalScopes()->whereRaw('LOWER(code) = ?', ['ark-9'])->count());
+        $this->assertNotNull($other->fresh());
+    }
+
+    public function test_an_edit_cannot_change_a_code_to_one_another_product_holds(): void
+    {
+        $p = Product::withoutGlobalScopes()->create(['code' => 'P-1', 'name' => 'P', 'operator_id' => 1, 'is_active' => true]);
+        $update = fn (Product $product, string $code) => $this->actingAs($this->staff())->post('/products/'.$product->id.'/update', ['code' => $code, 'name' => $product->name, 'operator_id' => 1]);
+
+        $update($p, 'U-01')->assertSessionHasErrors(['code' => 'Product code U-01 is already used. Try U-01-2.']);
+        $this->assertSame('P-1', $p->fresh()->code);
+        $update($p, 'p-1 ')->assertSessionHasNoErrors(); // its own code, another case
+        $update($p, 'P-2')->assertSessionHasNoErrors();
+        $this->assertSame('P-2', $p->fresh()->code);
+
+        // One of the old duplicates still saves while its code stays as it is.
+        $dup = Product::withoutGlobalScopes()->create(['code' => 'U-01', 'name' => 'Old twin', 'operator_id' => 1, 'is_active' => false]);
+        $update($dup, 'U-01')->assertSessionHasNoErrors();
+    }
+
+    public function test_the_form_checks_a_code_while_typing_without_naming_the_holder(): void
+    {
+        Product::withoutGlobalScopes()->create(['code' => 'ARK-9', 'name' => 'Secret Ark product', 'operator_id' => $this->ark]);
+        $check = fn (array $q) => $this->actingAs($this->staff())->getJson('/products/code-check?'.http_build_query($q))->assertOk();
+
+        $check(['code' => ' ark-9 '])->assertJson(['taken' => true, 'suggestion' => 'ark-9-2'])->assertDontSee('Secret');
+        $check(['code' => 'FREE-1'])->assertJson(['taken' => false, 'message' => null]);
+        $check(['code' => 'U-01', 'except' => $this->u01->id])->assertJson(['taken' => false]);
+        $check(['code' => ''])->assertJson(['taken' => false]);
+    }
 }
