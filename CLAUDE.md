@@ -760,6 +760,15 @@ Plan and evidence: `IDN_MIDTRANS_MISSING_SALES_PLAN_2026-11-04.md`. Midtrans is 
 
 Regression coverage: `tests/Feature/MidtransSalesGapTest.php`.
 
+## Product Mapping warns about a mapped product with no selling price
+
+Brian, 2026-12-05 (50002: tiles 41–44 "Unavailable", EZ-101/102/106/110 mapped with no RP2 price). The edit page lists
+every mapped product with no price for the RP of the Sites whose machines on the mapping sell at the server price
+(freezers always), or with no price at all, as a red banner (RP badge, Set price link) and a "No RP2 price" chip on the
+freezer cell / vending row. `App\Services\ProductMapping\MissingSellingPrices` is the rule (derived on each load, chiller
+mappings skipped: their portal prices them). A warning, never a block. A price added on Product → Edit now reaches a
+freezer at once (`PushMappingMenuSync::nudgeFreezersOn`). Regression coverage: `tests/Feature/ProductMappingMissingPriceTest.php`.
+
 ## Selling prices: never edited in place, so each row records who set it
 
 Product → Edit changes an RP by deleting its `selling_prices` row and adding a new one. So a row's
@@ -1252,7 +1261,9 @@ mapping / returned / backfill):
   failure (e.g. the deploy gap before the table exists) serves the menu with no badge.
 - **A freezer learns of a mapping edit from `SmartFreezerCatalogPush`**, which selects freezers by `machine_type`
   (2026-11-16). It used to select model "Smart Vend", which no freezer has (all are "SCF 338"), so a planogram edit
-  reached a freezer only at its next reconnect or reboot (bench 2009). `PushMappingMenuSync` stays vending-only.
+  reached a freezer only at its next reconnect or reboot (bench 2009). `PushMappingMenuSync`'s own job stays vending-only;
+  a PRODUCT change (price, name, photo: `scheduleForProducts`) also paces a `menu_auto` re-read to active freezers
+  carrying it (2026-12-05, `nudgeFreezersOn`).
 Regression coverage: `tests/Feature/NewSkuBadgeTest.php`, `tests/Feature/NewSkuBackfillTest.php`.
 
 ## Freezer stock cap: the kiosk never sells more than mark1 counts
