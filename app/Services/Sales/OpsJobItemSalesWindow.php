@@ -101,9 +101,10 @@ class OpsJobItemSalesWindow
 
     private static function hasTxnCountColumn(): bool
     {
-        static $has = null;
+        // Only a yes is kept: a long-running worker started before the migration must see the column once it exists.
+        static $has = false;
 
-        return $has ??= Schema::hasColumn('ops_job_items', 'acc_total_txn_count');
+        return $has = $has || Schema::hasColumn('ops_job_items', 'acc_total_txn_count');
     }
 
     public static function timeColumnFor(?Vend $vend): string
