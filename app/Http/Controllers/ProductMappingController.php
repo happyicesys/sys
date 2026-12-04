@@ -716,7 +716,8 @@ class ProductMappingController extends Controller
      * When converting an existing mapping TO smart, seed basket_layout_json from
      * the channel codes already bound so the grid opens fully shaped — a code
      * like "64" means basket 6 needs 4 divisions. Baskets with no items fall
-     * back to 2 divisions (the create-time default). Converting back to vending
+     * back to the create-time default (4). A code past division 4 ("15") is refused:
+     * a basket has 4 physical slots at most. Converting back to vending
      * leaves the layout untouched (harmless; the vending editor ignores it).
      */
     /**
@@ -903,7 +904,13 @@ class ProductMappingController extends Controller
         $this->assertPresetUpcomingCompatible($productMapping);
 
         if ($productMapping->is_smart && empty($productMapping->basket_layout_json)) {
-            $productMapping->basket_layout_json = $this->deriveBasketLayout($productMapping->productMappingItems);
+            $derived = $this->deriveBasketLayout($productMapping->productMappingItems);
+            // Brian, 2026-12-04: a basket has 4 physical slots at most. A vending code such as "15" would make a fifth.
+            $tooMany = collect($derived)->filter(fn ($b) => FreezerBasketLayout::breaksSlotRule($b['divisions'], 0))->pluck('basket');
+            if ($tooMany->isNotEmpty()) {
+                throw ValidationException::withMessages(['is_smart' => __('Cannot convert to Smart Freezer: basket :baskets would have more than :max divisions. Move those channels in the vending table first.', ['baskets' => $tooMany->implode(', '), 'max' => FreezerBasketLayout::MAX_SLOTS])]);
+            }
+            $productMapping->basket_layout_json = $derived;
         }
 
         $productMapping->save();
