@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Accounts\AccountsController;
 use App\Http\Controllers\Api\V1\VendDataController;
 use App\Http\Controllers\ApkReleaseController;
 use App\Http\Controllers\ApkSettingController;
@@ -1589,6 +1590,19 @@ Route::middleware(['auth', 'cors'])->controller(\App\Http\Controllers\SmartFreez
     Route::post('/link', 'link')->name('.link');
     Route::post('/library/{sku}/dismiss', 'dismiss')->name('.dismiss');
     Route::post('/library/{sku}/restore', 'restore')->name('.restore');
+});
+
+/*
+| GST & Reconciliation (Brian, 2026-12-05): one page, tabs GST · Files · Settings.
+| Permission gating lives in AccountsController's constructor; HIPL staff only.
+*/
+Route::middleware(['auth', 'cors'])->prefix('accounts')->name('accounts')->group(function () {
+    Route::get('/', [AccountsController::class, 'index']);
+    Route::post('/files', [AccountsController::class, 'upload'])->name('.files');
+    Route::post('/refresh', [AccountsController::class, 'refresh'])->name('.refresh');
+    Route::post('/nets-days/{date}/complete', [AccountsController::class, 'confirmDayComplete'])->name('.nets-day.complete');
+    Route::delete('/nets-days/{date}/complete', [AccountsController::class, 'undoDayComplete'])->name('.nets-day.undo');
+    Route::post('/gst-terms', [AccountsController::class, 'storeTerm'])->name('.gst-terms.store');
 });
 
 /*

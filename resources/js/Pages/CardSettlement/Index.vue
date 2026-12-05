@@ -190,6 +190,12 @@
                         >
                           {{ statusLabels[report.status] || report.status }}
                         </span>
+                        <!-- Every line already in an earlier file: a second copy, it counted nothing (NetsFileCoverage::isDuplicateFile). -->
+                        <span
+                          v-if="report.purchase_rows > 0 && report.duplicate_count >= report.purchase_rows"
+                          class="mt-1 block text-xs font-semibold text-amber-700"
+                          :title="$t('Every line of this file was already in an earlier file, so it counted nothing.')"
+                        >{{ $t('Duplicate file') }}</span>
                       </TableData>
                       <TableData :currentIndex="reportIndex" :totalLength="reports.length" inputClass="text-center">
                         {{ report.purchase_rows }}

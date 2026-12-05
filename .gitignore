@@ -34,3 +34,6 @@ debug_scripts/
 /public/vendor/
 # per-machine Claude Code launch config
 /.claude/
+
+# Bank reconciliation plan: carries bank-statement figures, kept local only (2026-12-05)
+/BANK_RECONCILIATION_PLAN_*.md

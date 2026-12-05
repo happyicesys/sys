@@ -112,7 +112,7 @@ class DirtyDaysReconcileTest extends TestCase
             ->expectsOutputToContain('Dirty days (2): 2026-08-20, 2026-09-01')
             ->assertSuccessful();
 
-        Bus::assertChained([StoreVendsRecord::class, ProcessGpMetricsDay::class, StoreVendProductRecords::class, ClearDirtyDay::class]);
+        Bus::assertChained([StoreVendsRecord::class, ProcessGpMetricsDay::class, StoreVendProductRecords::class, \App\Jobs\Reconciliation\RebuildAccountingDayTotals::class, ClearDirtyDay::class]);
         Bus::assertDispatchedTimes(StoreVendsRecord::class, 2);
         // The command itself clears nothing: the chain's tail does, once the rebuild succeeded.
         $this->assertSame(['2026-08-20', '2026-09-01'], $r->days());

@@ -99,6 +99,7 @@ const navigation = computed(() => [
             {name: tk('Refund Requests'), href: '/refunds', permission: 'read refunds'},
             {name: tk('Refund Settlement'), href: '/refund-settlements', permission: 'read refunds'},
             {name: tk('Card Settlement'), href: '/card-settlements', permission: 'read card-settlements'},
+            {name: tk('GST & Reconciliation'), href: '/accounts', permission: 'read bank-reconciliations'},
             {name: tk('AI Recognition'), href: '/ai-recognition', permission: 'read ai-recognition'},
         ]
     },

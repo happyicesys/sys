@@ -1540,6 +1540,43 @@ Brian 2026-09-28) follows each sale machine → rail → bank. All rules live in
 - Permission `transactions-revenue-settlement` (read, export): superadmin,
   admin, supervisor. Regression coverage: `tests/Feature/TxnRevenueSettlementTest.php`.
 
+## GST & Reconciliation: the quarter's F5 figures, and what must be in before filing
+
+Transactions → **GST & Reconciliation** (`/accounts`, Brian 2026-12-05; plan `BANK_RECONCILIATION_PLAN_2026-12-03.md`, kept OUT of git on purpose: it carries bank-statement figures).
+One page, a quarter picker, tabs GST · Files · Settings, worded for a non-accountant. Phase 1 = the GST figures and the
+NETS file check; the bank statement match (Omise live, NETS and T05 receivables) is phase 2 and not built.
+- **Quarters are calendar quarters, due the end of the next month** (`GstQuarter`; Q1 Jan–Mar is due 30 Apr).
+- **`accounting_day_totals` is the only source of the figures**, rebuilt per day by `DayTotalsBuilder` (its only writer,
+  delete + insert) in the rollup recipe (`RollupRebuilder`, so a late TRADE or a NETS sync refreshes it), nightly at
+  03:20 for the last 3 days, and by Refresh on the page. Never the basket `revenue` column (GST 0 on baskets): GST is
+  worked out from what customers paid. Counted: settled, not refunded, live machine, sale code or basket (`sale`); a
+  failed single vend on card or QR whose money was kept (`failed_kept`), unless a later retained-credit sale used it
+  (`retained_credit_settles_txn_id`, else it counts twice); manual refunds paid (PayNow, PayPal, e-wallet / bank) on the
+  day paid, subtracted. A failed cash vend is out (coins go back); automatic refunds are out (`is_refunded`).
+- **GST = net × rate ÷ (100 + rate), once per rate on the period's total** (`GstReturn::gstIn`, integer cents, half away
+  from zero), never summed from rounded rows: the months may differ from the quarter by a cent, said on the page. Box 1
+  = standard-rated before GST, Box 2 zero-rated, Box 3 exempt, Box 6 output tax; Boxes 5 and 7 come from the
+  accounting software.
+- **Which operator is on our return is a dated rule, never edited** (`operator_gst_terms`: standard + rate, zero_rated,
+  exempt, not_our_sale, undecided; a change = a new row from a later date, the same date is refused). Each day takes the
+  rule in force that day; no rule = not on the return. An `undecided` operator with sales blocks "Ready to file". An
+  operator whose rule changes inside a quarter shows in each list with only that rule's days (XO undecided in October,
+  on the return from November). Set on
+  the Settings tab, permission `accounting-settings` (superadmin only). Seeded on SG by `accounting:seed-gst-terms
+  --apply` (HIPL, HIMD, HIESG, UL-ST, HI-SCF standard 9%; XO, MSW undecided, from 2024-01-01; only operators with no rule).
+- **NETS file check** (`NetsFileCoverage`): every day from the first NETS file ever to yesterday needs a synced file.
+  A day is missing, not synced, or incomplete when a product group has under a quarter of its 28-day median lines
+  (median ≥ 20; 28 Oct 2026 had 32 Scheme Credit/Debit lines against ~1,100–2,200). A person can answer "It is
+  complete" (`reconciliation_notes`, kind `nets_day_complete`; undo deletes it). Flags are derived, so a later file
+  clears them; notes are a person's answers.
+- **A file already in is refused, never stored twice** (`card_settlement_reports.file_sha1`, checked by
+  `CardSettlementUpload`, the one way a settlement file enters, used by Card Settlement and the Files tab). Reports
+  from before: `card-settlement:backfill-file-hashes --apply`. A report whose every purchase line was a duplicate
+  reads "Duplicate file" on Card Settlement and counts nothing.
+- **Access**: `bank-reconciliations` (read, update: superadmin, admin), and HIPL users only (the figures are
+  HIPL's GST return; any other operator gets 403 even with the permission).
+Regression coverage: `tests/Feature/GstReconciliationTest.php`.
+
 ## Smart Freezer videos + AI recognition (Zijia)
 
 **The supplier's name never reaches a browser** (Brian, 2026-12-03: freezers may be shared with other operators). Screens,

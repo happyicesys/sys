@@ -1094,6 +1094,22 @@ class RolePermissionSyncSeeder extends Seeder
                 ['superadmin', 'admin', 'supervisor'],
             ],
 
+            // GST & Reconciliation (Transactions menu, Brian 2026-12-05): the quarter's GST figures,
+            // the NETS file calendar and the to-do list. HIPL staff only (the controller checks the
+            // viewer's operator too). No accountant role exists yet; add one here if the accountant
+            // gets a login. Uploading a file there still needs `create card-settlements`.
+            [
+                'bank-reconciliations',
+                ['read', 'update'],
+                ['superadmin', 'admin'],
+            ],
+            // Its Settings tab: which operators are on the return and at what GST rate. Brian only.
+            [
+                'accounting-settings',
+                ['read', 'update'],
+                ['superadmin'],
+            ],
+
             // Card Settlement (NETS terminal reconcile): upload the acquirer's
             // daily report, match against vend_transactions, sync the stamp.
             // HappyIce finance/admin staff only — own permission set so the

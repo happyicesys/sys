@@ -3,6 +3,7 @@
 namespace App\Services\Sales;
 
 use App\Jobs\ProcessGpMetricsDay;
+use App\Jobs\Reconciliation\RebuildAccountingDayTotals;
 use App\Jobs\Sales\ClearDirtyDay;
 use App\Jobs\StoreVendProductRecords;
 use App\Jobs\StoreVendsRecord;
@@ -49,13 +50,15 @@ class RollupRebuilder
         return count($days);
     }
 
-    /** @return array<int, object> the three day-level rollups, in the order they run */
+    /** @return array<int, object> the day-level rollups, in the order they run */
     public function jobsFor(string $day, int $chunk = self::DEFAULT_CHUNK): array
     {
         return [
             new StoreVendsRecord($day, $day, true),
             new ProcessGpMetricsDay($day, $chunk),
             new StoreVendProductRecords($day, $day),
+            // GST & Reconciliation's day totals follow the same days (2026-12-05).
+            new RebuildAccountingDayTotals($day),
         ];
     }
 }

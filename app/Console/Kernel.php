@@ -227,6 +227,9 @@ class Kernel extends ConsoleKernel
             ->appendOutputTo(storage_path('logs/locked-summary-audit.log'));
         $schedule->command('reconcile:sales-rollups --days=14')->dailyAt('02:15')->withoutOverlapping();
         $schedule->command('reconcile:sales-rollups --days=45')->weeklyOn(0, '02:45')->withoutOverlapping();
+        // GST & Reconciliation day totals: the rollup recipe rebuilds the days whose sales moved, but a
+        // refund paid today moves no sale, so the last few days are rebuilt every night too.
+        $schedule->command('accounting:rebuild-day-totals --days=3')->dailyAt('03:20')->withoutOverlapping();
         // NETS-orphan sales that may double-count a late TRADE (report only; a
         // human merges them on the report page).
         $schedule->command('card-settlement:orphans-audit')->weeklyOn(1, '03:30')->withoutOverlapping()

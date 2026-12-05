@@ -61,6 +61,7 @@ class CardSettlementSyncTest extends TestCase
             \App\Jobs\StoreVendsRecord::class,
             \App\Jobs\ProcessGpMetricsDay::class,
             \App\Jobs\StoreVendProductRecords::class,
+            \App\Jobs\Reconciliation\RebuildAccountingDayTotals::class,
         ]);
         \Illuminate\Support\Facades\Bus::assertDispatchedTimes(\App\Jobs\StoreVendsRecord::class, 2);
     }

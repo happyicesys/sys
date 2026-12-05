@@ -12,6 +12,7 @@ use App\Models\VendTransaction;
 use App\Services\CardSettlement\CardSettlementOrphanSales;
 use App\Services\CardSettlement\CardSettlementSyncService;
 use App\Services\CardSettlement\CardSettlementUnsyncService;
+use App\Services\CardSettlement\CardSettlementUpload;
 use App\Services\CardSettlement\CardTerminalBindingService;
 use App\Services\CardSettlement\ParserRegistry;
 use App\Services\CardSettlement\TerminalMoveSuggestions;
@@ -21,7 +22,6 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 
 /**
@@ -99,35 +99,12 @@ class CardSettlementController extends Controller
         ]);
 
         $file = $request->file('file');
+        $upload = app(CardSettlementUpload::class);
+        if ($copy = $upload->existingCopy($file)) {
+            return back()->withErrors(['file' => CardSettlementUpload::refusal($copy)]);
+        }
 
-        // Private object storage (DO Spaces / S3), never the public app disk:
-        // a settlement report is finance data. It is only ever served through
-        // the authed download route below, so full_url points there.
-        $disk = CardSettlementReport::storageDisk();
-        $dir = config('card_settlement.storage_folder', 'card-settlements');
-        $extension = strtolower($file->getClientOriginalExtension() ?: 'csv');
-        $storedPath = Storage::disk($disk)->putFileAs(
-            $dir,
-            $file,
-            now()->format('Ymd_His').'_'.Str::random(8).'.'.$extension
-        );
-
-        $report = CardSettlementReport::create([
-            'provider' => $validated['provider'],
-            'original_filename' => $file->getClientOriginalName(),
-            'storage_disk' => $disk,
-            'status' => CardSettlementReport::STATUS_UPLOADED,
-            'uploaded_by' => auth()->id(),
-        ]);
-
-        $report->attachments()->create([
-            'full_url' => route('card-settlements.download', $report->id),
-            'local_url' => $storedPath,
-            'name' => $file->getClientOriginalName(),
-            'type' => 'card-settlement-report',
-        ]);
-
-        MatchCardSettlementReport::dispatch($report->id);
+        $report = $upload->store($file, $validated['provider'], auth()->id());
 
         return redirect()->route('card-settlements.show', $report->id)
             ->with('message', __('Report uploaded — matching runs in the background, refresh in a moment.'));

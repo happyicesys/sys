@@ -22,6 +22,7 @@ class CardSettlementReport extends Model
         'provider',
         'merchant_account',
         'original_filename',
+        'file_sha1',
         'storage_disk',
         'cutover_date',
         'report_generated_at',
