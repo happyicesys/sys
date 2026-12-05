@@ -25,7 +25,7 @@ return [
         'check_model' => env('WELCOME_SKETCH_CHECK_MODEL', 'claude-opus-5-5'),
         'check_effort' => env('WELCOME_SKETCH_CHECK_EFFORT', 'low'),
         'check_timeout_seconds' => (int) env('WELCOME_SKETCH_CHECK_TIMEOUT', 60),
-        // Free fallback (RembgCutout): background removed, finished as a white-outlined sticker.
+        // Free fallback (RembgCutout): background removed, the product alone on a transparent background.
         // Used when no image model is configured or its drawing fails. Missing binary = off.
         'rembg_bin' => env('WELCOME_SKETCH_REMBG_BIN', '/home/forge/.local/bin/rembg'),
         'rembg_model' => env('WELCOME_SKETCH_REMBG_MODEL', 'isnet-general-use'),

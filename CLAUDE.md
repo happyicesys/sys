@@ -1854,9 +1854,18 @@ upload; a duplicated code resolves to the freezer-planogram product), **generate
 config `smart_freezer.welcome_sketch`, inert without `OPENAI_API_KEY`), **upload** (Product → Edit →
 Freezer Welcome Sketch), and **cutout** — the free fallback when no model key is set or its drawing
 fails: rembg (MIT, `RembgCutout`, CLI at `/home/forge/.local/bin/rembg` installed with uv, model in
-`/home/forge/.rembg`, ~7 s / 1.2 GB per photo on prod) removes the background and `sticker()` adds a white
-outline + soft shadow. A cut-out made only because no key was set is upgraded to a drawn sketch once
-`OPENAI_API_KEY` exists (next save / hourly sweep). Automatic drawing is queued (`GenerateProductWelcomeSketch`, `low`, one try) when a
+`/home/forge/.rembg`, ~7 s / 1.2 GB per photo on prod) removes the background and `finishCutout()` trims it:
+the product alone, nothing added. A cut-out made only because no key was set is upgraded to a drawn sketch once
+`OPENAI_API_KEY` exists (next save / hourly sweep). **Every draft has a transparent background** (Brian,
+2026-12-05: the cut-outs came out as a white box and staff had to upload a transparent PNG by hand). Until then
+`sticker()` grew a white outline from the alpha mask, and prod's ImageMagick 6 (Ubuntu 20.04) hands that mask
+back inverted, so the "outline" filled the whole box. Never separate the alpha channel there again; local
+ImageMagick 7 hides the bug. `hasTransparentBackground()` (a corner see-through, < 97 % opaque, judged before the trim)
+gates it: a cut-out still on its photo background fails with the reason, and a model drawing on a solid background is
+cut out by rembg first, or refused without it. Live cut-outs from before: `products:welcome-sketches --redo-cutouts
+[--dry-run]` (automatic reason `cutout_redo`, goes live by itself, never over a person's pick or upload). Prod's
+OpenAI key has answered "The model 'gpt-image-1' does not exist" on every draw since at least 2026-11-25, so every
+draft there is a cut-out until `WELCOME_SKETCH_MODEL` names a model that key can use. Automatic drawing is queued (`GenerateProductWelcomeSketch`, `low`, one try) when a
 product is created with a photo, gets a new photo, or is a freezer product saved without a sketch, and by
 the hourly `products:welcome-sketches --missing-freezer` sweep (a product just added to a mapping). Rules:
 each paid call happens once (the version's pending → generating claim; redis `retry_after` is shorter than a

@@ -473,7 +473,7 @@ class ProductWelcomeSketchTest extends TestCase
         $this->assertNull($vendingOnly->welcomeSketch()->first());
     }
 
-    public function test_without_an_image_model_a_photo_cut_out_sticker_is_made_and_upgraded_later(): void
+    public function test_without_an_image_model_a_transparent_photo_cut_out_is_made_and_upgraded_later(): void
     {
         $this->generator->configured = false;
         $this->cutouts->available = true;
@@ -489,8 +489,9 @@ class ProductWelcomeSketchTest extends TestCase
         $image = new Imagick;
         $image->readImageBlob(Storage::get($sketch->path));
         $this->assertSame('WEBP', $image->getImageFormat());
-        // The white sticker outline sits just outside the product's edge.
-        $this->assertTrue(self::hasWhiteOutline($image), 'finished with a white outline');
+        // Brian, 2026-12-05: the product alone on a transparent background, no white outline or box.
+        $this->assertTrue(self::firstOpaqueIsProduct($image), 'no white outline around the product');
+        $this->assertTrue(ProductWelcomeSketchService::hasTransparentBackground(Storage::get($sketch->path)));
 
         // Same photo, still no model: nothing more to do.
         $this->assertNull($this->service()->requestAfterSave($product->fresh(), null));
@@ -519,21 +520,110 @@ class ProductWelcomeSketchTest extends TestCase
         $this->assertNull($this->service()->requestAfterSave($product->fresh(), null), 'a model failure on this photo is not re-paid on every save');
     }
 
-    private static function hasWhiteOutline(Imagick $image): bool
+    /** Walking in from the left on each row, the first opaque pixel is the product's red, never a white outline. */
+    private static function firstOpaqueIsProduct(Imagick $image): bool
     {
         $w = $image->getImageWidth();
         $h = $image->getImageHeight();
-        // Walk in from the left edge on the middle row: the first opaque pixel is the white outline.
-        for ($x = 0; $x < $w; $x++) {
-            $px = $image->getImagePixelColor($x, intdiv($h, 2));
-            if ($px->getColorValue(Imagick::COLOR_ALPHA) > 0.9) {
-                return $px->getColorValue(Imagick::COLOR_RED) > 0.94
-                    && $px->getColorValue(Imagick::COLOR_GREEN) > 0.94
-                    && $px->getColorValue(Imagick::COLOR_BLUE) > 0.94;
+        foreach ([intdiv($h, 4), intdiv($h, 2), intdiv(3 * $h, 4)] as $y) {
+            for ($x = 0; $x < $w; $x++) {
+                $px = $image->getImagePixelColor($x, $y);
+                if ($px->getColorValue(Imagick::COLOR_ALPHA) > 0.9) {
+                    if ($px->getColorValue(Imagick::COLOR_GREEN) > 0.5) {
+                        return false;
+                    }
+                    break;
+                }
             }
         }
 
-        return false;
+        return true;
+    }
+
+    /** The product on a solid white photo background: what a failed background removal looks like. */
+    public static function onWhite(int $w = 1024, int $h = 1024): string
+    {
+        $image = new Imagick;
+        $image->readImageBlob(self::png($w, $h));
+        $image->setImageBackgroundColor(new ImagickPixel('white'));
+        $image = $image->mergeImageLayers(Imagick::LAYERMETHOD_FLATTEN);
+        $image->setImageFormat('png');
+
+        return $image->getImageBlob();
+    }
+
+    public function test_a_cut_out_that_kept_its_background_is_never_stored_as_a_white_box(): void
+    {
+        $this->generator->configured = false;
+        $this->cutouts->available = true;
+        $this->cutouts->image = self::onWhite(600, 800);
+        $product = $this->product('C-3');
+
+        $this->service()->requestAfterSave($product, null, 'created');
+        $this->runQueued();
+
+        $version = ProductWelcomeSketchVersion::query()->where('product_id', $product->id)->sole();
+        $this->assertSame(ProductWelcomeSketch::STATUS_FAILED, $version->status);
+        $this->assertStringContainsString('solid background', $version->last_error);
+        $this->assertNull($version->path);
+        $this->assertFalse((bool) $product->welcomeSketch()->first()?->hasDrawing(), 'nothing went to the freezers');
+    }
+
+    public function test_a_model_drawing_on_a_solid_background_is_cut_out_before_it_is_kept(): void
+    {
+        $this->cutouts->available = true;
+        $this->generator->image = self::onWhite();
+        $product = $this->product('C-4');
+
+        $this->service()->requestAfterSave($product, null);
+        $this->runQueued();
+
+        $sketch = $this->live($product);
+        $this->assertSame([ProductWelcomeSketch::STATUS_READY, ProductWelcomeSketch::SOURCE_GENERATED, null],
+            [$sketch->status, $sketch->source, $sketch->last_error]);
+        $this->assertSame(1, $this->cutouts->calls, 'the drawing went through background removal');
+        $this->assertTrue(ProductWelcomeSketchService::hasTransparentBackground(Storage::get($sketch->path)));
+    }
+
+    public function test_a_model_drawing_on_a_solid_background_without_rembg_is_not_kept(): void
+    {
+        $this->generator->image = self::onWhite();
+        $product = $this->product('C-5');
+
+        $this->service()->requestAfterSave($product, null);
+        $this->runQueued();
+
+        $version = ProductWelcomeSketchVersion::query()->where('product_id', $product->id)->sole();
+        $this->assertSame(ProductWelcomeSketch::STATUS_FAILED, $version->status);
+        $this->assertStringContainsString('solid background', $version->last_error);
+    }
+
+    public function test_redo_cutouts_replaces_old_live_cut_outs_but_never_a_persons_pick(): void
+    {
+        $this->generator->configured = false;
+        $this->cutouts->available = true;
+        $old = $this->product('R-1');
+        $picked = $this->product('R-2');
+        $this->travelTo(now()->setDate(2026, 12, 2));
+        foreach ([$old, $picked] as $product) {
+            $this->service()->requestAfterSave($product, null, 'created');
+            $this->runQueued();
+        }
+        ProductWelcomeSketch::query()->where('product_id', $picked->id)->update(['selected_by' => 1, 'selected_at' => now()]);
+        $before = $this->live($old)->version_id;
+        $this->travelBack();
+
+        $this->artisan('products:welcome-sketches --redo-cutouts --dry-run')->expectsOutputToContain("Would redo: {$old->id}")->assertSuccessful();
+        $this->assertSame(2, ProductWelcomeSketchVersion::query()->count(), 'a dry run queues nothing');
+
+        $this->artisan('products:welcome-sketches --redo-cutouts')->expectsOutputToContain("Queued redo: {$old->id}")->assertSuccessful();
+        $this->runQueued();
+
+        $live = $this->live($old);
+        $this->assertNotSame($before, $live->version_id, 'the redo went live by itself');
+        $this->assertSame(ProductWelcomeSketchService::REASON_CUTOUT_REDO, $live->reason);
+        $this->assertSame(1, ProductWelcomeSketchVersion::query()->where('product_id', $picked->id)->count(), 'a person\'s pick is left alone');
+        $this->artisan('products:welcome-sketches --redo-cutouts')->expectsOutputToContain('Queued redo: none')->assertSuccessful();
     }
 
     public function test_a_new_sketch_nudges_its_freezers_once_to_re_read_the_menu(): void
@@ -622,8 +712,15 @@ class FakeCutoutMaker implements CutoutMaker
         return 'rembg:fake';
     }
 
+    public int $calls = 0;
+
+    /** What the next cut-out returns (default: the product on a transparent canvas). */
+    public ?string $image = null;
+
     public function cutout(string $photo): string
     {
-        return ProductWelcomeSketchTest::png(600, 800);
+        $this->calls++;
+
+        return $this->image ?? ProductWelcomeSketchTest::png(600, 800);
     }
 }

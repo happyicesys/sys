@@ -30,9 +30,13 @@ use Throwable;
  *  - Draw (a person on Product → Edit, 1–MAX_PER_DRAW at a time): the drawings wait in the album and
  *    go live only when someone presses Use — or at once when the product has no drawing yet.
  *  - Cut-out: when no image model is configured, or its drawing fails, the photo's background is
- *    removed by rembg (CutoutMaker, open source, on our server) and finished as a white-outlined
- *    sticker. A cut-out made only because no model was configured is upgraded to a real sketch once
- *    one is (the next save or the hourly sweep).
+ *    removed by rembg (CutoutMaker, open source, on our server): the product alone on a transparent
+ *    background, nothing added (Brian, 2026-12-05: the white-outlined sticker came out as a white
+ *    box on prod). A cut-out made only because no model was configured is upgraded to a real
+ *    sketch once one is (the next save or the hourly sweep).
+ *  - Every drawing and cut-out has a transparent background (Brian, 2026-12-05): a model drawing
+ *    that comes back on a solid background is cut out by rembg first, and an image whose corners
+ *    are still opaque is never stored (the version fails and says why).
  *  - Upload: a person's own drawing on Product → Edit — live at once.
  *
  * A drawn entry is then checked against its photo (SketchChecker, inert until ANTHROPIC_API_KEY is
@@ -53,6 +57,12 @@ class ProductWelcomeSketchService
 
     /** A freezer is nudged to re-read its menu this long after its first new sketch (debounce). */
     public const NUDGE_DELAY_SECONDS = 90;
+
+    /** Cut-outs finished before this were white-outlined stickers (a white box on prod); see redoLiveCutouts. */
+    public const CUTOUT_FIXED_AT = '2026-12-06 00:00:00';
+
+    /** The reason on a redo of such a cut-out (automatic: it goes live by itself). */
+    public const REASON_CUTOUT_REDO = 'cutout_redo';
 
     /** Drawings one press of Draw may ask for (each is a paid image request). */
     public const MAX_PER_DRAW = 4;
@@ -422,6 +432,39 @@ class ProductWelcomeSketchService
         return $queued;
     }
 
+    /**
+     * Redo every LIVE cut-out made before the fix (`products:welcome-sketches --redo-cutouts`): the
+     * white-outlined sticker of that time came out as a white box on prod. A person's pick or upload is
+     * left alone, so is a product with a drawing already waiting or one already redone. Queued as an automatic request, so the
+     * new one goes live by itself.
+     *
+     * @return list<int> product ids queued (or that would be, on a dry run)
+     */
+    public function redoLiveCutouts(bool $dryRun = false): array
+    {
+        if (! $this->canDraw()) {
+            return [];
+        }
+        $queued = [];
+        $live = ProductWelcomeSketch::query()->where('source', ProductWelcomeSketch::SOURCE_CUTOUT)
+            ->where('generated_at', '<', self::CUTOUT_FIXED_AT)->orderBy('product_id')->get();
+        foreach ($live as $sketch) {
+            if ($sketch->isCurated() || $sketch->reason === self::REASON_CUTOUT_REDO) {
+                continue;
+            }
+            $product = Product::withoutGlobalScopes()->with('thumbnail')->find($sketch->product_id);
+            if ($product === null || $this->photoUrl($product) === null || $this->inFlightCount($product->id) > 0) {
+                continue;
+            }
+            if (! $dryRun) {
+                $this->queue($product, self::REASON_CUTOUT_REDO, null);
+            }
+            $queued[] = $product->id;
+        }
+
+        return $queued;
+    }
+
     /** Queued or being drawn, and not abandoned (a worker killed mid-call leaves `generating`). */
     public static function inFlight(ProductWelcomeSketchVersion $version): bool
     {
@@ -473,7 +516,9 @@ class ProductWelcomeSketchService
             $modelError = null;
             if ($this->generator->isConfigured()) {
                 try {
-                    $drawing = $this->generator->generate($photo, (string) $product->name, $this->styleReferences(), $version->instructions);
+                    $drawing = $this->transparentDrawing(
+                        $this->generator->generate($photo, (string) $product->name, $this->styleReferences(), $version->instructions)
+                    );
                     $this->storeVersion($version, $product, $drawing, ProductWelcomeSketch::SOURCE_GENERATED, $origin + [
                         'model' => $this->generator->model(),
                     ]);
@@ -489,10 +534,10 @@ class ProductWelcomeSketchService
             if (! $this->cutouts->isAvailable()) {
                 throw new SketchGenerationException($modelError ?? 'Nothing can draw sketches on this server.');
             }
-            // Free fallback: the photo cut out and finished as a sticker. `last_error` keeps why the
-            // model was not used (null = no model configured, so it is upgraded once one is).
-            $sticker = self::sticker($this->cutouts->cutout($photo), (int) config('smart_freezer.welcome_sketch.max_px', 512));
-            $this->storeVersion($version, $product, $sticker, ProductWelcomeSketch::SOURCE_CUTOUT, $origin + [
+            // Free fallback: the photo cut out, on a transparent background. `last_error` keeps why
+            // the model was not used (null = no model configured, so it is upgraded once one is).
+            $cutout = self::finishCutout($this->cutouts->cutout($photo), (int) config('smart_freezer.welcome_sketch.max_px', 512));
+            $this->storeVersion($version, $product, $cutout, ProductWelcomeSketch::SOURCE_CUTOUT, $origin + [
                 'model' => $this->cutouts->name(),
                 'last_error' => $modelError !== null ? 'Image model failed, used the photo cut-out: '.mb_substr($modelError, 0, 900) : null,
             ]);
@@ -706,56 +751,90 @@ class ProductWelcomeSketchService
     }
 
     /**
-     * A background-removed photo finished as a sticker: soft edges hardened (no ghost halo), a
-     * white outline ~3.5% of the size, a soft blue-grey shadow. Returns PNG bytes for normalise().
+     * A background-removed photo, finished: soft edges hardened (no ghost halo), trimmed and fitted
+     * within $maxPx, on a transparent background with nothing added. Returns PNG bytes for
+     * normalise(). Refuses a cut-out whose background is still there (assertTransparent, on the
+     * untrimmed canvas).
+     *
+     * The white-outlined sticker this replaced (2026-12-05) grew an outline from the alpha mask; on
+     * prod's ImageMagick 6 that mask came back inverted and the "outline" filled the whole box white.
+     * Keep this free of channel separation for the same reason.
      */
-    public static function sticker(string $cutout, int $maxPx): string
+    public static function finishCutout(string $cutout, int $maxPx): string
     {
+        // Judged on the full canvas, before the trim: a trimmed box of a square product is opaque to its corners.
+        self::assertTransparent($cutout, 'The photo\'s background could not be removed');
         try {
             $img = new Imagick;
             $img->readImageBlob($cutout);
             $img->setIteratorIndex(0);
             $img->setImageFormat('png');
             $q = Imagick::getQuantum();
+            // Symmetric around the middle, so it reads the same whether ImageMagick holds alpha or opacity.
             $img->levelImage(0.35 * $q, 1.0, 0.65 * $q, Imagick::CHANNEL_ALPHA);
             $img->trimImage(0);
             $img->setImagePage(0, 0, 0, 0);
-            $border = (int) max(4, round($maxPx * 0.035));
-            $inner = max(16, $maxPx - 2 * $border - 8);
-            $img->thumbnailImage($inner, $inner, true);
-            $w = $img->getImageWidth() + 2 * $border;
-            $h = $img->getImageHeight() + 2 * $border;
-
-            $product = new Imagick;
-            $product->newImage($w, $h, new \ImagickPixel('transparent'));
-            $product->setImageFormat('png');
-            $product->compositeImage($img, Imagick::COMPOSITE_OVER, $border, $border);
-
-            $mask = clone $product;
-            $mask->separateImageChannel(Imagick::CHANNEL_ALPHA);
-            $mask->morphology(Imagick::MORPHOLOGY_DILATE, 1, \ImagickKernel::fromBuiltIn(Imagick::KERNEL_DISK, (string) $border));
-            $mask->blurImage(0, 0.8);
-            $outline = new Imagick;
-            $outline->newImage($w, $h, new \ImagickPixel('white'));
-            $outline->setImageFormat('png');
-            $outline->setImageAlphaChannel(Imagick::ALPHACHANNEL_SET);
-            $outline->compositeImage($mask, Imagick::COMPOSITE_COPYOPACITY, 0, 0);
-
-            $shadow = clone $outline;
-            $shadow->setImageBackgroundColor(new \ImagickPixel('#0b3d5c'));
-            $shadow->shadowImage(35, 5, 0, 0);
-
-            $out = new Imagick;
-            $out->newImage($w + 24, $h + 24, new \ImagickPixel('transparent'));
-            $out->setImageFormat('png');
-            $out->compositeImage($shadow, Imagick::COMPOSITE_OVER, 2, 7);
-            $out->compositeImage($outline, Imagick::COMPOSITE_OVER, 12, 12);
-            $out->compositeImage($product, Imagick::COMPOSITE_OVER, 12, 12);
-
-            return $out->getImageBlob();
+            if ($img->getImageWidth() > $maxPx || $img->getImageHeight() > $maxPx) {
+                $img->thumbnailImage($maxPx, $maxPx, true);
+            }
+            $png = $img->getImageBlob();
+            $img->clear();
         } catch (Throwable $e) {
             throw new SketchGenerationException('The cut-out could not be finished: '.$e->getMessage(), 0, $e);
         }
+
+        return $png;
+    }
+
+    /**
+     * True when the image's background is see-through: at least one corner transparent and under
+     * 97% of its area opaque. Read from a 64 px copy, alpha only ("A" map: alpha on ImageMagick 6
+     * and 7 alike).
+     */
+    public static function hasTransparentBackground(string $bytes): bool
+    {
+        try {
+            $img = new Imagick;
+            $img->readImageBlob($bytes);
+            $img->setIteratorIndex(0);
+            if (! $img->getImageAlphaChannel()) {
+                return false;
+            }
+            $img->scaleImage(64, 64);
+            $w = $img->getImageWidth();
+            $h = $img->getImageHeight();
+            $alpha = $img->exportImagePixels(0, 0, $w, $h, 'A', Imagick::PIXEL_CHAR);
+            $img->clear();
+        } catch (Throwable) {
+            return false;
+        }
+        $opaque = count(array_filter($alpha, fn ($a) => $a > 240));
+        $corners = [$alpha[0], $alpha[$w - 1], $alpha[($h - 1) * $w], $alpha[$h * $w - 1]];
+
+        return min($corners) < 16 && $opaque < 0.97 * count($alpha);
+    }
+
+    private static function assertTransparent(string $bytes, string $what): void
+    {
+        if (! self::hasTransparentBackground($bytes)) {
+            throw new SketchGenerationException("{$what}: the image still has a solid background, so it was not kept.");
+        }
+    }
+
+    /**
+     * A model drawing on a transparent background as asked is kept as it is. One that came back on
+     * a solid background is cut out by rembg; without rembg, or when that fails, it is refused.
+     */
+    private function transparentDrawing(string $drawing): string
+    {
+        if (self::hasTransparentBackground($drawing)) {
+            return $drawing;
+        }
+        if (! $this->cutouts->isAvailable()) {
+            throw new SketchGenerationException('The image model drew a solid background and nothing here can remove it.');
+        }
+
+        return self::finishCutout($this->cutouts->cutout($drawing), (int) config('smart_freezer.welcome_sketch.max_px', 512));
     }
 
     /** Trim the transparent margin, fit within $maxPx, encode as transparent WebP. */

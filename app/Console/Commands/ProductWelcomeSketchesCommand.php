@@ -13,7 +13,8 @@ use Illuminate\Console\Command;
  * of named products into their album (like Draw on Product → Edit). --recover puts earlier drawings
  * still in storage back into each product's album (every redraw before 2026-10-12 replaced the
  * live one and left its file behind). --check-live queues the check of drawings already on the
- * freezers; new drawings are checked as they are drawn.
+ * freezers; new drawings are checked as they are drawn. --redo-cutouts redraws the live cut-outs
+ * made before 2026-12-05, whose white sticker outline filled the whole box on prod.
  */
 class ProductWelcomeSketchesCommand extends Command
 {
@@ -22,6 +23,7 @@ class ProductWelcomeSketchesCommand extends Command
         {--product=* : product id(s) to draw a new album version for, from their current photo}
         {--recover : add earlier drawings found in storage to their product album}
         {--check-live : queue a check of every live drawn sketch not checked yet (each is a paid call)}
+        {--redo-cutouts : redo every live photo cut-out made before 2026-12-05 (white box on prod), on a transparent background}
         {--dry-run : list what would be queued, send nothing}';
 
     protected $description = 'Queue freezer welcome-sketch drawings (image model) for products';
@@ -51,6 +53,11 @@ class ProductWelcomeSketchesCommand extends Command
         if ($this->option('check-live')) {
             $ids = $sketches->queueChecksForLive($dry);
             $this->line(($dry ? 'Would check' : 'Queued checks').': '.count($ids).(count($ids) ? ' ('.implode(', ', $ids).')' : ''));
+        }
+
+        if ($this->option('redo-cutouts')) {
+            $ids = $sketches->redoLiveCutouts($dry);
+            $this->line(($dry ? 'Would redo' : 'Queued redo').': '.(count($ids) ? implode(', ', $ids) : 'none'));
         }
 
         foreach ((array) $this->option('product') as $id) {
