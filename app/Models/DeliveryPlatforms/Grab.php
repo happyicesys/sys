@@ -804,7 +804,7 @@ class Grab extends DeliveryPlatform implements DeliveryPlatformInterface
     {
         $this->verifyOauthAccessToken();
 
-        if(!$state) {
+        if (! $fromState || ! $toState) {
             throw new \Exception('State Not Found for Update Delivery State ');
         }
 

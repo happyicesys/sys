@@ -70,6 +70,23 @@ class RefundOmiseJob implements ShouldQueue
             $paymentGatewayLog->operatorPaymentGateway->key1,
             $paymentGatewayLog->operatorPaymentGateway->key2
         );
+
+        // Ask Omise first. An earlier attempt may have refunded at Omise and lost
+        // the answer (timeout), with the refund.create webhook not in yet: refunding
+        // again would then either pay twice or fail and report a refund that
+        // happened as failed. Omise's record is the truth; unreadable = try later.
+        $charge = $newObj->getCharge($paymentGatewayLog->ref_id, 15);
+        if ($charge->failed()) {
+            throw new \RuntimeException('Omise charge read failed before refund: HTTP '.$charge->status());
+        }
+        $chargeAmount = (int) $charge->json('amount');
+        if ($chargeAmount > 0 && (int) $charge->json('refunded_amount') >= $chargeAmount) {
+            app(\App\Services\Refund\OmiseRefundRecorder::class)
+                ->record($paymentGatewayLog, $charge->json(), $this->source ?: AutoRefundSource::OMISE_MANUAL);
+
+            return;
+        }
+
         $response = $newObj->refundCharge([
             'metadata' => [
                 'order_id' => $this->orderId,
