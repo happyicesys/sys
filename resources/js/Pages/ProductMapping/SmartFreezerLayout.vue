@@ -730,7 +730,7 @@ function arrange(basket, slots) {
   })
 }
 
-// The Divisions stepper counts physical slots (Brian's "divisions", 2026-12-04): up to 4, or 3 once one is shared.
+// The Divisions stepper counts physical slots (Brian's "divisions", 2026-12-04): up to 5 (2026-12-07), or 3 once one is shared.
 function slotRuleText() {
   return t('Up to :max divisions, or up to :shared when any division holds two SKUs.', { max: MAX_SLOTS, shared: MAX_SLOTS_WHEN_SHARED })
 }

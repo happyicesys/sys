@@ -128,11 +128,11 @@ class ProductMappingBasketLayoutScopeTest extends TestCase
         $this->assertSame([1 => 2, 2 => 4, 3 => 4, 4 => 4, 5 => 4, 6 => 4], $layout);
     }
 
-    /** Brian, 2026-12-04: a basket has 4 physical slots at most, so a vending code past division 4 cannot become one. */
-    public function test_converting_refuses_a_code_past_the_fourth_division(): void
+    /** Brian, 2026-12-07: a basket has 5 physical slots at most (4 before), so a vending code past division 5 cannot become one. */
+    public function test_converting_refuses_a_code_past_the_fifth_division(): void
     {
         $mapping = $this->mapping(Vend::MACHINE_TYPE_VENDING_MACHINE, null);
-        $mapping->productMappingItems()->create(['channel_code' => '15', 'product_id' => \App\Models\Product::create(['code' => 'CC-05', 'name' => 'Fifth'])->id, 'sequence' => 1]);
+        $mapping->productMappingItems()->create(['channel_code' => '16', 'product_id' => \App\Models\Product::create(['code' => 'CC-06', 'name' => 'Sixth'])->id, 'sequence' => 1]);
 
         $this->post('/product-mappings/'.$mapping->id.'/toggle-smart')->assertSessionHasErrors('is_smart');
 

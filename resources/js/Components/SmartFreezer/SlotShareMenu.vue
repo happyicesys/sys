@@ -1,6 +1,6 @@
 <template>
   <!-- A slot with one SKU: share it with a new division, or with the slot on its right. -->
-  <Menu as="div" class="relative" v-slot="{ open }" :title="blocked ? $t('A basket with 4 divisions cannot share a slot. Remove a division first.') : null">
+  <Menu as="div" class="relative" v-slot="{ open }" :title="blocked ? $t('Only a basket of up to :max divisions can share a slot. Remove a division first.', { max: MAX_SLOTS_WHEN_SHARED }) : null">
     <MenuButton type="button" :disabled="disabled || blocked" @mousedown.stop
       class="inline-flex h-7 w-full items-center justify-center gap-1 rounded-lg border border-dashed px-2 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-40"
       :class="open ? 'border-fuchsia-400 bg-fuchsia-50 text-fuchsia-800' : 'border-slate-300 text-slate-500 hover:border-fuchsia-300 hover:text-fuchsia-700'">
@@ -29,7 +29,7 @@
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue'
 import { ArrowsRightLeftIcon, ArrowsUpDownIcon, Squares2X2Icon } from '@heroicons/vue/20/solid'
 import { t } from '@/i18n'
-import { LEFT_RIGHT, UP_DOWN } from '@/utils/freezerSlots'
+import { LEFT_RIGHT, MAX_SLOTS_WHEN_SHARED, UP_DOWN } from '@/utils/freezerSlots'
 
 defineProps({
   code: { type: String, required: true },
@@ -37,7 +37,7 @@ defineProps({
   nextCode: { type: String, default: null },
   // False when the basket already has its most divisions.
   canAdd: { type: Boolean, default: true },
-  // True when the basket may not share any slot (four divisions, Brian 2026-12-04).
+  // True when the basket may not share any slot (four or five divisions, Brian 2026-12-07).
   blocked: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
 })

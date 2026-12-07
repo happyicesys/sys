@@ -36,7 +36,7 @@
 
               The server derives is_smart from machine_type (is_smart ⟺ smart_freezer), so
               this form posts machine_type only. Smart Freezer ⇒ ProductMapping/Edit.vue
-              renders SmartFreezerLayout (6 baskets × 1-4 divisions, numeric channel codes
+              renders SmartFreezerLayout (6 baskets × 1-5 divisions, numeric channel codes
               "11","12","41"); a default basket layout is seeded server-side at create.
               Smart Chiller keeps the classic editor for now — its layout rules (multiple
               products per level) get their own editor when the citybox integration lands.
@@ -63,7 +63,7 @@
                   <input type="radio" value="smart_freezer" v-model="form.machine_type" class="mt-1" />
                   <span class="flex flex-col">
                     <span class="text-sm font-semibold text-gray-900">{{ $t('Smart Freezer') }}</span>
-                    <span class="text-xs text-gray-500">{{ $t('Basket grid (11, 12, 21…). 6 baskets × up to 4 divisions.') }}</span>
+                    <span class="text-xs text-gray-500">{{ $t('Basket grid (11, 12, 21…). 6 baskets × up to 5 divisions.') }}</span>
                   </span>
                 </label>
                 <label

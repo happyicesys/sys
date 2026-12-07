@@ -94,10 +94,12 @@ class FreezerBasketLayoutTest extends TestCase
         $this->assertEqualsWithDelta(0.55, $map['14']['x'], 1e-9);
     }
 
-    public function test_four_slots_with_nothing_shared_three_once_one_is_shared(): void
+    /** Brian, 2026-12-07: five slots with nothing shared (was four), three once one is shared. */
+    public function test_five_slots_with_nothing_shared_three_once_one_is_shared(): void
     {
         $this->assertFalse(FreezerBasketLayout::breaksSlotRule(4, 0));
-        $this->assertTrue(FreezerBasketLayout::breaksSlotRule(5, 0));
+        $this->assertFalse(FreezerBasketLayout::breaksSlotRule(5, 0));
+        $this->assertTrue(FreezerBasketLayout::breaksSlotRule(6, 0));
         $this->assertFalse(FreezerBasketLayout::breaksSlotRule(3, 3), 'three pairs = six SKUs, the most');
         $this->assertTrue(FreezerBasketLayout::breaksSlotRule(4, 1));
 

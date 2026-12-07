@@ -13,8 +13,9 @@ use App\Models\ProductMapping;
  * UP_DOWN (one behind the other: the first is up, the far half) or LEFT_RIGHT. Codes still run 11, 12, 13 …; only the
  * picture and the AI read the group. Wanted in baskets 1 and 4, the short ones, but any basket may have it.
  *
- * How many physical slots a basket may have (Brian, 2026-12-04; he calls a physical slot a "division"): up to MAX_SLOTS
- * (4) with no group, up to MAX_SLOTS_WHEN_SHARED (3) once any slot holds two. A group is two SKUs, never more. So the
+ * How many physical slots a basket may have (Brian, 2026-12-04; he calls a physical slot a "division"; 5 since
+ * 2026-12-07, his partner's call): up to MAX_SLOTS (5) with no group, up to MAX_SLOTS_WHEN_SHARED (3) once any slot holds
+ * two. So a basket of 4 or 5 never shares. A group is two SKUs, never more, so the
  * most SKUs in one basket is 6 (three pairs). `slotRuleBroken()` is the rule; the arranger and the page save refuse a
  * basket that breaks it. A stored layout that breaks it still reads and draws (`from()` does not cut it).
  *
@@ -32,8 +33,8 @@ final class FreezerBasketLayout
     /** Codes in one basket: three physical slots, two SKUs each. */
     public const MAX_DIVISIONS = 6;
 
-    /** Physical slots in a basket with no shared slot (Brian, 2026-12-04). */
-    public const MAX_SLOTS = 4;
+    /** Physical slots in a basket with no shared slot (Brian, 2026-12-07: 5; was 4 from 2026-12-04). */
+    public const MAX_SLOTS = 5;
 
     /** Physical slots in a basket once any slot holds two SKUs (Brian, 2026-12-04). */
     public const MAX_SLOTS_WHEN_SHARED = 3;

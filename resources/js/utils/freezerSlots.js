@@ -4,11 +4,12 @@
 
 export const UP_DOWN = 'up_down'
 export const LEFT_RIGHT = 'left_right'
-// A slot holds one SKU or two. Brian, 2026-12-04 (he calls a physical slot a "division"): a basket has up to
-// MAX_SLOTS slots while none is shared, and up to MAX_SLOTS_WHEN_SHARED once any slot holds two; so at most 6 codes.
+// A slot holds one SKU or two. Brian, 2026-12-04 (he calls a physical slot a "division"; 5 since 2026-12-07): a basket
+// has up to MAX_SLOTS slots while none is shared, and up to MAX_SLOTS_WHEN_SHARED once any slot holds two; so at most
+// 6 codes, and a basket of 4 or 5 never shares.
 // Same rule as FreezerBasketLayout::breaksSlotRule() on the server.
 export const PHYSICAL_SLOTS = 3
-export const MAX_SLOTS = 4
+export const MAX_SLOTS = 5
 export const MAX_SLOTS_WHEN_SHARED = 3
 export const MAX_DIVISIONS = 6
 
@@ -85,8 +86,9 @@ export function slotRoom(basket) {
     broken: breaksSlotRule(slots.length, shared),
     // One more single slot.
     addSlot: !breaksSlotRule(slots.length + 1, shared),
-    // Any sharing at all: never with four slots (Brian: "when there's 4 division, then totally cannot do any grouping").
-    share: slots.length < MAX_SLOTS,
+    // Any sharing at all: only with 1 to 3 slots (Brian, 2026-12-07: "split only for 1 to 3 SKU, 4 and 5 can not split"),
+    // a join included, though joining two of four would leave three.
+    share: slots.length <= MAX_SLOTS_WHEN_SHARED,
     // Splitting one pair: one slot more, one pair fewer.
     split: !breaksSlotRule(slots.length + 1, shared - 1),
   }
