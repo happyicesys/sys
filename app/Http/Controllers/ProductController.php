@@ -134,7 +134,8 @@ class ProductController extends Controller
 
         return Inertia::render('Product/Index', [
             'categories' => CategoryResource::collection(
-                Category::where('classname', $className)
+                Category::with('categoryGroup')
+                    ->where('classname', $className)
                     ->orderBy('name')
                     ->get()
             ),
@@ -181,7 +182,8 @@ class ProductController extends Controller
 
         return Inertia::render('Product/Create', [
             'categories' => CategoryResource::collection(
-                Category::where('classname', $className)
+                Category::with('categoryGroup')
+                    ->where('classname', $className)
                     ->orderBy('name')
                     ->get()
             ),
@@ -225,6 +227,8 @@ class ProductController extends Controller
         ], [
             'operator_id.required' => 'Please choose the operator.',
         ]);
+
+        \App\Support\ProductSubCategory::assertMatches($request);
 
         $request->merge([
             'is_halal' => $request->is_halal ? true : false,
@@ -1079,6 +1083,8 @@ class ProductController extends Controller
 
     private function updateProduct(Request $request, Product $product)
     {
+        \App\Support\ProductSubCategory::assertMatches($request, $product);
+
         $product->fill($request->except(['is_available', 'is_available_updated_at']));
         $product->save();
 
@@ -1377,7 +1383,8 @@ class ProductController extends Controller
 
         return Inertia::render('Product/Edit', [
             'categories' => CategoryResource::collection(
-                Category::where('classname', $className)
+                Category::with('categoryGroup')
+                    ->where('classname', $className)
                     ->orderBy('name')
                     ->get()
             ),

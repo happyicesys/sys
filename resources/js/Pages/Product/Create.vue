@@ -106,6 +106,7 @@
                 </label>
                 <MultiSelect
                   v-model="form.category_group_id"
+                  @update:modelValue="onCategoryPicked"
                   :options="categoryGroupOptions"
                   trackBy="id"
                   valueProp="id"
@@ -125,15 +126,19 @@
                 </label>
                 <MultiSelect
                   v-model="form.category_id"
-                  :options="categoryOptions"
+                  :options="subCategoryOptions"
                   trackBy="id"
                   valueProp="id"
                   label="full_name"
-                  :placeholder="$t('Select')"
+                  :placeholder="form.category_group_id?.id ? $t('Select') : $t('Choose a Category first')"
+                  :disabled="!form.category_group_id?.id && !form.category_id?.id"
                   open-direction="top"
                   class="mt-1"
                 >
                 </MultiSelect>
+                <div class="text-xs text-amber-700 mt-1" v-if="subCategoryMismatch(form.category_group_id, form.category_id)">
+                  {{ $t('This SubCategory belongs to :category. Choose one under the Category above.', { category: form.category_id.group_name || '-' }) }}
+                </div>
                 <div class="text-sm text-red-600" v-if="form.errors.category_id">
                   {{ form.errors.category_id }}
                 </div>
@@ -540,7 +545,8 @@ import FormTextarea from '@/Components/FormTextarea.vue';
 import moment from 'moment';
 import MultiSelect from '@/Components/MultiSelect.vue';
 import { ArrowUturnLeftIcon, BackspaceIcon, CheckCircleIcon, FolderMinusIcon, FolderPlusIcon, PlusCircleIcon, RectangleStackIcon } from '@heroicons/vue/20/solid';
-import { ref, onMounted, watch } from 'vue';
+import { ref, onMounted, watch, computed } from 'vue';
+import { selectedId, subCategoriesFor, subCategoryMismatch, toSubCategoryOptions } from '@/utils/productSubCategory';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { useToast } from "vue-toastification";
 import { Dropdown, Tooltip, Menu, vTooltip } from 'floating-vue';
@@ -565,6 +571,15 @@ const showUomModal = ref(false);
 const uomOptions = ref([]);
 const unitCosts = ref([]);
 const form = ref(useForm(getDefaultForm()));
+// SubCategory follows Category: only the chosen Category's sub-categories are offered, and
+// changing the Category clears a sub-category that belongs to another one.
+const subCategoryOptions = computed(() => subCategoriesFor(categoryOptions.value, form.value.category_group_id, form.value.category_id));
+function onCategoryPicked(category) {
+  const current = form.value.category_id;
+  if (current?.id && current.group_id !== (category?.id ?? null)) {
+    form.value.category_id = null;
+  }
+}
 const languages = ref([]);
 const languageOptions = ref([]);
 const operatorCountry = usePage().props.auth.operatorCountry;
@@ -576,7 +591,7 @@ const productTagOptions = ref([]);
 const sellingPrices = ref([]);
 
 onMounted(() => {
-  categoryOptions.value = props.categories.data.map(category => ({ id: category.id, name: category.name, full_name: category.name }));
+  categoryOptions.value = toSubCategoryOptions(props.categories.data);
   categoryGroupOptions.value = props.categoryGroups.data.map(categoryGroup => ({ id: categoryGroup.id, full_name: categoryGroup.name }));
   languageOptions.value = Object.entries(props.languageOptions).map(([id, name]) => ({ id, name }));
   measurementUnitOptions.value = Object.keys(props.measurementUnitOptions).map(measurementUnit => ({ id: measurementUnit, name: measurementUnit }));
@@ -630,8 +645,8 @@ function submit() {
   form.value
     .transform(data => ({
       ...data,
-      category_id: data.category_id?.id,
-      category_group_id: data.category_group_id?.id,
+      category_id: selectedId(data.category_id),
+      category_group_id: selectedId(data.category_group_id),
       measurement_unit: data.measurement_unit.id,
       operator_id: data.operator_id.id,
     }))
