@@ -223,12 +223,10 @@
         <Button type="button" class="bg-gray-600 hover:bg-gray-700 text-white disabled:opacity-50 disabled:cursor-not-allowed" :disabled="busy" @click="save">
           {{ busy ? $t('Saving…') : $t('Save draft') }}
         </Button>
-        <Button type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-40 disabled:cursor-not-allowed" :disabled="busy || !app || !data.configured || dirty" @click="submit"
-                :title="dirty ? $t('Save the draft first') : ''">
+        <Button type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-40 disabled:cursor-not-allowed" :disabled="busy || !data.configured" @click="submit">
           {{ app && app.status === 'no_answer' ? $t('Send again') : $t('Submit to the service provider') }}
         </Button>
       </div>
-      <p v-if="canEdit && dirty" class="sm:col-span-6 text-right text-xs text-gray-500">{{ $t('Unsaved changes — save the draft, then submit.') }}</p>
     </div>
 
     <!-- Activity log: every exchange between mark1 and Zijia -->
@@ -369,12 +367,12 @@ function post(url, payload, opts = {}) {
     ...opts,
   });
 }
-function save() {
+function save(opts = {}) {
   const f = form.value;
   post(`/products/${props.productId}/ai-training`, {
     sku_name: f.sku_name, spec: f.spec,
     package_image: f.package_image, photos: f.photos, remove: f.remove,
-  });
+  }, opts);
 }
 function startNew() {
   post(`/products/${props.productId}/ai-training`, { start_new: 1 });
@@ -410,13 +408,24 @@ async function copyPlanned() {
     // Clipboard blocked (http, old browser): the code is select-all, so a person can copy it by hand.
   }
 }
+// Submit saves what is on the form first, then sends it: no separate Save draft step (Brian, 2026-12-07). Save draft
+// stays for keeping photos without sending.
 function submit() {
   if (!confirm(t('Submit ":name" (product code :code) to the service provider for AI modelling?', { name: form.value.sku_name, code: form.value.product_code || t('generated now') }))) return;
-  post(`/products/${props.productId}/ai-training/submit`, {}, {
+  const send = () => post(`/products/${props.productId}/ai-training/submit`, {}, {
     // The page stays where it is, so Zijia's refusal is put in front of the person (it also stays on the page).
     onSuccess: (page) => { if (page.props.flash?.error) alert(page.props.flash.error); },
     onError: (e) => { errors.value = e; alert(Object.values(e).join('\n')); },
   });
+  if (!app.value || dirty.value) {
+    // Sent once the save has finished (its onFinish clears busy); a refused save sends nothing.
+    save({
+      onSuccess: () => { setTimeout(send, 0); },
+      onError: (e) => { errors.value = e; alert(Object.values(e).join('\n')); },
+    });
+  } else {
+    send();
+  }
 }
 
 // While it is being sent, follow it: only this section's data is read again.
