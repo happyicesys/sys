@@ -406,24 +406,21 @@
                   </TableHead>
                   <TableHead>
                     {{ $t('Sale / Card charge') }}
+                    <span class="block font-normal text-gray-500">{{ $t("Customer's copy") }}</span>
                   </TableHead>
-                  <TableHead>
-                    {{ $t('Settlement') }}
-                  </TableHead>
-                  <TableHead>
-                    {{ $t("Customer's copy") }}
-                  </TableHead>
+                  <!-- Settlement: no column until it carries data (Brian builds it later, T05_SETTLEMENT_PLAN_2026-11-05.md);
+                       an empty one cost the table its last column on a laptop screen (2026-12-07). -->
                 </tr>
               </thead>
               <tbody class="bg-white">
                 <!-- Door closed, Zijia's videos not here yet: no AI row exists until they are (Brian, 2026-11-05). -->
                 <tr v-for="sale in waitingForVideo" :key="'waiting-' + sale.id" class="divide-x divide-y-2 divide-gray-300 bg-sky-50 align-top text-sm">
                   <td class="px-3 py-2 text-center text-gray-400">—</td>
-                  <td class="px-3 py-2 text-center whitespace-nowrap">{{ sale.time }}</td>
+                  <td class="px-3 py-2 text-center whitespace-nowrap">{{ sale.time ? sale.time.slice(0, 10) : '—' }}<span v-if="sale.time" class="block text-gray-600">{{ sale.time.slice(11) }}</span></td>
                   <td class="px-3 py-2 text-xs">
                     <span class="block font-mono text-sm font-semibold text-gray-900 whitespace-nowrap">{{ sale.order_id }}</span>
                     <span v-if="sale.is_test_sale" class="inline-flex w-fit items-center rounded border border-fuchsia-300 bg-fuchsia-100 px-1 text-[10px] font-bold text-fuchsia-800">{{ $t('TEST') }}</span>
-                    <span class="block whitespace-nowrap"><span class="text-gray-500">{{ $t('Ours:') }}</span> <span class="font-mono">{{ sale.session_ref }}</span></span>
+                    <span class="flex flex-col"><span class="text-[10px] leading-tight text-gray-500">{{ $t('Ours') }}</span><span class="font-mono text-[11px]">{{ sale.session_ref }}</span></span>
                   </td>
                   <td class="px-3 py-2 font-medium"><MachineIdLink :code="sale.vend_label" /></td>
                   <td class="px-3 py-2 text-xs text-gray-600 whitespace-nowrap">
@@ -437,14 +434,13 @@
                   </td>
                   <td v-if="verdictColumn" class="px-3 py-2"></td>
                   <td class="px-3 py-2 text-center font-medium">{{ formatCents(sale.amount_cents) }}</td>
-                  <td class="px-3 py-2"></td>
                 </tr>
                 <tr v-for="(row, rowIndex) in recognitions.data" :key="row.id" class="divide-x divide-y-2 divide-gray-300 odd:bg-white even:bg-gray-100 align-top">
                   <TableData :currentIndex="rowIndex" :totalLength="recognitions.data.length" inputClass="text-center">
                     {{ recognitions.meta.from + rowIndex }}
                   </TableData>
                   <TableData :currentIndex="rowIndex" :totalLength="recognitions.data.length" inputClass="text-center">
-                    <span v-if="row.sale && row.sale.date" class="whitespace-nowrap">{{ row.sale.date }} {{ row.sale.time }}</span>
+                    <span v-if="row.sale && row.sale.date" class="whitespace-nowrap">{{ row.sale.date }}<span class="block text-gray-600">{{ row.sale.time }}</span></span>
                     <span v-else class="text-gray-400" :title="$t('Shown once the sale is matched to this session')">—</span>
                   </TableData>
                   <TableData :currentIndex="rowIndex" :totalLength="recognitions.data.length" inputClass="text-left">
@@ -454,28 +450,39 @@
                       <span v-if="row.sale?.is_test_sale"
                         class="inline-flex w-fit items-center rounded border border-fuchsia-300 bg-fuchsia-100 px-1 text-[10px] font-bold text-fuchsia-800 hover:cursor-help"
                         :title="$t('Testing Mode sale: every item $0.20, no stock deducted')">{{ $t('TEST') }}</span>
-                      <span class="whitespace-nowrap" :title="$t('The service provider\'s order no for the door session (tradeId sent to the AI)')">
-                        <span class="text-gray-500">{{ $t('Service provider') }}:</span> <span class="font-mono">{{ row.trade_id }}</span>
+                      <!-- Label above the value, so the column is only as wide as one ref (Brian, 2026-12-07). The provider's
+                           order no is usually our own ref; then it is shown once. -->
+                      <span v-if="row.session_ref && row.session_ref === row.trade_id" class="flex flex-col" :title="$t('Our txnRef (SFREF on the TRADE), also the service provider\'s order no for the door session')">
+                        <span class="text-[10px] leading-tight text-gray-500">{{ $t('Service provider & ours') }}</span>
+                        <span class="font-mono text-[11px]">{{ row.trade_id }}</span>
                       </span>
-                      <span v-if="row.session_ref" class="whitespace-nowrap" :title="$t('Our txnRef (SFREF on the TRADE)')">
-                        <span class="text-gray-500">{{ $t('Ours:') }}</span> <span class="font-mono">{{ row.session_ref }}</span>
-                      </span>
+                      <template v-else>
+                        <span class="flex flex-col" :title="$t('The service provider\'s order no for the door session (tradeId sent to the AI)')">
+                          <span class="text-[10px] leading-tight text-gray-500">{{ $t('Service provider') }}</span>
+                          <span class="font-mono text-[11px]">{{ row.trade_id }}</span>
+                        </span>
+                        <span v-if="row.session_ref" class="flex flex-col" :title="$t('Our txnRef (SFREF on the TRADE)')">
+                          <span class="text-[10px] leading-tight text-gray-500">{{ $t('Ours') }}</span>
+                          <span class="font-mono text-[11px]">{{ row.session_ref }}</span>
+                        </span>
+                      </template>
                       <span v-if="row.door_try > 1 && row.status !== 'skipped'"
                         class="inline-flex w-fit items-center whitespace-nowrap rounded border border-amber-300 bg-amber-50 px-1 text-[10px] font-bold text-amber-800 hover:cursor-help"
                         :title="$t('The lock did not open at first; the freezer tried again and the door opened on this try. Only this try was sent to the AI.')">{{ $t('Door opened on try :n', { n: row.door_try }) }}</span>
                       <span v-if="row.status === 'skipped' && row.door_try" class="whitespace-nowrap text-[10px] text-gray-600">{{ $t('Door never opened on this try') }}</span>
-                      <span v-if="row.request_id" class="whitespace-nowrap" :title="$t('The AI service\'s request id')">
-                        <span class="text-gray-500">{{ $t('AI req:') }}</span> <span class="font-mono">{{ row.request_id }}</span>
+                      <span v-if="row.request_id" class="flex flex-col" :title="$t('The AI service\'s request id')">
+                        <span class="text-[10px] leading-tight text-gray-500">{{ $t('AI request') }}</span>
+                        <span class="font-mono text-[11px]">{{ row.request_id }}</span>
                       </span>
                     </div>
                   </TableData>
                   <TableData :currentIndex="rowIndex" :totalLength="recognitions.data.length" inputClass="text-left">
-                    <div class="flex w-32 flex-col space-y-1">
+                    <div class="flex w-28 flex-col space-y-1">
                       <span v-if="row.vend_label" class="font-medium"><MachineIdLink :code="row.vend_label" /></span>
                       <span v-else class="text-amber-700 text-xs" :title="$t('The push named no freezer of ours')">{{ $t('Not matched') }}</span>
                       <span v-if="row.device_id" class="text-xs text-gray-500" :title="$t('Device no / IMEI in the push')">{{ row.device_id }}</span>
                     </div>
-                    <div v-if="row.site" class="mt-2 flex w-32 flex-col space-y-1 whitespace-normal">
+                    <div v-if="row.site" class="mt-2 flex w-28 flex-col space-y-1 whitespace-normal">
                       <span class="text-xs">{{ row.site.name }}</span>
                       <span v-if="row.site.rp" class="inline-flex w-fit items-center rounded border border-gray-300 bg-white px-1.5 py-0.5 text-xs font-semibold text-gray-700">{{ row.site.rp }}</span>
                     </div>
@@ -569,9 +576,9 @@
                       <ClockIcon class="h-4 w-4" aria-hidden="true" />{{ $t('AI result not in yet · :time', { time: durationText(row.ai_waiting.seconds) }) }}
                     </span>
                     <!-- Fixed widths, so every row's columns line up down the page whatever its contents. -->
-                    <table v-if="row.ai_check.length" class="w-[24rem] table-fixed text-xs">
+                    <table v-if="row.ai_check.length" class="w-[21rem] table-fixed text-xs">
                       <colgroup>
-                        <col class="w-14" /><col class="w-[5.5rem]" /><col class="w-12" /><col class="w-14" /><col class="w-14" /><col class="w-[4.5rem]" />
+                        <col class="w-14" /><col class="w-[4.5rem]" /><col class="w-10" /><col class="w-12" /><col class="w-12" /><col class="w-16" />
                       </colgroup>
                       <thead class="text-[11px] font-medium text-gray-500">
                         <tr>
@@ -664,7 +671,7 @@
                        Claude's count, which is called only when neither Zijia nor our AI settled the session. Claude decides nothing; our AI
                        decides only on a machine in FREEZER_AI_JUDGE_VENDS ("Decides the charge"). -->
                   <TableData v-if="verdictColumn" :currentIndex="rowIndex" :totalLength="recognitions.data.length" inputClass="text-left">
-                    <div v-if="row.own_ai" class="flex w-56 flex-col gap-1 text-xs text-emerald-900">
+                    <div v-if="row.own_ai" class="flex w-44 flex-col gap-1 text-xs text-emerald-900">
                       <span v-if="row.own_ai.verdict" :class="['inline-flex w-fit items-center rounded-full px-2 py-0.5 font-semibold', verdictBadgeClass(row.own_ai.verdict)]">{{ $t(verdictLabels[row.own_ai.verdict] || row.own_ai.verdict) }}</span>
                       <span v-else class="w-fit rounded-full bg-gray-100 px-2 py-0.5 text-gray-600">{{ $t('Waiting for the sale') }}</span>
                       <span v-if="row.camera_drop" class="font-semibold text-red-700">{{ $t('Video incomplete: this count is not evidence') }}</span>
@@ -708,9 +715,9 @@
                         @click="checkRow = row">{{ row.own_ai.check ? $t('Check again') : $t('Check HappyIce AI') }}</button>
                     </div>
                     <span v-else-if="ownAiColumn" class="text-gray-400" tabindex="0" v-tooltip="$t('HappyIce AI has not answered this session.')">—</span>
-                    <div v-if="row.claude" :class="['flex w-56 flex-col gap-1', row.own_ai || ownAiColumn ? 'mt-2 border-t border-violet-200 pt-2' : '']">
+                    <div v-if="row.claude" :class="['flex w-44 flex-col gap-1', row.own_ai || ownAiColumn ? 'mt-2 border-t border-violet-200 pt-2' : '']">
                       <span v-if="ownAiColumn" class="text-[10px] font-semibold uppercase tracking-wide text-violet-700">{{ $t('Claude') }}</span>
-                      <div v-if="row.claude" class="flex w-56 flex-col gap-1 text-xs text-violet-900">
+                      <div v-if="row.claude" class="flex w-44 flex-col gap-1 text-xs text-violet-900">
                       <template v-if="row.claude.status === 'done'">
                         <span v-if="row.camera_drop" class="font-semibold text-red-700">{{ $t('Video incomplete: this count is not evidence') }}</span>
                         <span v-if="row.claude.verdict" :class="['inline-flex w-fit items-center rounded-full px-2 py-0.5 font-semibold', verdictBadgeClass(row.claude.verdict)]">{{ $t(verdictLabels[row.claude.verdict] || row.claude.verdict) }}</span>
@@ -747,15 +754,15 @@
                       <span>{{ formatCents(row.sale.amount) }}</span>
                     </div>
                     <span v-else class="text-gray-400">—</span>
-                    <div v-if="row.card" class="mt-1 flex flex-col space-y-0.5 text-xs" :title="row.card.reason || ''">
-                      <span class="inline-flex w-fit mx-auto items-center whitespace-nowrap rounded px-1.5 py-0.5 font-bold border" :class="cardBadgeClass(row.card)">
+                    <div v-if="row.card" class="mt-1 flex w-32 flex-col space-y-0.5 text-xs" :title="row.card.reason || ''">
+                      <span class="inline-flex w-fit mx-auto items-center rounded px-1.5 py-0.5 font-bold border" :class="cardBadgeClass(row.card)">
                         {{ cardLabel(row.card) }}
                       </span>
-                      <span v-if="row.card.increment_refused" class="text-gray-600 whitespace-nowrap">{{ $t('Payrallel refused the increase; hold charged') }}</span>
-                      <span v-if="row.card.owed_cents" class="text-red-700 whitespace-nowrap">{{ $t('Not charged yet :amount', { amount: formatCents(row.card.owed_cents) }) }}</span>
+                      <span v-if="row.card.increment_refused" class="text-gray-600">{{ $t('Payrallel refused the increase; hold charged') }}</span>
+                      <span v-if="row.card.owed_cents" class="text-red-700">{{ $t('Not charged yet :amount', { amount: formatCents(row.card.owed_cents) }) }}</span>
                       <span v-if="row.card.error" class="text-red-700">{{ row.card.error }}</span>
                       <span v-if="row.card.by_person" class="mx-auto inline-flex w-fit items-center whitespace-nowrap rounded border border-blue-700 bg-blue-600 px-1.5 py-0.5 font-bold text-white">{{ $t('Keyed in by :name', { name: row.card.by_person }) }}</span>
-                      <span v-for="refund in row.card.refunds" :key="refund.id" class="text-rose-700 whitespace-nowrap">
+                      <span v-for="refund in row.card.refunds" :key="refund.id" class="text-rose-700">
                         {{ $t('Refunded :amount', { amount: formatCents(refund.amount_cents) }) }}
                         <span class="block text-gray-600">{{ refund.at }} · {{ refund.by }}</span>
                       </span>
@@ -782,31 +789,30 @@
                     >
                       {{ $t('Adjust Qty') }}
                     </button>
-                  </TableData>
-                  <!-- Left blank on purpose (Brian, 2026-11-05: he builds it later). See T05_SETTLEMENT_PLAN_2026-11-05.md. -->
-                  <TableData :currentIndex="rowIndex" :totalLength="recognitions.data.length" inputClass="text-center"></TableData>
-                  <TableData :currentIndex="rowIndex" :totalLength="recognitions.data.length" inputClass="text-left">
-                    <div v-if="row.invoice.opened_at" class="flex w-28 flex-col space-y-0.5 text-xs">
-                      <button v-if="row.invoice.url" type="button" v-tooltip="$t('View invoice')"
-                        class="w-fit rounded border border-green-300 bg-green-100 px-1.5 py-0.5 font-bold text-green-800 underline decoration-dotted hover:bg-green-200"
-                        @click="invoiceRow = row"
-                      >{{ $t('Scanned') }}</button>
-                      <span v-else class="w-fit rounded border border-green-300 bg-green-100 px-1.5 py-0.5 font-bold text-green-800">{{ $t('Scanned') }}</span>
-                      <span class="text-gray-700">{{ row.invoice.opened_at }}</span>
-                      <span v-if="row.invoice.device" class="text-gray-500">{{ row.invoice.device === 'Other' ? $t('Other') : row.invoice.device }}<template v-if="row.invoice.opens > 1"> · {{ $t(':count opens', { count: row.invoice.opens }) }}</template></span>
-                      <!-- A row with no device was opened before this was recorded, so what it saw is unknown. -->
-                      <span v-if="row.invoice.final_seen_at" class="text-green-700">{{ $t('Saw final amount') }}</span>
-                      <span v-else-if="row.invoice.device" class="text-amber-700">{{ $t('Final amount not seen') }}</span>
+                    <!-- Customer's copy (the invoice QR), under the sale it belongs to: its own column cost the table its last
+                         column on a laptop screen (Brian, 2026-12-07). -->
+                    <div v-if="row.invoice.opened_at || row.invoice.offered" class="mt-2 border-t border-gray-200 pt-1.5">
+                      <div v-if="row.invoice.opened_at" class="flex flex-col items-center space-y-0.5 text-xs">
+                        <button v-if="row.invoice.url" type="button" v-tooltip="$t('View invoice')"
+                          class="w-fit rounded border border-green-300 bg-green-100 px-1.5 py-0.5 font-bold text-green-800 underline decoration-dotted hover:bg-green-200"
+                          @click="invoiceRow = row"
+                        >{{ $t('Scanned') }}</button>
+                        <span v-else class="w-fit rounded border border-green-300 bg-green-100 px-1.5 py-0.5 font-bold text-green-800">{{ $t('Scanned') }}</span>
+                        <span class="text-gray-700">{{ row.invoice.opened_at }}</span>
+                        <span v-if="row.invoice.device" class="text-gray-500">{{ row.invoice.device === 'Other' ? $t('Other') : row.invoice.device }}<template v-if="row.invoice.opens > 1"> · {{ $t(':count opens', { count: row.invoice.opens }) }}</template></span>
+                        <!-- A row with no device was opened before this was recorded, so what it saw is unknown. -->
+                        <span v-if="row.invoice.final_seen_at" class="text-green-700">{{ $t('Saw final amount') }}</span>
+                        <span v-else-if="row.invoice.device" class="text-amber-700">{{ $t('Final amount not seen') }}</span>
+                      </div>
+                      <div v-else-if="row.invoice.offered" class="flex flex-col items-center space-y-0.5 text-xs">
+                        <span class="whitespace-nowrap text-gray-500">{{ $t('Not scanned') }}</span>
+                        <button v-if="row.invoice.url" type="button" class="whitespace-nowrap text-indigo-600 underline hover:text-indigo-800" @click="invoiceRow = row">{{ $t('View invoice') }}</button>
+                      </div>
                     </div>
-                    <div v-else-if="row.invoice.offered" class="flex flex-col items-start space-y-0.5 text-xs">
-                      <span class="whitespace-nowrap text-gray-500">{{ $t('Not scanned') }}</span>
-                      <button v-if="row.invoice.url" type="button" class="whitespace-nowrap text-indigo-600 underline hover:text-indigo-800" @click="invoiceRow = row">{{ $t('View invoice') }}</button>
-                    </div>
-                    <span v-else class="text-gray-400">—</span>
                   </TableData>
                 </tr>
                 <tr v-if="!recognitions.data.length">
-                  <td :colspan="verdictColumn ? 11 : 10" class="relative whitespace-nowrap py-4 pr-4 pl-3 text-sm font-medium sm:pr-6 lg:pr-8 text-center">
+                  <td :colspan="verdictColumn ? 9 : 8" class="relative whitespace-nowrap py-4 pr-4 pl-3 text-sm font-medium sm:pr-6 lg:pr-8 text-center">
                     {{ $t('No Results Found') }}
                   </td>
                 </tr>
