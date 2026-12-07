@@ -750,48 +750,50 @@
                     </div>
                   </TableData>
                   <TableData :currentIndex="rowIndex" :totalLength="recognitions.data.length" inputClass="text-center">
-                    <div v-if="row.sale" class="flex flex-col space-y-1 text-xs">
-                      <span>{{ formatCents(row.sale.amount) }}</span>
-                    </div>
-                    <span v-else class="text-gray-400">—</span>
-                    <div v-if="row.card" class="mt-1 flex w-32 flex-col space-y-0.5 text-xs" :title="row.card.reason || ''">
-                      <span class="inline-flex w-fit mx-auto items-center rounded px-1.5 py-0.5 font-bold border" :class="cardBadgeClass(row.card)">
-                        {{ cardLabel(row.card) }}
-                      </span>
-                      <span v-if="row.card.increment_refused" class="text-gray-600">{{ $t('Payrallel refused the increase; hold charged') }}</span>
-                      <span v-if="row.card.owed_cents" class="text-red-700">{{ $t('Not charged yet :amount', { amount: formatCents(row.card.owed_cents) }) }}</span>
-                      <span v-if="row.card.error" class="text-red-700">{{ row.card.error }}</span>
-                      <span v-if="row.card.by_person" class="mx-auto inline-flex w-fit items-center whitespace-nowrap rounded border border-blue-700 bg-blue-600 px-1.5 py-0.5 font-bold text-white">{{ $t('Keyed in by :name', { name: row.card.by_person }) }}</span>
-                      <span v-for="refund in row.card.refunds" :key="refund.id" class="text-rose-700">
-                        {{ $t('Refunded :amount', { amount: formatCents(refund.amount_cents) }) }}
-                        <span class="block text-gray-600">{{ refund.at }} · {{ refund.by }}</span>
-                      </span>
-                      <button v-if="row.card.state === 'captured' && canRefund" type="button"
-                        class="mx-auto mt-1 inline-flex items-center rounded-md border px-2 py-1 text-xs font-semibold whitespace-nowrap"
-                        :class="refundButtonClass(row)"
-                        @click="refundIntentId = row.card.id"
+                    <!-- One centred stack of one width, so the amount, the T05 badge and the buttons line up row after row
+                         (Brian, 2026-12-07); every button is the same width. -->
+                    <div class="mx-auto flex w-32 flex-col items-center gap-1 text-center text-xs">
+                      <span v-if="row.sale" class="text-[13px]">{{ formatCents(row.sale.amount) }}</span>
+                      <span v-else class="text-gray-400">—</span>
+                      <template v-if="row.card">
+                        <span class="inline-flex w-full items-center justify-center rounded border px-1.5 py-0.5 font-bold" :class="cardBadgeClass(row.card)" :title="row.card.reason || ''">
+                          {{ cardLabel(row.card) }}
+                        </span>
+                        <span v-if="row.card.increment_refused" class="text-gray-600">{{ $t('Payrallel refused the increase; hold charged') }}</span>
+                        <span v-if="row.card.owed_cents" class="text-red-700">{{ $t('Not charged yet :amount', { amount: formatCents(row.card.owed_cents) }) }}</span>
+                        <span v-if="row.card.error" class="text-red-700">{{ row.card.error }}</span>
+                        <span v-if="row.card.by_person" class="inline-flex w-full items-center justify-center rounded border border-blue-700 bg-blue-600 px-1.5 py-0.5 font-bold text-white">{{ $t('Keyed in by :name', { name: row.card.by_person }) }}</span>
+                        <span v-for="refund in row.card.refunds" :key="refund.id" class="text-rose-700">
+                          {{ $t('Refunded :amount', { amount: formatCents(refund.amount_cents) }) }}
+                          <span class="block text-gray-600">{{ refund.at }} · {{ refund.by }}</span>
+                        </span>
+                        <button v-if="row.card.state === 'captured' && canRefund" type="button"
+                          class="inline-flex w-28 items-center justify-center rounded-md border px-2 py-1 text-xs font-semibold whitespace-nowrap"
+                          :class="refundButtonClass(row)"
+                          @click="refundIntentId = row.card.id"
+                        >
+                          {{ $t('Refund') }}
+                        </button>
+                        <!-- Anything but a matching verdict: the hold waits for a person, never charged on its own. -->
+                        <button v-if="row.card.awaits_person && canCharge && !row.can_correct" type="button"
+                          class="inline-flex w-28 items-center justify-center rounded-md border border-indigo-600 bg-indigo-600 px-2 py-1 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 whitespace-nowrap"
+                          @click="openCharge(row)"
+                        >
+                          {{ $t('Key in charge') }}
+                        </button>
+                      </template>
+                      <span v-if="row.correction && row.correction.to_refund_cents" class="font-semibold text-rose-700">{{ $t('To refund :amount', { amount: formatCents(row.correction.to_refund_cents) }) }}</span>
+                      <button v-if="row.can_correct && canCharge" type="button"
+                        class="inline-flex w-28 items-center justify-center rounded-md border px-2 py-1 text-xs font-semibold whitespace-nowrap"
+                        :class="adjustButtonClass(row)"
+                        @click="correctRow = row"
                       >
-                        {{ $t('Refund') }}
-                      </button>
-                      <!-- Anything but a matching verdict: the hold waits for a person, never charged on its own. -->
-                      <button v-if="row.card.awaits_person && canCharge && !row.can_correct" type="button"
-                        class="mx-auto mt-1 inline-flex items-center rounded-md border border-indigo-600 bg-indigo-600 px-2 py-1 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 whitespace-nowrap"
-                        @click="openCharge(row)"
-                      >
-                        {{ $t('Key in charge') }}
+                        {{ $t('Adjust Qty') }}
                       </button>
                     </div>
-                    <span v-if="row.correction && row.correction.to_refund_cents" class="mt-1 block text-xs font-semibold text-rose-700 whitespace-nowrap">{{ $t('To refund :amount', { amount: formatCents(row.correction.to_refund_cents) }) }}</span>
-                    <button v-if="row.can_correct && canCharge" type="button"
-                      class="mx-auto mt-1 inline-flex items-center rounded-md border px-2 py-1 text-xs font-semibold whitespace-nowrap"
-                      :class="adjustButtonClass(row)"
-                      @click="correctRow = row"
-                    >
-                      {{ $t('Adjust Qty') }}
-                    </button>
                     <!-- Customer's copy (the invoice QR), under the sale it belongs to: its own column cost the table its last
                          column on a laptop screen (Brian, 2026-12-07). -->
-                    <div v-if="row.invoice.opened_at || row.invoice.offered" class="mt-2 border-t border-gray-200 pt-1.5">
+                    <div v-if="row.invoice.opened_at || row.invoice.offered" class="mx-auto mt-2 w-32 border-t border-gray-200 pt-1.5">
                       <div v-if="row.invoice.opened_at" class="flex flex-col items-center space-y-0.5 text-xs">
                         <button v-if="row.invoice.url" type="button" v-tooltip="$t('View invoice')"
                           class="w-fit rounded border border-green-300 bg-green-100 px-1.5 py-0.5 font-bold text-green-800 underline decoration-dotted hover:bg-green-200"
