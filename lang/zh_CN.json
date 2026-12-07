@@ -1660,6 +1660,7 @@
     "Close that one": "关闭那一个",
     "Close the leftover binding on machine :code? The store keeps selling from :live.": "关闭机器 :code 上遗留的绑定？门店继续由 :live 售卖。",
     "Close this settlement. No more tickets can be added after closing (later approvals open a new batch).": "关闭此结算。关闭后不能再添加工单（之后批准的退款会开新批次）。",
+    "Close this settlement? Every site in it is paid.": "关闭此结算？其中每个场地都已付款。",
     "Close this settlement? No more tickets can be added after closing (later approvals open a new batch).": "关闭此结算？关闭后不能再添加工单（之后批准的退款会开新批次）。",
     "Closed": "已关闭",
     "Closed by Grab": "已被 Grab 关闭",

@@ -1645,6 +1645,7 @@ Route::middleware(['auth', 'cors'])->prefix('site-settlements')->group(function 
     Route::get('/', [CommissionSettlementController::class, 'index'])->name('site-settlements.index')->middleware('can:admin-access customers');
     Route::post('/push', [CommissionSettlementController::class, 'push'])->name('site-settlements.push')->middleware('can:admin-access customers');
     Route::get('/{settlement}', [CommissionSettlementController::class, 'show'])->name('site-settlements.show')->middleware('can:admin-access customers');
+    Route::post('/{settlement}/close', [CommissionSettlementController::class, 'close'])->middleware('can:admin-access customers');
     Route::post('/{settlement}/reopen', [CommissionSettlementController::class, 'reopen'])->middleware('can:admin-access customers');
     Route::post('/{settlement}/export-cimb', [CommissionSettlementController::class, 'exportCimb'])->middleware('can:admin-access customers');
     Route::get('/{settlement}/exports/{export}/download', [CommissionSettlementController::class, 'downloadExport'])->middleware('can:admin-access customers');

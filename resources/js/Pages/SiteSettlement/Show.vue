@@ -2,7 +2,7 @@
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
-import { LockOpenIcon, ArrowDownTrayIcon } from '@heroicons/vue/20/solid';
+import { LockOpenIcon, LockClosedIcon, ArrowDownTrayIcon } from '@heroicons/vue/20/solid';
 import DatePicker from '@/Components/DatePicker.vue';
 import moment from 'moment';
 import { t } from '@/i18n';
@@ -54,6 +54,10 @@ function post(url, body, okReset) {
         onSuccess: () => { if (okReset) selected.value = []; },
         onFinish: () => { busy.value = false; },
     });
+}
+function closeSettlement() {
+    if (!confirm(t('Close this settlement? Every site in it is paid.'))) return;
+    post(`/site-settlements/${props.settlement.id}/close`);
 }
 function reopenSettlement() {
     if (!confirm(t('Undo close and reopen this settlement? You can add or remove rows again.'))) return;
@@ -207,6 +211,13 @@ function actionBadge(l) { return actionBadges[l.action] || null; }
             </template>
 
             <p v-else-if="allDone" class="mt-3 text-xs text-green-700 font-medium">{{ $t('All sites in this settlement are paid.') }}</p>
+
+            <div v-if="isOpen && allDone" class="mt-3">
+                <button @click="closeSettlement" :disabled="busy"
+                    class="inline-flex items-center gap-1 bg-blue-600 text-white rounded-md px-4 py-2 text-sm font-semibold hover:bg-blue-700 disabled:opacity-50">
+                    <LockClosedIcon class="h-4 w-4" /> {{ $t('Close settlement') }}
+                </button>
+            </div>
 
             <div v-if="isClosed" class="mt-3">
                 <button @click="reopenSettlement" :disabled="busy"

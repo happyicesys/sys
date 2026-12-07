@@ -9,11 +9,15 @@ use App\Models\CustomerSettlement;
 use App\Models\Operator;
 use App\Models\RefundPayoutBatch;
 use App\Models\RefundTicket;
+use App\Models\Scopes\OperatorVendFilterScope;
+use App\Models\User;
 use App\Services\Commission\CommissionSettlementService;
 use App\Services\Refund\RefundSettlementService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Queue;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
@@ -149,5 +153,52 @@ class SettlementPaidDateTest extends TestCase
         app(CommissionSettlementService::class)->markDone($settlement, [$summary->id], null, 'Admin');
 
         $this->assertSame(now()->toDateString(), Carbon::parse($summary->refresh()->paid_date)->toDateString());
+    }
+
+    /**
+     * A settlement auto-closed when its last row was paid, then reopened with
+     * "Undo close", had no way back to Closed (CST-260911/0924/0925-HIPL-01,
+     * 2026-12-07). Close settlement closes it, and only when every row is paid.
+     */
+    public function test_a_reopened_settlement_whose_rows_are_all_paid_can_be_closed_again()
+    {
+        [$settlement, $summary] = $this->makeSiteSettlement();
+        $service = app(CommissionSettlementService::class);
+        $service->markDone($settlement, [$summary->id], null, 'Admin');
+        $this->assertSame(CommissionSettlement::STATUS_CLOSED, $settlement->refresh()->status);
+
+        $service->reopen($settlement, null, 'Admin');
+        $this->assertSame(CommissionSettlement::STATUS_OPEN, $settlement->refresh()->status);
+
+        $user = User::factory()->create(['operator_id' => OperatorVendFilterScope::UNRESTRICTED_OPERATOR_ID]);
+        $user->givePermissionTo(Permission::findOrCreate('admin-access customers', 'web'));
+        $user->assignRole(Role::findOrCreate('admin', 'web'));
+
+        $this->actingAs($user)->post("/site-settlements/{$settlement->id}/close")->assertSessionHasNoErrors();
+
+        $settlement->refresh();
+        $this->assertSame(CommissionSettlement::STATUS_CLOSED, $settlement->status);
+        $this->assertSame($user->id, (int) $settlement->closed_by);
+        $this->assertTrue($summary->refresh()->is_paid);
+    }
+
+    public function test_a_settlement_with_an_unpaid_row_cannot_be_closed()
+    {
+        [$settlement] = $this->makeSiteSettlement();
+
+        $user = User::factory()->create(['operator_id' => OperatorVendFilterScope::UNRESTRICTED_OPERATOR_ID]);
+        $user->givePermissionTo(Permission::findOrCreate('admin-access customers', 'web'));
+        $user->assignRole(Role::findOrCreate('admin', 'web'));
+
+        $this->actingAs($user)->post("/site-settlements/{$settlement->id}/close")->assertSessionHasErrors('settlement');
+        $this->assertSame(CommissionSettlement::STATUS_OPEN, $settlement->refresh()->status);
+    }
+
+    public function test_closing_needs_the_customers_admin_permission()
+    {
+        [$settlement] = $this->makeSiteSettlement();
+
+        $this->actingAs(User::factory()->create())->post("/site-settlements/{$settlement->id}/close")->assertForbidden();
+        $this->assertSame(CommissionSettlement::STATUS_OPEN, $settlement->refresh()->status);
     }
 }

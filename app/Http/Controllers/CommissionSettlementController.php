@@ -179,6 +179,11 @@ class CommissionSettlementController extends Controller
         return back()->with('success', $res['pushed'] . ' row(s) pushed to settlement (' . implode(', ', $res['settlements']) . ').');
     }
 
+    public function close(CommissionSettlement $settlement)
+    {
+        return $this->run(fn () => $this->settlements->close($settlement, auth()->id(), auth()->user()?->name ?? 'Admin'), 'Settlement closed.');
+    }
+
     public function reopen(CommissionSettlement $settlement)
     {
         return $this->run(fn () => $this->settlements->reopen($settlement, auth()->id(), auth()->user()?->name ?? 'Admin'), 'Settlement reopened.');

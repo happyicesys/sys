@@ -95,6 +95,12 @@ class CommissionSettlementService
         if ((int) $settlement->fresh()->count === 0) {
             throw new \RuntimeException('Cannot close an empty settlement.');
         }
+        // Close by hand only what the auto-close would have closed: every row
+        // paid. A settlement reopened after its auto-close (Undo close) had no
+        // way back to Closed until 2026-12-07 (CST-260911/0924/0925-HIPL-01).
+        if (CustomerPeriodSummary::where('commission_settlement_id', $settlement->id)->whereNull('paid_at')->exists()) {
+            throw new \RuntimeException('Mark every row paid, or remove the unpaid ones, before closing.');
+        }
         $settlement->update([
             'status' => CommissionSettlement::STATUS_CLOSED,
             'closed_by' => $userId,
