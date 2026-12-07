@@ -105,4 +105,15 @@ class StaleCurrentMonthFlagTest extends TestCase
         $this->assertSame(1, $result['pushed']);
         $this->assertNotNull($row->refresh()->commission_settlement_id);
     }
+
+    public function test_the_deploy_migration_clears_rows_already_stuck()
+    {
+        $row = $this->earlyLockedNovemberRow();
+
+        $migration = require database_path('migrations/2026_12_07_170000_clear_stale_current_month_flags_on_site_summaries.php');
+        $migration->up();
+
+        $this->assertFalse($row->refresh()->is_current_month);
+        $this->assertSame(6000, (int) $row->location_fees_cents);
+    }
 }
