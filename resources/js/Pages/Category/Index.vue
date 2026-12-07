@@ -23,9 +23,6 @@
         </div>
           <!-- <div class="flex flex-col md:flex-row md:space-x-3 space-y-1 md:space-y-0"> -->
         <div class="grid grid-cols-1 md:grid-cols-5 gap-2">
-          <SearchInput :placeholderStr="$t('Name')" v-model="filters.name">
-            {{ $t('Name') }}
-          </SearchInput>
           <div>
             <label for="text" class="block text-sm font-medium text-gray-700">
               {{ $t('Product Category') }}
@@ -42,6 +39,9 @@
             >
             </MultiSelect>
           </div>
+          <SearchInput :placeholderStr="$t('Name')" v-model="filters.name">
+            {{ $t('Name') }}
+          </SearchInput>
         </div>
 
 
@@ -93,14 +93,14 @@
                     <TableHead>
                       #
                     </TableHead>
+                    <TableHead>
+                      {{ $t('Category') }}
+                    </TableHead>
                     <TableHeadSort modelName="name" :sortKey="filters.sortKey" :sortBy="filters.sortBy" @sort-table="sortTable('name')">
                       {{ $t('Name') }}
                     </TableHeadSort>
                     <TableHead>
                       {{ $t('Desc') }}
-                    </TableHead>
-                    <TableHead>
-                      {{ $t('Category') }}
                     </TableHead>
                     <TableHead>
                     </TableHead>
@@ -112,13 +112,13 @@
                         {{ categories.meta.from + categoryIndex }}
                       </TableData>
                       <TableData :currentIndex="categoryIndex" :totalLength="categories.length" inputClass="text-left">
+                        {{ category.category_group_id ? category.category_group_id.name : null }}
+                      </TableData>
+                      <TableData :currentIndex="categoryIndex" :totalLength="categories.length" inputClass="text-left">
                         {{ category.name }}
                       </TableData>
                       <TableData :currentIndex="categoryIndex" :totalLength="categories.length" inputClass="text-left whitespace-pre-wrap">
                         {{ category.desc }}
-                      </TableData>
-                      <TableData :currentIndex="categoryIndex" :totalLength="categories.length" inputClass="text-left">
-                        {{ category.category_group_id ? category.category_group_id.name : null }}
                       </TableData>
                       <TableData :currentIndex="categoryIndex" :totalLength="categories.length" inputClass="text-center">
                         <div class="flex justify-center space-x-1">

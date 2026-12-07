@@ -18,16 +18,6 @@
         <form @submit.prevent="submit" id="submit">
           <div class="grid grid-cols-1 gap-y-3 gap-x-3 sm:grid-cols-6">
             <div class="sm:col-span-6">
-              <FormInput v-model="form.name" :error="form.errors.name" required="true">
-                {{ $t('Name') }}
-              </FormInput>
-            </div>
-            <div class="sm:col-span-6">
-              <FormTextarea v-model="form.desc" :error="form.errors.desc">
-                {{ $t('Desc') }}
-              </FormTextarea>
-            </div>
-            <div class="sm:col-span-6">
               <label for="text" class="flex justify-start text-sm font-medium text-gray-700">
                 {{ $t('Category') }}
               </label>
@@ -45,6 +35,16 @@
               <div class="text-sm text-red-600" v-if="form.errors.category_group_id">
                 {{ form.errors.category_group_id }}
               </div>
+            </div>
+            <div class="sm:col-span-6">
+              <FormInput v-model="form.name" :error="form.errors.name" required="true">
+                {{ $t('Name') }}
+              </FormInput>
+            </div>
+            <div class="sm:col-span-6">
+              <FormTextarea v-model="form.desc" :error="form.errors.desc">
+                {{ $t('Desc') }}
+              </FormTextarea>
             </div>
           </div>
           <div class="sm:col-span-6">
