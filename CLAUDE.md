@@ -230,9 +230,10 @@ leave a half-built map cached.
 
 Changes apply on the **next page load** — no logout needed.
 `HandleInertiaRequests` shares permissions from a plain `share()` closure, which
-Inertia evaluates every response. The real caveat: that closure reads
-`roles->first()->permissions`, so a user with two roles only ever sees the first
-role's permissions in the sidebar.
+Inertia evaluates every response. The real caveat: that closure reads the FIRST
+role's permission names (one plain `role_has_permissions` query since 2026-12-07,
+never Permission models: those cost 16–46 ms a page, `PERF_BASE_PAGE_COST_2026-12-07.md`),
+so a user with two roles only ever sees the first role's permissions in the sidebar.
 
 Superseded, kept only as history — do not run:
 `ProdOwnerPermissionsSeeder`, `ProdOwnerRoleSeeder`,

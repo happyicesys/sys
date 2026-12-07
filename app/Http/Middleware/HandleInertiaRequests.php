@@ -7,6 +7,7 @@ use App\Models\Scopes\OperatorActiveScope;
 use App\Models\Setting;
 use App\Support\ProductAccess;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -63,6 +64,14 @@ class HandleInertiaRequests extends Middleware
 
         $smallLogoUrl = config('app.small_logo_url');
 
+        // One service for both badge closures, so they share its read of the user's page views
+        // (it was read twice per page). Made only when a closure runs, after the controller, so the
+        // page being opened has already stamped its own last_viewed_at.
+        $noteService = null;
+        $notes = function () use (&$noteService) {
+            return $noteService ??= app(\App\Services\NoteNotificationService::class);
+        };
+
         return array_merge(parent::share($request), [
             // Smart Chiller (CityBox) integration switch — the vend Create page enables its radio branch on this.
             'cityboxEnabled' => (bool) config('citybox.openapi.enabled'),
@@ -74,8 +83,23 @@ class HandleInertiaRequests extends Middleware
                 'roles' => function () use ($request) {
                     return $request->user() ? $request->user()->roles->pluck('name')->all() : null;
                 },
+                // The first role's permission names, read straight from the pivot. Loading them as
+                // Permission models (`$role->permissions->pluck('name')`, ~330 rows) cost 16-46 ms on every
+                // page for an admin; this is one plain query (PERF_BASE_PAGE_COST_2026-12-07.md). Same
+                // rule as before: no role = null, and only the FIRST role counts (see CLAUDE.md).
                 'permissions' => function () use ($request) {
-                    return $request->user() && $request->user()->roles && $request->user()->roles->first() ? $request->user()->roles->first()->permissions->pluck('name')->all() : null;
+                    $role = $request->user()?->roles->first();
+                    if (! $role) {
+                        return null;
+                    }
+                    $tables = config('permission.table_names');
+
+                    return DB::table($tables['role_has_permissions'])
+                        ->join($tables['permissions'], $tables['permissions'].'.id', '=', $tables['role_has_permissions'].'.permission_id')
+                        ->where($tables['role_has_permissions'].'.role_id', $role->getKey())
+                        ->orderBy($tables['permissions'].'.id')
+                        ->pluck($tables['permissions'].'.name')
+                        ->all();
                 },
                 'operatorRole' => $user ? $user->hasRole('operator') : null,
                 // Single source for the Vue side of the driver-role checks, so
@@ -170,23 +194,21 @@ class HandleInertiaRequests extends Middleware
             // body — the page being opened has already stamped last_viewed_at,
             // so its own badge reads 0 ("clear on visit") while other pages
             // keep their accurate counts. See NoteNotificationService.
-            'noteBadges' => function () use ($user) {
+            'noteBadges' => function () use ($user, $notes) {
                 if (! $user) {
                     return new \stdClass;
                 }
 
-                return app(\App\Services\NoteNotificationService::class)
-                    ->badgeCounts($user);
+                return $notes()->badgeCounts($user);
             },
             // Separate @-mention badge counts keyed by href — clears on visit
             // (uses last_viewed_at) just like noteBadges. See NoteNotificationService.
-            'noteMentionBadges' => function () use ($user) {
+            'noteMentionBadges' => function () use ($user, $notes) {
                 if (! $user) {
                     return new \stdClass;
                 }
 
-                return app(\App\Services\NoteNotificationService::class)
-                    ->mentionBadgeCounts($user);
+                return $notes()->mentionBadgeCounts($user);
             },
         ]);
     }

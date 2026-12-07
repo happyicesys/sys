@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\UserPageView;
 use App\Services\SmartFreezer\RecognitionIssues;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -46,21 +47,45 @@ class NoteNotificationService
     /** Cached once per process: is the tracking table migrated yet? */
     protected static ?bool $tableReady = null;
 
+    /** Kept in the cache once the table exists, so a page does not ask information_schema every time. */
+    public const READY_CACHE_KEY = 'note-notifications:user_page_views-ready';
+
+    /** This instance's read of a user's page views (badgeCounts + mentionBadgeCounts share it). */
+    protected array $viewsMemo = [];
+
     /**
      * Guard so a deploy that lands before `php artisan migrate` can't 500 every
-     * page — the badges simply stay hidden until the table exists.
+     * page — the badges simply stay hidden until the table exists. A PHP-FPM
+     * process serves one request, so the static alone asked information_schema
+     * on every page (~3 ms); "exists" is remembered in the cache, "missing" never.
      */
     protected function ready(): bool
     {
         if (self::$tableReady === null) {
             try {
-                self::$tableReady = Schema::hasTable('user_page_views');
+                if (Cache::get(self::READY_CACHE_KEY) === true) {
+                    self::$tableReady = true;
+                } else {
+                    self::$tableReady = Schema::hasTable('user_page_views');
+                    if (self::$tableReady) {
+                        Cache::forever(self::READY_CACHE_KEY, true);
+                    }
+                }
             } catch (\Throwable $e) {
                 self::$tableReady = false;
             }
         }
 
         return self::$tableReady;
+    }
+
+    /** The user's page-view rows for the badge pages, keyed by page_key; read once per instance. */
+    protected function views(User $user)
+    {
+        return $this->viewsMemo[$user->id] ??= UserPageView::where('user_id', $user->id)
+            ->whereIn('page_key', array_keys(self::PAGE_HREFS))
+            ->get()
+            ->keyBy('page_key');
     }
 
     /**
@@ -85,6 +110,7 @@ class NoteNotificationService
         $pv->unread_since = $pv->exists ? ($pv->last_viewed_at ?? $now) : $now;
         $pv->last_viewed_at = $now;
         $pv->save();
+        unset($this->viewsMemo[$user->id]);
     }
 
     /** Per-page sidebar badge counts keyed by href (0 when never visited). */
@@ -99,10 +125,7 @@ class NoteNotificationService
             ];
         }
 
-        $views = UserPageView::where('user_id', $user->id)
-            ->whereIn('page_key', array_keys(self::PAGE_HREFS))
-            ->get()
-            ->keyBy('page_key');
+        $views = $this->views($user);
 
         return [
             self::PAGE_HREFS[self::PAGE_SUMMARY] => $this->customerUnreadCount(
@@ -143,10 +166,7 @@ class NoteNotificationService
             ];
         }
 
-        $views = UserPageView::where('user_id', $user->id)
-            ->whereIn('page_key', array_keys(self::PAGE_HREFS))
-            ->get()
-            ->keyBy('page_key');
+        $views = $this->views($user);
 
         return [
             self::PAGE_HREFS[self::PAGE_SUMMARY] => $this->customerMentionUnreadCount(
