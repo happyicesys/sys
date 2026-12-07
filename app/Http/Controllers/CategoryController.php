@@ -20,7 +20,9 @@ class CategoryController extends Controller
         $request->merge([
             'classname' => $request->classname ? $request->classname : get_class(new Product()),
             'numberPerPage' => $request->numberPerPage ? $request->numberPerPage : 100,
-            'sortKey' => $request->sortKey ? $request->sortKey : 'name',
+            // Default: by Category (group name), then sub-category name. Only known
+            // keys reach ORDER BY; anything else falls back to the default.
+            'sortKey' => in_array($request->sortKey, ['category', 'name'], true) ? $request->sortKey : 'category',
             'sortBy' => $request->sortBy ? $request->sortBy : true,
         ]);
 
@@ -41,7 +43,15 @@ class CategoryController extends Controller
                         });
                     })
                     ->when($request->sortKey, function($query, $search) use ($request) {
-                        $query->orderBy($search, filter_var($request->sortBy, FILTER_VALIDATE_BOOLEAN) ? 'asc' : 'desc' );
+                        $direction = filter_var($request->sortBy, FILTER_VALIDATE_BOOLEAN) ? 'asc' : 'desc';
+                        if ($search === 'category') {
+                            $query->orderBy(
+                                CategoryGroup::select('name')->whereColumn('category_groups.id', 'categories.category_group_id'),
+                                $direction
+                            )->orderBy('categories.name');
+                        } else {
+                            $query->orderBy('categories.name', $direction);
+                        }
                     })
                     ->paginate($request->numberPerPage === 'All' ? 10000 : $request->numberPerPage)
                     ->withQueryString()

@@ -38,7 +38,7 @@
             </div>
             <div class="sm:col-span-6">
               <FormInput v-model="form.name" :error="form.errors.name" required="true">
-                {{ $t('Name') }}
+                {{ $t('Product SubCategory') }}
               </FormInput>
             </div>
             <div class="sm:col-span-6">

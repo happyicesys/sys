@@ -39,8 +39,8 @@
             >
             </MultiSelect>
           </div>
-          <SearchInput :placeholderStr="$t('Name')" v-model="filters.name">
-            {{ $t('Name') }}
+          <SearchInput :placeholderStr="$t('Product SubCategory')" v-model="filters.name">
+            {{ $t('Product SubCategory') }}
           </SearchInput>
         </div>
 
@@ -93,11 +93,11 @@
                     <TableHead>
                       #
                     </TableHead>
-                    <TableHead>
+                    <TableHeadSort modelName="category" :sortKey="filters.sortKey" :sortBy="filters.sortBy" @sort-table="sortTable('category')">
                       {{ $t('Category') }}
-                    </TableHead>
+                    </TableHeadSort>
                     <TableHeadSort modelName="name" :sortKey="filters.sortKey" :sortBy="filters.sortBy" @sort-table="sortTable('name')">
-                      {{ $t('Name') }}
+                      {{ $t('Product SubCategory') }}
                     </TableHeadSort>
                     <TableHead>
                       {{ $t('Desc') }}
@@ -193,7 +193,7 @@ const props = defineProps({
 const filters = ref({
   name: '',
   categoryGroups: [],
-  sortKey: '',
+  sortKey: 'category',
   sortBy: true,
   numberPerPage: 100,
 })
@@ -258,8 +258,9 @@ function resetFilters() {
 }
 
 function sortTable(sortKey) {
+  // A new column starts ascending; the same column flips.
+  filters.value.sortBy = filters.value.sortKey === sortKey ? !filters.value.sortBy : true
   filters.value.sortKey = sortKey
-  filters.value.sortBy = !filters.value.sortBy
   onSearchFilterUpdated()
 }
 
