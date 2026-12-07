@@ -65,8 +65,7 @@ class ZijiaAiTrainingTest extends TestCase
     private function fullDraft(): ZijiaSkuApplication
     {
         $this->save([
-            'sku_name' => 'Basque Cheesecake - Chocolate', 'brand_name' => '其他/其他', 'spec' => '120克',
-            'category' => 4, 'package_type' => 3,
+            'sku_name' => 'Basque Cheesecake - Chocolate', 'spec' => '120克',
             'photos' => ['high' => [UploadedFile::fake()->image('top1.jpg', 40, 30), UploadedFile::fake()->image('top2.jpg', 30, 40)]],
         ])->assertSessionHasNoErrors();
 
@@ -90,6 +89,9 @@ class ZijiaAiTrainingTest extends TestCase
                 ->where('aiTraining.defaults.sku_name', 'Basque Cheesecake - Chocolate')
                 ->where('aiTraining.defaults.spec', '120克')
                 ->where('aiTraining.defaults.package_image_url', 'https://cdn.test/sys/products/choc.png')
+                ->where('aiTraining.defaults.brand_name', '其他/其他')
+                ->where('aiTraining.defaults.category', 99)
+                ->where('aiTraining.defaults.package_type', 99)
                 ->has('aiTraining.categoryOptions')
                 ->has('aiTraining.packageTypeOptions'));
     }
@@ -114,7 +116,8 @@ class ZijiaAiTrainingTest extends TestCase
     {
         $this->save(['sku_name' => 'Basque Cheesecake - Chocolate'])->assertSessionHasNoErrors();
         $this->actingAs($this->user)->get("/products/{$this->product->id}/edit")
-            ->assertInertia(fn (AssertableInertia $page) => $page->has('aiTraining.application.missing.package_type'));
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('aiTraining.application.missing',
+                fn ($missing) => collect($missing)->has('model_pics.high') && ! collect($missing)->has('package_type')));
 
         Http::fake();
         $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasErrors('application');
@@ -138,7 +141,7 @@ class ZijiaAiTrainingTest extends TestCase
                 && $sku['applicationNo'] === $app->application_no
                 && $sku['attach'] === 'CC-02'
                 && $sku['productCode'] === '0726436016209'
-                && $sku['category'] === 4 && $sku['packageType'] === 3
+                && $sku['brandName'] === '其他/其他' && $sku['category'] === 99 && $sku['packageType'] === 99
                 && str_ends_with($sku['callbackUrl'], '/api/smart-freezer/zijia/sku/notify?token=sku-token')
                 // The product photo, squared (1:1) into our own storage before it is sent.
                 && str_starts_with($sku['packageImageUrl'], "https://space.test/sys/freezer-sku/{$this->product->id}/square/")
@@ -155,6 +158,29 @@ class ZijiaAiTrainingTest extends TestCase
 
         // Locked while Zijia reviews it.
         $this->save(['sku_name' => 'changed'])->assertSessionHasErrors('application');
+    }
+
+    /** Brian, 2026-12-07: Brand, Category and Package type are not asked; every application says Other. */
+    public function test_brand_category_and_package_type_are_always_other(): void
+    {
+        $app = $this->fullDraft();
+        // A value posted from an old open page is ignored.
+        $this->save(['brand_name' => 'Walls', 'category' => 4, 'package_type' => 3])->assertSessionHasNoErrors();
+        $this->assertSame(['其他/其他', 99, 99], [$app->fresh()->brand_name, $app->fresh()->category, $app->fresh()->package_type]);
+
+        // A draft saved before the rule, with no package type, still submits, as Other.
+        $app->update(['brand_name' => 'Walls', 'category' => 4, 'package_type' => null]);
+        Http::fake(['algo.test/api/algorithm/api' => Http::response(['code' => 0, 'msg' => '提交审核成功', 'data' => ['applicationNo' => '', 'skuId' => 'SKU-78']])]);
+
+        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasNoErrors();
+
+        Http::assertSent(function (HttpRequest $r) {
+            $sku = json_decode(json_decode($r->body(), true)['bizContent'], true)['sku'];
+
+            return $sku['brandName'] === '其他/其他' && $sku['category'] === 99 && $sku['packageType'] === 99;
+        });
+        $this->assertSame(['其他/其他', 99, 99, ZijiaSkuApplication::STATUS_SUBMITTED],
+            [$app->fresh()->brand_name, $app->fresh()->category, $app->fresh()->package_type, $app->fresh()->status]);
     }
 
     /** Audit SF-02: Zijia's answer would be refused without our token, so nothing is sent without one. */

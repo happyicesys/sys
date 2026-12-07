@@ -123,9 +123,7 @@
     <div v-if="app && !app.editable" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-6 text-sm">
       <div class="sm:col-span-3"><span class="text-gray-500">{{ $t('Name for the AI:') }}</span> {{ app.sku_name }}</div>
       <div class="sm:col-span-3"><span class="text-gray-500">{{ $t('Service provider product code:') }}</span> <span class="font-mono">{{ app.product_code }}</span></div>
-      <div class="sm:col-span-2"><span class="text-gray-500">{{ $t('Brand:') }}</span> {{ app.brand_name }}</div>
-      <div class="sm:col-span-1"><span class="text-gray-500">{{ $t('Spec:') }}</span> {{ app.spec || '—' }}</div>
-      <div class="sm:col-span-3"><span class="text-gray-500">{{ $t('Category / package:') }}</span> {{ optionName(data.categoryOptions, app.category) }} · {{ optionName(data.packageTypeOptions, app.package_type) }}</div>
+      <div class="sm:col-span-3"><span class="text-gray-500">{{ $t('Spec:') }}</span> {{ app.spec || '—' }}</div>
       <div class="sm:col-span-6 flex flex-wrap gap-2 items-end">
         <div v-if="app.package_image_url" class="text-xs text-gray-500">
           <a :href="app.package_image_url" target="_blank"><img :src="app.package_image_url" class="h-24 w-24 rounded border border-gray-200 object-contain bg-white" alt="" /></a>
@@ -152,33 +150,11 @@
         <input :value="form.product_code" type="text" readonly disabled :placeholder="$t('Generated when you submit')" class="mt-1 block w-full cursor-not-allowed rounded-md border-gray-300 bg-gray-100 text-sm font-mono text-gray-700" />
         <p class="mt-1 text-xs text-gray-500">{{ $t('Generated automatically when you submit. It cannot be typed or changed here.') }}</p>
       </div>
+      <!-- Brand, Category and Package type are not asked: always 其他 / Other (Brian, 2026-12-07). Our own
+           Category / SubCategory in mark1 is what we sort products by. ZijiaSkuApplicationService::FIXED_FIELDS. -->
       <div class="sm:col-span-2">
-        <label class="block text-sm font-medium text-gray-700">{{ $t('Brand') }} <span class="text-red-600">*</span></label>
-        <input v-model="form.brand_name" type="text" :disabled="!canEdit" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
-        <p class="mt-1 text-xs text-gray-500">{{ $t('其他/其他 when there is none.') }}</p>
-        <p class="mt-1 text-xs text-red-600" v-if="err('brand_name')">{{ err('brand_name') }}</p>
-      </div>
-      <div class="sm:col-span-1">
         <label class="block text-sm font-medium text-gray-700">{{ $t('Spec') }}</label>
         <input v-model="form.spec" type="text" :disabled="!canEdit" placeholder="120克" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
-      </div>
-      <div class="sm:col-span-3 grid grid-cols-2 gap-3">
-        <div>
-          <label class="block text-sm font-medium text-gray-700">{{ $t('Category') }} <span class="text-red-600">*</span></label>
-          <select v-model="form.category" :disabled="!canEdit" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
-            <option :value="null">{{ $t('Select') }}</option>
-            <option v-for="o in data.categoryOptions" :key="o.id" :value="o.id">{{ o.name }}</option>
-          </select>
-          <p class="mt-1 text-xs text-red-600" v-if="err('category')">{{ err('category') }}</p>
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-gray-700">{{ $t('Package type') }} <span class="text-red-600">*</span></label>
-          <select v-model="form.package_type" :disabled="!canEdit" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
-            <option :value="null">{{ $t('Select') }}</option>
-            <option v-for="o in data.packageTypeOptions" :key="o.id" :value="o.id">{{ o.name }}</option>
-          </select>
-          <p class="mt-1 text-xs text-red-600" v-if="err('package_type')">{{ err('package_type') }}</p>
-        </div>
       </div>
 
       <!-- Package photo -->
@@ -315,10 +291,7 @@ function blankForm() {
   const source = app.value && app.value.editable ? app.value : props.data.defaults;
   return {
     sku_name: source.sku_name ?? '',
-    brand_name: source.brand_name ?? '',
     spec: source.spec ?? '',
-    category: source.category ?? null,
-    package_type: source.package_type ?? null,
     product_code: source.product_code ?? '',
     package_image: null,
     photos: { high: [], horizontal: [], low: [] },
@@ -334,7 +307,7 @@ watch(() => props.data, () => {
 }, { deep: true });
 
 function fieldsOf(f) {
-  return [f.sku_name, f.brand_name, f.spec, f.category, f.package_type];
+  return [f.sku_name, f.spec];
 }
 const dirty = computed(() => JSON.stringify(fieldsOf(form.value)) !== saved.value
   || !!form.value.package_image || form.value.remove.length > 0
@@ -399,7 +372,7 @@ function post(url, payload, opts = {}) {
 function save() {
   const f = form.value;
   post(`/products/${props.productId}/ai-training`, {
-    sku_name: f.sku_name, brand_name: f.brand_name, spec: f.spec, category: f.category, package_type: f.package_type,
+    sku_name: f.sku_name, spec: f.spec,
     package_image: f.package_image, photos: f.photos, remove: f.remove,
   });
 }
@@ -499,5 +472,4 @@ const EVENTS = {
   'barcode.library_unreachable': t('Barcode NOT set — the service provider\'s library did not answer'),
 };
 function eventLabel(e) { return EVENTS[e] || e; }
-function optionName(options, id) { return (options.find(o => o.id === id) || {}).name || '—'; }
 </script>

@@ -52,6 +52,13 @@ class ZijiaSkuApplicationService
         99 => '其他 Other',
     ];
 
+    /**
+     * Brand, Category and Package type are never asked (Brian, 2026-12-07): every application says 其他 / Other. We sort
+     * products by mark1's own Category / SubCategory, and their Package type had to be picked or the submit was
+     * refused. Forced on every draft save and again before a send, so a draft saved before this sends Other too.
+     */
+    public const FIXED_FIELDS = ['brand_name' => '其他/其他', 'category' => 99, 'package_type' => 99];
+
     /** Photo slots of `skuModelPic`; `high` is required (≥ 1, Zijia suggests 5–10). */
     public const ANGLES = ['high', 'horizontal', 'low'];
 
@@ -126,10 +133,8 @@ class ZijiaSkuApplicationService
 
         return [
             'sku_name' => $product->name,
-            'brand_name' => '其他/其他',
             'spec' => $spec,
-            'category' => 4,
-            'package_type' => null,
+        ] + self::FIXED_FIELDS + [
             'product_code' => ($product->barcode ?: $product->zijia_planned_barcode) ?: null,
             'package_image_url' => $product->thumbnail?->full_url,
             'model_pics' => ['high' => [], 'horizontal' => [], 'low' => []],
@@ -179,8 +184,8 @@ class ZijiaSkuApplicationService
                 $this->event($current, 'draft.created', $user, ['from' => $seed === $this->defaults($product) ? 'product' : 'previous application']);
             }
 
-            $fields = array_intersect_key($data, array_flip(['sku_name', 'brand_name', 'spec', 'category', 'package_type'])); // never product_code: generated on submit
-            $fields = array_map(fn ($v) => is_string($v) ? trim($v) : $v, $fields);
+            $fields = array_intersect_key($data, array_flip(['sku_name', 'spec'])); // never product_code: generated on submit
+            $fields = array_map(fn ($v) => is_string($v) ? trim($v) : $v, $fields) + self::FIXED_FIELDS;
             $pics = array_merge(['high' => [], 'horizontal' => [], 'low' => []], (array) $current->model_pics);
 
             $removed = [];
@@ -362,15 +367,6 @@ class ZijiaSkuApplicationService
         if (blank($app->sku_name)) {
             $missing['sku_name'] = __('Product name for the AI is required.');
         }
-        if (blank($app->brand_name)) {
-            $missing['brand_name'] = __('Brand is required (use 其他/其他 when there is none).');
-        }
-        if (! array_key_exists((int) $app->category, self::CATEGORIES)) {
-            $missing['category'] = __('Pick a category.');
-        }
-        if (! array_key_exists((int) $app->package_type, self::PACKAGE_TYPES)) {
-            $missing['package_type'] = __('Pick a package type.');
-        }
         if (blank($app->package_image_url) || ! str_starts_with((string) $app->package_image_url, 'https://')) {
             $missing['package_image_url'] = __('A package photo (public https link) is required — upload one here or a product photo above.');
         }
@@ -470,6 +466,17 @@ class ZijiaSkuApplicationService
         }
     }
 
+    /** A draft saved before 2026-12-07 may hold another brand, category or package type: it is sent as Other. */
+    private function applyFixedFields(ZijiaSkuApplication $app): void
+    {
+        if ($app->isEditable()) {
+            $app->fill(self::FIXED_FIELDS);
+            if ($app->isDirty()) {
+                $app->save();
+            }
+        }
+    }
+
     private function assertSendable(ZijiaSkuApplication $app): void
     {
         $this->assertNotPending($app);
@@ -480,6 +487,7 @@ class ZijiaSkuApplicationService
         if (! $this->client->isConfigured()) {
             throw ValidationException::withMessages(['application' => __('The service provider\'s algorithm service is not configured on this server.')]);
         }
+        $this->applyFixedFields($app);
         // What their document (§5.2) marks required (Brian, 2026-12-03): a package photo left out came back as "Image URL
         // cannot be null or empty". The content itself stays theirs to judge, so nothing else stops a submit.
         $required = array_diff_key($this->missing($app), ['photos.square' => true]);
@@ -500,6 +508,7 @@ class ZijiaSkuApplicationService
         // and their refusal is shown as they worded it.
         $this->squareCarriedOver($app, $user);
         $app->refresh();
+        $this->applyFixedFields($app);
 
         // The product code is the one reference both systems share (sync, AI request, AI answer), so none is ever
         // sent without one. Kept on the draft: a resend after no answer carries the same code.

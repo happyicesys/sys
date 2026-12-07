@@ -24,10 +24,7 @@ class ZijiaAiTrainingController extends Controller
         $product = Product::findOrFail($productId);
         $data = $request->validate([
             'sku_name' => ['nullable', 'string', 'max:255'],
-            'brand_name' => ['nullable', 'string', 'max:100'],
             'spec' => ['nullable', 'string', 'max:50'],
-            'category' => ['nullable', 'integer'],
-            'package_type' => ['nullable', 'integer'],
             // JPEG / PNG / WebP only: what GD reads on every server and what the squared copy is made from.
             'package_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5000'],
             'photos' => ['nullable', 'array'],
