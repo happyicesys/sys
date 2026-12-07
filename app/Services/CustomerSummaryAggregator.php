@@ -602,6 +602,8 @@ class CustomerSummaryAggregator
         $today = Carbon::today();
         $asOf = $asOf ? Carbon::parse($asOf)->startOfDay() : $today->copy()->subDay();
 
+        self::clearStaleCurrentMonthFlags($today);
+
         // The current in-progress month: cap period_end at "yesterday".
         $isCurrentMonth = $monthStart->isSameMonth($today);
         $periodEnd = $isCurrentMonth
@@ -1200,6 +1202,31 @@ class CustomerSummaryAggregator
         ]);
 
         return count($payloads);
+    }
+
+    /**
+     * A row of a month that has already ended is never the current month.
+     *
+     * persistMonth() never rewrites a locked row, so a removed site's month that
+     * was locked early (CustomerController::summaryRemovedInPeriod) kept
+     * is_current_month = true after the month ended. Every gate that reads the
+     * flag (Mark Paid, Send to Site Settlement, CIMB export, Summary.vue) then
+     * treated a finished month as in progress: "No eligible rows to push"
+     * (Woodlands Dr 50 Blk 896B, Nov 2026, found 2026-12-07). Only the flag is
+     * corrected; the frozen figures stay as locked. The ledger is unaffected —
+     * the location-fee charge is once per site + month either way.
+     *
+     * Returns the number of rows corrected.
+     */
+    public static function clearStaleCurrentMonthFlags(?CarbonInterface $today = null): int
+    {
+        $monthStart = Carbon::parse($today ?? Carbon::today())->startOfMonth()->toDateString();
+
+        return CustomerPeriodSummary::query()
+            ->where('year_month', '<', $monthStart)
+            ->where('is_current_month', true)
+            ->toBase()
+            ->update(['is_current_month' => false]);
     }
 
     /**
