@@ -15,6 +15,13 @@ class CashBackResource extends JsonResource
             'id' => $this->id,
             'code' => CashBack::grouped((string) $this->code),
             'earned_at' => CashBack::shownAt($this->earned_at),
+            // The orders behind the code (Brian, 2026-12-08), each a link to Sales Transactions on its own day.
+            'order_id' => $this->order_id,
+            'order_date' => CashBack::shownDate($this->earned_at),
+            'redeemed_order_id' => $this->redeemed_order_id,
+            'redeemed_date' => CashBack::shownDate($this->redeemed_at),
+            'last_failed_order_id' => $this->last_failed_order_id,
+            'restored_date' => CashBack::shownDate($this->restored_at),
             'vend' => $this->vend?->codeLabel(),
             'pay_rail' => $this->pay_rail,
             'paid_cents' => $this->paid_cents,

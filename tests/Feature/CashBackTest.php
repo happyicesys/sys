@@ -461,6 +461,10 @@ class CashBackTest extends TestCase
             ->where('codes.data.0.earned_at', '261208 01:30 PM')
             ->where('codes.data.0.usable_from', '261208 01:40 PM')
             ->where('codes.data.0.expires_at', '261213 11:59 PM')
+            // Each code carries its orders, linked to Sales Transactions on the order's day.
+            ->where('codes.data.0.order_id', $cb->order_id)
+            ->where('codes.data.0.order_date', '2026-12-08')
+            ->where('codes.data.0.redeemed_order_id', null)
             ->has('codes.meta.links')
             ->where('summary.outstanding_count', 1));
 

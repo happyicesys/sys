@@ -97,6 +97,12 @@ class CashBack extends Model
         return $at ? \Illuminate\Support\Carbon::instance($at)->setTimezone((string) config('app.timezone'))->format(self::SHOWN_AT) : null;
     }
 
+    /** The local date of a moment, for the Sales Transactions link of an order (its date filter); null stays null. */
+    public static function shownDate(?\DateTimeInterface $at): ?string
+    {
+        return $at ? \Illuminate\Support\Carbon::instance($at)->setTimezone((string) config('app.timezone'))->format('Y-m-d') : null;
+    }
+
     public static function grouped(string $code): string
     {
         $t = strlen($code) - 12;

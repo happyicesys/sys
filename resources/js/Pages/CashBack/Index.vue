@@ -183,6 +183,9 @@
                   <div class="text-xs text-gray-500">
                     <MachineIdLink v-if="c.vend" :code="c.vend" /> · {{ c.pay_rail === 'card' ? $t('Card') : $t('QR') }} · {{ $t('paid :amount', { amount: money(c.paid_cents) }) }}
                   </div>
+                  <div v-if="c.order_id" class="text-xs text-gray-500">
+                    {{ $t('Order ID') }} <a :href="saleUrl(c.order_id, c.order_date)" target="_blank" class="font-mono text-blue-600 hover:underline">{{ c.order_id }}</a>
+                  </div>
                 </td>
                 <td class="px-2 py-1 whitespace-nowrap font-mono">{{ c.code }}</td>
                 <td class="px-2 py-1 whitespace-nowrap text-right">
@@ -196,11 +199,17 @@
                 <td class="px-2 py-1 text-center">
                   <span class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-bold border" :class="statusClass(c.status)">{{ statusLabels[c.status] ?? c.status }}</span>
                   <div v-if="c.restored_at" class="text-xs text-amber-700 mt-1">{{ $t('Given back :at (did not dispense)', { at: c.restored_at }) }}</div>
+                  <div v-if="c.last_failed_order_id" class="text-xs text-gray-500">
+                    {{ $t('Order ID') }} <a :href="saleUrl(c.last_failed_order_id, c.restored_date)" target="_blank" class="font-mono text-blue-600 hover:underline">{{ c.last_failed_order_id }}</a>
+                  </div>
                   <div v-if="c.void_reason" class="text-xs text-gray-500 mt-1">{{ c.void_reason }}</div>
                 </td>
                 <td class="px-2 py-1 text-xs">
                   <template v-if="c.redeemed_at">
                     <div>{{ c.redeemed_at }} · <MachineIdLink v-if="c.redeemed_vend" :code="c.redeemed_vend" /></div>
+                    <div v-if="c.redeemed_order_id">
+                      {{ $t('Order ID') }} <a :href="saleUrl(c.redeemed_order_id, c.redeemed_date)" target="_blank" class="font-mono text-blue-600 hover:underline">{{ c.redeemed_order_id }}</a>
+                    </div>
                     <div>
                       {{ $t('Took :amount off', { amount: money(c.used_cents) }) }}
                       <span v-if="c.forfeited_cents"> · {{ $t('lost :amount', { amount: money(c.forfeited_cents) }) }}</span>
@@ -340,6 +349,16 @@ function voidCode(row) {
   const reason = prompt(t('Why is Cash Back #:id being voided? It cannot be used afterwards.', { id: row.id }))
   if (!reason) return
   router.post(`/cash-backs/${row.id}/void`, { reason }, { preserveScroll: true })
+}
+
+// The order on Sales Transactions, on its own day (the same link AI Recognition uses).
+function saleUrl(orderId, date) {
+  const q = new URLSearchParams({ order_id: orderId })
+  if (date) {
+    q.set('date_from', date)
+    q.set('date_to', date)
+  }
+  return '/vends/transactions?' + q.toString()
 }
 
 function extend(row) {
