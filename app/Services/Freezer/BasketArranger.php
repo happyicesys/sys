@@ -76,7 +76,7 @@ class BasketArranger
             if (count($items) === 2 && in_array($split, FreezerBasketLayout::SPLITS, true)) {
                 $groups[] = ['from' => count($divisions) + 1, 'to' => count($divisions) + 2, 'split' => $split];
             } elseif (count($items) !== 1) {
-                $this->refuse(__('A slot holds one SKU, or two placed up-down or left-right.'));
+                $this->refuse(__('A division holds one SKU, or two placed up-down or left-right.'));
             }
             foreach ($items as $id) {
                 $divisions[] = $id === null ? null : (int) $id;

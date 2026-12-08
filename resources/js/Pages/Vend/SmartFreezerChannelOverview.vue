@@ -50,7 +50,7 @@
                   <span class="font-semibold text-indigo-700">{{ boundCount }}</span>
                   {{ $t('of') }}
                   <span class="font-semibold text-gray-900">{{ totalSlots }}</span>
-                  {{ $t('slots bound') }}
+                  {{ $t('bound') }}
                 </span>
                 <span v-if="hasStockFeed" class="text-gray-500">
                   ·

@@ -30,7 +30,7 @@
         </span>
         <span class="text-sm text-slate-600">
           <span class="font-semibold text-slate-900">{{ boundCount }}</span>
-          {{ $t('/ :total slots bound', { total: totalSlots }) }}
+          {{ $t('/ :total bound', { total: totalSlots }) }}
         </span>
         <div class="hidden h-1.5 w-28 overflow-hidden rounded-full bg-slate-100 sm:block">
           <div class="h-full rounded-full bg-indigo-500 transition-all" :style="{ width: boundPercent + '%' }"></div>
@@ -44,7 +44,7 @@
         · {{ $t('drag a product to reorder within its basket') }}
         <div class="mt-1 flex flex-wrap items-center gap-1.5 sm:justify-end">
           <SlotArrangementBadge split="up_down" /><SlotArrangementBadge split="left_right" />
-          <span>{{ $t('= two SKUs in one slot') }}</span>
+          <span>{{ $t('= two SKUs in one division') }}</span>
         </div>
       </div>
     </div>
@@ -258,7 +258,7 @@
                    saved on its own as soon as it is typed. Pieces a slot holds — never
                    on-hand stock, which is per machine (Setting/Edit → Stock Qty). -->
               <div class="mt-auto divide-y divide-slate-200 overflow-hidden rounded-lg text-[11px] ring-1 ring-inset ring-slate-200">
-                <div class="flex h-6 items-center justify-between gap-1 bg-slate-50 px-2" :title="$t('From Product → Edit → Smart Freezer, the figure for a basket of :count slots (read-only here)', { count: Math.min(5, Math.max(3, slotCountFor(localLayout, cell.item.channel_code))) })">
+                <div class="flex h-6 items-center justify-between gap-1 bg-slate-50 px-2" :title="$t('From Product → Edit → Smart Freezer, the figure for a basket of :count divisions (read-only here)', { count: Math.min(5, Math.max(3, slotCountFor(localLayout, cell.item.channel_code))) })">
                   <span class="truncate text-slate-500">{{ $t('Default Capacity') }}</span>
                   <span class="font-semibold tabular-nums text-slate-600">
                     {{ listedCapacityOf(cell.item) || '–' }}<span v-if="capacityShare(cell.item) > 1 && defaultCapacityOf(cell.item) > 0" :title="capacityShareTitle(cell.item)"> · {{ capacityShare(cell.item) === 4 ? '¼' : '½' }}</span>
@@ -269,7 +269,7 @@
                 <div
                   class="flex h-9 items-center justify-between gap-1 pl-2 pr-1"
                   :class="isCapacityOverridden(cell.item) ? 'bg-amber-50' : 'bg-white'"
-                  :title="$t('Real Capacity: pieces this slot really holds, for this mapping only. Blank uses the Default Capacity.')"
+                  :title="$t('Real Capacity: pieces this division really holds, for this mapping only. Blank uses the Default Capacity.')"
                 >
                   <span class="truncate" :class="isCapacityOverridden(cell.item) ? 'font-medium text-amber-700' : 'text-slate-500'">{{ $t('Real Capacity') }}</span>
                   <div class="flex flex-none items-center overflow-hidden rounded-md bg-white ring-1 ring-inset ring-slate-200 focus-within:ring-2 focus-within:ring-indigo-400">
@@ -747,7 +747,7 @@ async function decDivisions(basket) {
   for (const cell of slots[slots.length - 1].cells.filter(c => c.item)) {
     const name = (cell.item.product && cell.item.product.name) || t('a product')
     const ok = window.confirm(
-      t('Slot :code is currently bound to ":name". Remove the binding and shrink this basket?', { code: cell.code, name })
+      t('Division :code is currently bound to ":name". Remove the binding and shrink this basket?', { code: cell.code, name })
     )
     if (!ok || !(await deleteItem(cell.item))) return
   }
@@ -819,12 +819,12 @@ function onBind(cell) {
     preserveState: true,
     replace: true,
     onSuccess: () => {
-      toast.success(t('Bound slot :code', { code: cell.code }), { timeout: 2500 })
+      toast.success(t('Bound division :code', { code: cell.code }), { timeout: 2500 })
       selections[cell.code] = null
       emit('items-changed')
     },
     onError: (errors) => {
-      const msg = (errors && errors.channel_code) || t('Failed to bind slot :code', { code: cell.code })
+      const msg = (errors && errors.channel_code) || t('Failed to bind division :code', { code: cell.code })
       toast.error(msg, { timeout: 3500 })
     },
   })
@@ -862,8 +862,8 @@ function capacityShare(item) {
 }
 function capacityShareTitle(item) {
   const shared = item && sharedBy(localLayout.value, item.channel_code) > 1
-  if (shared && isHalfBasket(item)) return t('Half for baskets 1 and 4, and half again for a shared slot.')
-  return shared ? t('A shared slot holds half of this number.') : t('Baskets 1 and 4 use half of this number.')
+  if (shared && isHalfBasket(item)) return t('Half for baskets 1 and 4, and half again for a shared division.')
+  return shared ? t('A shared division holds half of this number.') : t('Baskets 1 and 4 use half of this number.')
 }
 function isCapacityOverridden(item) {
   return item.capacity_override !== null && item.capacity_override !== undefined && item.capacity_override !== ''

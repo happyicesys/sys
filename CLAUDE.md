@@ -1392,6 +1392,11 @@ impossible: the freezer app drops a slot that is not a number). `App\Support\Fre
 - **Editor**: every change of a basket's shape (add / remove / move / share / badge) is one request, saved at once —
   `POST /product-mappings/{id}/baskets/arrange`, `Freezer\BasketArranger`. Later codes renumber; a SKU takes its Real Capacity
   with it (halved when it starts sharing, doubled when it stops). `baskets/reorder` stays for an old open page only.
+- **One word on screen: "division"** (Brian, 2026-12-08: "Product Edit says slot, the mapping says division, then no one
+  knows which controls which"). The editor's Divisions stepper, Product → Edit's "Pieces per division" (3 / 4 / 5 divisions),
+  Share division, Real Capacity, the counters and server messages all say division (zh 分隔, id sekat). Counters say
+  ":count of :total bound" with no noun: they count codes, and a shared division holds two. "Slot" in code and column names
+  stays; Happy Hour time slots, Grab and vending keep their own words.
 - **Capacity default**: Product → Edit carries one figure per basket width (Daniel, 2026-12-07; his example 20 / 14 / 10):
   `freezer_slot_qty` for a basket of up to 3 physical slots, `freezer_slot_qty_4` and `freezer_slot_qty_5` for 4 and 5 (blank =
   the 3 figure; `Product::freezerSlotQtyFor`, JS `freezerSlotQtyFor`). Then half in baskets 1 and 4, half again in a shared slot

@@ -1049,7 +1049,7 @@
                 <span class="text-sm font-medium text-gray-700">
                   {{ $t('Planogram') }}
                   <span class="text-xs font-normal text-gray-500">
-                    · {{ $t(':count of :total slots bound', { count: freezerPlanogramItems.length, total: freezerSlotCount }) }}
+                    · {{ $t(':count of :total bound', { count: freezerPlanogramItems.length, total: freezerSlotCount }) }}
                     <template v-if="vend?.customer?.selling_price_type"> · {{ $t('prices at RP:type', { type: vend.customer.selling_price_type }) }}</template>
                     {{ $t('· qty on hand now') }}
                   </span>
@@ -1084,7 +1084,7 @@
                   <span
                     v-else
                     class="inline-flex items-center rounded bg-gray-100 px-1.5 py-0.5 text-xs font-bold text-gray-400"
-                    v-tooltip="stockLoading ? $t('Loading…') : $t('Not on the saved machine yet — Save to stock this slot')"
+                    v-tooltip="stockLoading ? $t('Loading…') : $t('Not on the saved machine yet — Save to stock this division')"
                   >—</span>
                 </template>
                 <template #cell-footer="{ item }">
