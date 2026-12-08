@@ -11,12 +11,10 @@ class CashBackResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $tz = (string) config('app.timezone');
-
         return [
             'id' => $this->id,
             'code' => CashBack::grouped((string) $this->code),
-            'earned_at' => $this->earned_at->copy()->setTimezone($tz)->format('Y-m-d H:i'),
+            'earned_at' => CashBack::shownAt($this->earned_at),
             'vend' => $this->vend?->codeLabel(),
             'pay_rail' => $this->pay_rail,
             'paid_cents' => $this->paid_cents,
@@ -24,12 +22,12 @@ class CashBackResource extends JsonResource
             'balance_cents' => $this->balance_cents,
             'used_cents' => $this->used_cents,
             'forfeited_cents' => $this->forfeited_cents,
-            'usable_from' => $this->usable_from->copy()->setTimezone($tz)->format('H:i'),
-            'expires_at' => $this->expires_at->copy()->setTimezone($tz)->format('Y-m-d'),
+            'usable_from' => CashBack::shownAt($this->usable_from),
+            'expires_at' => CashBack::shownAt($this->expires_at),
             'status' => $this->displayStatus(),
-            'redeemed_at' => $this->redeemed_at?->copy()->setTimezone($tz)->format('Y-m-d H:i'),
+            'redeemed_at' => CashBack::shownAt($this->redeemed_at),
             'redeemed_vend' => $this->redeemedVend?->codeLabel(),
-            'restored_at' => $this->restored_at?->copy()->setTimezone($tz)->format('Y-m-d H:i'),
+            'restored_at' => CashBack::shownAt($this->restored_at),
             'void_reason' => $this->void_reason,
         ];
     }

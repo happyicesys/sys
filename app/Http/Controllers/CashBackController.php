@@ -124,7 +124,7 @@ class CashBackController extends Controller
         $limit = $cb->earned_at->copy()->addDays((int) config('cash_back.max_expiry_days', 60));
         $cb->forceFill(['expires_at' => $until->lt($limit) ? $until : $limit])->save();
 
-        return back()->with('success', __('Cash Back #:id now runs until :date.', ['id' => $cb->id, 'date' => $cb->expires_at->format('Y-m-d')]));
+        return back()->with('success', __('Cash Back #:id now runs until :date.', ['id' => $cb->id, 'date' => CashBack::shownAt($cb->expires_at)]));
     }
 
     private function visible(int $id): CashBack
@@ -199,7 +199,7 @@ class CashBackController extends Controller
             'expiry_days' => $c->expiry_days,
             'wait_minutes' => $c->wait_minutes,
             'excluded_vend_ids' => $c->excludedVendIds(),
-            'updated_at' => $c->updated_at?->format('Y-m-d H:i'),
+            'updated_at' => CashBack::shownAt($c->updated_at),
         ];
     }
 

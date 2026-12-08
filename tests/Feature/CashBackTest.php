@@ -457,6 +457,10 @@ class CashBackTest extends TestCase
         $cb = $this->code($vend);
         $this->get('/cash-backs?code=2245261208133000')->assertInertia(fn ($page) => $page
             ->where('codes.data.0.id', $cb->id)
+            // Every time on the page reads yymmdd hh:ii a (Brian, 2026-12-08).
+            ->where('codes.data.0.earned_at', '261208 01:30 PM')
+            ->where('codes.data.0.usable_from', '261208 01:40 PM')
+            ->where('codes.data.0.expires_at', '261213 11:59 PM')
             ->has('codes.meta.links')
             ->where('summary.outstanding_count', 1));
 

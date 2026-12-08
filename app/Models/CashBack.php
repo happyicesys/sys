@@ -88,6 +88,15 @@ class CashBack extends Model
     }
 
     /** "2031 261208 094532": machine, date, time, as the board prints it. */
+    /** Every time the Cash Back page shows (Brian, 2026-12-08): yymmdd hh:ii a, e.g. "261208 05:14 PM". */
+    public const SHOWN_AT = 'ymd h:i A';
+
+    /** A moment as the page shows it, in the app timezone; null stays null. */
+    public static function shownAt(?\DateTimeInterface $at): ?string
+    {
+        return $at ? \Illuminate\Support\Carbon::instance($at)->setTimezone((string) config('app.timezone'))->format(self::SHOWN_AT) : null;
+    }
+
     public static function grouped(string $code): string
     {
         $t = strlen($code) - 12;
