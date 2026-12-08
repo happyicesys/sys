@@ -172,6 +172,7 @@
                     </TableHead>
                     <TableHead>
                       {{ $t('Smart Freezer') }}
+                      <span class="block text-[10px] font-normal text-gray-500">{{ $t('pcs per division') }}</span>
                     </TableHead>
                     <TableHead>
                       {{ $t('Smart Freezer AI Photo') }}
@@ -289,8 +290,14 @@
                            Capacity = pieces per freezer slot / chiller channel, used unless a mapping item carries its own
                            "Real Capacity" override. Shelf life is a CityBox (chiller) field only. -->
                       <TableData :currentIndex="productIndex" :totalLength="products.length" inputClass="text-center">
-                        <span v-if="product.freezer_slot_qty" class="text-sm whitespace-nowrap">{{ $t(':count pcs', { count: product.freezer_slot_qty }) }}</span>
-                        <span v-if="product.freezer_slot_qty_4 || product.freezer_slot_qty_5" class="block text-xs text-gray-500 whitespace-nowrap" :title="$t('Pieces per division in a basket of 3, 4 and 5 divisions')">{{ [product.freezer_slot_qty, product.freezer_slot_qty_4 || product.freezer_slot_qty, product.freezer_slot_qty_5 || product.freezer_slot_qty].map(v => v || '–').join(' / ') }}</span>
+                        <!-- All three figures from Product → Edit (Brian, 2026-12-08): pieces per division for a basket of 3, 4 and 5 divisions. -->
+                        <div v-if="product.freezer_slot_qty || product.freezer_slot_qty_4 || product.freezer_slot_qty_5" class="inline-grid grid-cols-[auto_auto] gap-x-2 text-left text-xs whitespace-nowrap">
+                          <template v-for="field in freezerQtyFields" :key="field.key">
+                            <span class="text-gray-500">{{ field.label }}</span>
+                            <span v-if="product[field.key]" class="font-semibold text-gray-900 tabular-nums">{{ $t(':count pcs', { count: product[field.key] }) }}</span>
+                            <span v-else class="text-gray-400" :title="field.key !== 'freezer_slot_qty' && product.freezer_slot_qty ? $t('Blank: uses the 3-division number (:count pcs).', { count: product.freezer_slot_qty }) : $t('Not counted yet')">–</span>
+                          </template>
+                        </div>
                       </TableData>
                       <TableData :currentIndex="productIndex" :totalLength="products.length" inputClass="text-center">
                         <AiPhotoCell :cell="product.ai_photos?.freezer" kind="freezer" />
@@ -453,6 +460,13 @@ import { ref, onMounted, watch } from 'vue';
 import { router, Link } from '@inertiajs/vue3';
 import { useToast } from "vue-toastification";
 import { t } from '@/i18n';
+
+// The Smart Freezer column lists all three capacity figures, labelled as on Product → Edit.
+const freezerQtyFields = [
+  { key: 'freezer_slot_qty', label: t('3 divisions') },
+  { key: 'freezer_slot_qty_4', label: t('4 divisions') },
+  { key: 'freezer_slot_qty_5', label: t('5 divisions') },
+]
 
 const props = defineProps({
   categories: Object,
