@@ -363,6 +363,63 @@ class SkuStockIdentityTest extends TestCase
     }
 
     /**
+     * 50001, job item 36418 (2026-12-08): the item page grouped a staged changeover by each row's machine code, so
+     * a SKU that moves (Capybara 13 → 42) sat in its old basket and an arriving SKU on a placeholder row (code
+     * −75949) fell to the bottom with no basket. The page now places each line by the NEW mapping
+     * (utils/skuSwapPlaces.js); this pins what it reads: an arriving row's new code, every new item's code + product,
+     * and the new mapping's layout. The stored codes stay as they were.
+     */
+    public function test_a_freezer_changeover_page_carries_each_lines_place_in_the_new_mapping(): void
+    {
+        foreach (['update operations', 'read operations'] as $perm) {
+            Permission::findOrCreate($perm, 'web');
+        }
+        [$vend, , $a, $b] = $this->freezer(['11' => 'A', '12' => 'B']);
+        app(FreezerChannelSync::class)->sync($vend);
+        $c = Product::create(['code' => 'F-C', 'name' => 'Brownie', 'freezer_slot_qty' => 12, 'is_active' => true]);
+        // The new layout: C arrives on 11 (A's code today), A moves to 31, B stays on 12.
+        $upcoming = $this->freezerMapping('Layout B', ['11' => 'C', '12' => 'B', '31' => 'A'], ['A' => $a, 'B' => $b, 'C' => $c]);
+        $upcoming->forceFill(['basket_layout_json' => [['basket' => 1, 'divisions' => 3], ['basket' => 3, 'divisions' => 5]]])->save();
+        $vend->forceFill(['upcoming_product_mapping_id' => $upcoming->id])->save();
+
+        $operator = \App\Models\Operator::find(1) ?? tap((new \App\Models\Operator)->forceFill(['id' => 1, 'code' => 'HIPL', 'name' => 'HIPL', 'country_id' => 1]))->save();
+        $driver = User::factory()->create(['operator_id' => $operator->id]);
+        $driver->givePermissionTo(['update operations', 'read operations']);
+        $job = OpsJob::create(['code' => 900203, 'date' => now()->toDateString(), 'status' => 1, 'delivered_by' => $driver->id, 'operator_id' => 1]);
+        $item = OpsJobItem::create(['ops_job_id' => $job->id, 'vend_id' => $vend->id, 'customer_id' => $vend->customer_id, 'status' => OpsJob::STATUS_PENDING]);
+        foreach ($vend->fresh()->vendChannels as $vc) {
+            OpsJobItemChannel::create(['ops_job_id' => $job->id, 'ops_job_item_id' => $item->id, 'vend_channel_id' => $vc->id, 'vend_channel_code' => $vc->code, 'vend_code' => $vend->code, 'product_id' => $vc->product_id, 'qty' => $vc->qty, 'capacity' => $vc->capacity]);
+        }
+
+        $this->actingAs($driver)->post("/ops-jobs/items/{$item->id}/update/stock-action", ['stock_action_type' => 'implement_new_mapping'])
+            ->assertRedirect()->assertSessionHasNoErrors();
+
+        $staged = $item->opsJobItemChannels()->where('is_upcoming_product', true)->with('vendChannel')->sole();
+        $this->assertSame(11, (int) $staged->vend_channel_code, 'the arriving line carries its new code');
+        $this->assertLessThan(0, (int) $staged->vendChannel->code, 'its machine row is a placeholder until Stock In');
+        $moving = $item->opsJobItemChannels()->where('product_id', $a->id)->with('vendChannel')->sole();
+        $this->assertSame(11, (int) $moving->vendChannel->code, 'a staying SKU keeps its row and its old code until Stock In');
+
+        $this->actingAs($driver)->get("/ops-jobs/items/{$item->id}/edit")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('OpsJob/EditItem')
+                ->where('opsJobItem.data.stock_action_type', 'implement_new_mapping')
+                ->where('opsJobItem.data.vend.machine_type', Vend::MACHINE_TYPE_SMART_FREEZER)
+                ->where('opsJobItem.data.vend.upcomingProductMapping.basket_layout_json', fn ($layout) => collect($layout)->pluck('divisions', 'basket')->all() === [1 => 3, 3 => 5])
+                ->where('opsJobItem.data.vend.upcomingProductMapping.productMappingItems', fn ($items) => collect($items)
+                    ->mapWithKeys(fn ($i) => [(int) $i['product_id'] => (string) $i['channel_code']])->sortKeys()->all()
+                    === collect([$a->id => '31', $b->id => '12', $c->id => '11'])->sortKeys()->all())
+                ->where('opsJobItem.data.opsJobItemChannels', fn ($lines) => collect($lines)
+                    ->mapWithKeys(fn ($l) => [(int) $l['product_id'] => [(bool) $l['is_upcoming_product'], (int) $l['vend_channel_code'], (int) $l['vendChannel']['code']]])
+                    ->sortKeys()->all()
+                    === collect([
+                        $a->id => [false, 11, 11],   // stays, moves to 31 on the page
+                        $b->id => [false, 12, 12],   // stays where it is
+                        $c->id => [true, 11, (int) $staged->vendChannel->code], // arrives on 11
+                    ])->sortKeys()->all()));
+    }
+
+    /**
      * 50001, job 60255 (2026-11-10): the first Stock In of an "implement new mapping" visit swapped the
      * machine to its new mapping; Undo Stock In leaves the swap in place, so every later Stock In of the
      * same job found no upcoming mapping, and the empty "keep" list returned EVERY SKU to zero.

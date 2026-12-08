@@ -1408,7 +1408,12 @@ leak into the other (`usesOnePageStockIn()` on the server, `onePage` in `EditIte
   chiller, and a freezer item from before, still has Stock Take and 4 Stock In / 5 Verified (`keepsStockTakeStatus`).
 - **One photo button on a phone** (`CameraOrGalleryButton.vue`, freezer restock photos only): Take photo / Choose from gallery.
   Two hidden inputs, because an images-only input on Android Chrome has no camera. Chillers keep the two tiles.
-Tests: `FreezerOnePageStockInTest`.
+- **Implement New Mapping is drawn in the NEW mapping's places** (Brian, 2026-12-08, 50001 job item 36418). A staying SKU's
+  row keeps its OLD code until Stock In and an arriving one may sit on a placeholder (negative code), so grouping by the
+  stored code put lines in the wrong baskets. `utils/skuSwapPlaces.js` gives each line its `place` (staying SKU = its new
+  code with an amber "was #old" chip, arriving = its staged code, leaving = where it is now); the page groups, sorts, numbers
+  and colours by `place`. Display only: saves, Stock In and the ledger still send the stored `code`. Freezer and chiller alike.
+Tests: `FreezerOnePageStockInTest`, `SkuStockIdentityTest` (changeover page places).
 
 ## Smart Freezer planogram: two SKUs in one physical slot
 

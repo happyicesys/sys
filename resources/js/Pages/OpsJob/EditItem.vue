@@ -762,24 +762,24 @@
                         <tr :class="[basketColoursOf(channel).head, basketColoursOf(channel).border, 'border-x-[3px] border-t-[3px]']">
                           <td colspan="15" class="px-3 py-2">
                             <BasketHead
-                              :basket="basketOf(channel.code)"
-                              :skus="basketLines(basketOf(channel.code)).length"
+                              :basket="basketOf(placeOf(channel))"
+                              :skus="basketSkuCount(basketOf(placeOf(channel)))"
                               :stage="basketStage"
-                              :ticked="tickedBaskets.has(basketOf(channel.code))"
-                              :on-site="onSiteBaskets.has(basketOf(channel.code))"
-                              :by-system="systemBaskets.has(basketOf(channel.code))"
+                              :ticked="tickedBaskets.has(basketOf(placeOf(channel)))"
+                              :on-site="onSiteBaskets.has(basketOf(placeOf(channel)))"
+                              :by-system="systemBaskets.has(basketOf(placeOf(channel)))"
                               :editable="canToggleBaskets"
                               :busy="basketBusy"
-                              :last="basketLastDone(basketOf(channel.code))"
+                              :last="basketLastDone(basketOf(placeOf(channel)))"
                               :colours="basketColoursOf(channel)"
-                              @toggle="on => onBasketToggled(basketOf(channel.code), on)"
+                              @toggle="on => onBasketToggled(basketOf(placeOf(channel)), on)"
                             />
                           </td>
                         </tr>
                       </template>
                       <tr v-if="layerDividerBefore(channelIndex)" class="bg-indigo-50">
                         <td colspan="12" class="border-t-4 border-indigo-400 py-1.5 pl-4 sm:pl-6 text-left text-[11px] font-bold uppercase tracking-wider text-indigo-800">
-                          {{ $t('Layer :layer', { layer: layerOf(channel.code) }) }}
+                          {{ $t('Layer :layer', { layer: layerOf(placeOf(channel)) }) }}
                           <span class="ml-2 font-medium normal-case tracking-normal text-indigo-600">{{ $tc(':count SKU|:count SKUs', layerSkuCount(channel)) }}</span>
                         </td>
                       </tr>
@@ -787,8 +787,9 @@
                         <td class="whitespace py-5 pl-4 pr-3 text-sm font-semibold sm:pl-6 text-left text-gray-800 text-center">
                           <div class="flex flex-col space-y-1">
                             <div class="flex items-center justify-center space-x-1">
-                              <span>#{{ channel.code }}</span>
-                              <SlotPlaceChip v-if="onePage && !channel.is_upcoming_product" :layout="basketLayout" :code="channel.code" />
+                              <span>#{{ placeOf(channel) }}</span>
+                              <span v-if="channel.was_place" class="inline-flex items-center whitespace-nowrap rounded bg-amber-100 px-1 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-inset ring-amber-700/20" :title="$t('Moves here from :code in the new mapping', { code: channel.was_place })">{{ $t('was #:code', { code: channel.was_place }) }}</span>
+                              <SlotPlaceChip v-if="onePage && (!channel.is_upcoming_product || channel.place_in_new_layout)" :layout="placeLayoutOf(channel)" :code="placeOf(channel)" />
                               <span v-if="channel.is_upcoming_product" class="inline-flex items-center rounded bg-purple-100 px-1 py-0.5 text-[10px] font-bold text-purple-700 ring-1 ring-inset ring-purple-700/10">{{ $t('Upcoming') }}</span>
                               <span v-if="channel.is_replaced" class="inline-flex items-center rounded bg-gray-100 px-1 py-0.5 text-[10px] font-bold text-gray-700 ring-1 ring-inset ring-gray-700/10">{{ $t('Current') }}</span>
                               <span v-if="channel.is_manually_replaced" class="inline-flex items-center rounded bg-orange-100 px-1 py-0.5 text-[10px] font-bold text-orange-700 ring-1 ring-inset ring-orange-700/10">{{ $t('Current') }}</span>
@@ -1270,32 +1271,33 @@
                         <tr :class="[basketColoursOf(channel).head, basketColoursOf(channel).border, 'border-x-[3px] border-t-[3px]']">
                           <td colspan="15" class="px-3 py-2">
                             <BasketHead
-                              :basket="basketOf(channel.code)"
-                              :skus="basketLines(basketOf(channel.code)).length"
+                              :basket="basketOf(placeOf(channel))"
+                              :skus="basketSkuCount(basketOf(placeOf(channel)))"
                               :stage="basketStage"
-                              :ticked="tickedBaskets.has(basketOf(channel.code))"
-                              :on-site="onSiteBaskets.has(basketOf(channel.code))"
-                              :by-system="systemBaskets.has(basketOf(channel.code))"
+                              :ticked="tickedBaskets.has(basketOf(placeOf(channel)))"
+                              :on-site="onSiteBaskets.has(basketOf(placeOf(channel)))"
+                              :by-system="systemBaskets.has(basketOf(placeOf(channel)))"
                               :editable="canToggleBaskets"
                               :busy="basketBusy"
-                              :last="basketLastDone(basketOf(channel.code))"
+                              :last="basketLastDone(basketOf(placeOf(channel)))"
                               :colours="basketColoursOf(channel)"
-                              @toggle="on => onBasketToggled(basketOf(channel.code), on)"
+                              @toggle="on => onBasketToggled(basketOf(placeOf(channel)), on)"
                             />
                           </td>
                         </tr>
                       </template>
                       <tr v-if="layerDividerBefore(channelIndex)" class="bg-indigo-50">
                         <td colspan="12" class="border-t-4 border-indigo-400 py-1.5 pl-4 sm:pl-6 text-left text-[11px] font-bold uppercase tracking-wider text-indigo-800">
-                          {{ $t('Layer :layer', { layer: layerOf(channel.code) }) }}
+                          {{ $t('Layer :layer', { layer: layerOf(placeOf(channel)) }) }}
                           <span class="ml-2 font-medium normal-case tracking-normal text-indigo-600">{{ $tc(':count SKU|:count SKUs', layerSkuCount(channel)) }}</span>
                         </td>
                       </tr>
                       <tr :class="[basketRowClass(channelIndex), channel.is_replaced ? ('bg-red-50 border-t-2 border-r-2 border-l-2 border-dashed border-gray-400 ' + (channels[channelIndex + 1] && channels[channelIndex + 1].is_upcoming_product && channels[channelIndex + 1].vend_channel_id == channel.vend_channel_id ? '' : 'border-b-2')) : (channel.is_upcoming_product ? ('border-b-2 border-r-2 border-l-2 border-dashed border-gray-400 ' + (channels[channelIndex - 1] && channels[channelIndex - 1].is_replaced && channels[channelIndex - 1].vend_channel_id == channel.vend_channel_id ? '' : 'border-t-2')) : (channel.is_manually_replaced ? 'bg-orange-50 border-2 border-dashed border-orange-300' + (channels[channelIndex + 1] && channels[channelIndex + 1].replaces_channel_id == channel.id ? ' border-b-0' : '') : (channel.replaces_channel_id ? 'border-2 border-dashed border-orange-300 border-t-0' : (channelIndex % 2 === 0 || basketRowClass(channelIndex) ? undefined : 'bg-gray-50')))), isBlindParent(channel) ? '!bg-indigo-50 border-t-2 border-indigo-300' : '']">
                         <td class="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-semibold sm:pl-6 text-center text-gray-800" :class="[isBlindParent(channel) ? 'border-l-4 border-indigo-400' : '']">
                           <div class="flex flex-col items-center space-y-1">
-                            <span>{{ channel.code }}</span>
-                            <SlotPlaceChip v-if="onePage && !channel.is_upcoming_product" :layout="basketLayout" :code="channel.code" />
+                            <span>{{ placeOf(channel) }}</span>
+                            <span v-if="channel.was_place" class="inline-flex items-center whitespace-nowrap rounded bg-amber-100 px-1 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-inset ring-amber-700/20" :title="$t('Moves here from :code in the new mapping', { code: channel.was_place })">{{ $t('was #:code', { code: channel.was_place }) }}</span>
+                            <SlotPlaceChip v-if="onePage && (!channel.is_upcoming_product || channel.place_in_new_layout)" :layout="placeLayoutOf(channel)" :code="placeOf(channel)" />
                             <span v-if="channel.is_upcoming_product" class="inline-flex items-center rounded bg-purple-100 px-1 py-0.5 text-[10px] font-bold text-purple-700 ring-1 ring-inset ring-purple-700/10">{{ $t('Upcoming') }}</span>
                             <span v-if="channel.is_replaced" class="inline-flex items-center rounded bg-gray-100 px-1 py-0.5 text-[10px] font-bold text-gray-700 ring-1 ring-inset ring-gray-700/10">{{ $t('Current') }}</span>
                             <span v-if="channel.is_manually_replaced" class="inline-flex items-center rounded bg-orange-100 px-1 py-0.5 text-[10px] font-bold text-orange-700 ring-1 ring-inset ring-orange-700/10">{{ $t('Current') }}</span>
@@ -2108,6 +2110,7 @@ import BasketCountInputs from '@/Components/OpsJob/BasketCountInputs.vue';
 import StockInConfirmCard from '@/Components/OpsJob/StockInConfirmCard.vue';
 import { useStockTakeCount } from '@/composables/useStockTakeCount';
 import { basketOf, basketColours } from '@/utils/freezerBaskets';
+import { newPlaceByProduct, swapPlaceOf, compareByPlace } from '@/utils/skuSwapPlaces';
 import ImagePreviewModal from '@/Components/ImagePreviewModal.vue';
 import Modal from '@/Components/Modal.vue';
 import StopAttachmentSlot from '@/Pages/OpsJob/Stops/StopAttachmentSlot.vue';
@@ -2309,6 +2312,16 @@ const onePage = computed(() => !!opsJobItem.value?.one_page_stock_in && !!opsJob
 const count = useStockTakeCount()
 // Which SKUs share a physical slot, for the person filling it.
 const basketLayout = computed(() => vend.value?.productMapping?.basket_layout_json || [])
+// While a SKU swap is staged, a line staying or arriving is shown at its place in the NEW mapping, with that mapping's
+// shared slots (utils/skuSwapPlaces.js); a leaving line, and every line of any other item, at its own code.
+const newBasketLayout = ref([])
+function placeOf(channel) { return channel?.place ?? channel?.code }
+function placeLayoutOf(channel) { return channel?.place_in_new_layout ? newBasketLayout.value : basketLayout.value }
+// The basket head's SKU count: the lines that sit in it — while a swap is staged, by place and without the leaving ones.
+function basketSkuCount(basket) {
+  if (!channels.value.some(c => c.place_in_new_layout)) return basketLines(basket).length
+  return channels.value.filter(c => !c.is_replaced && basketOf(placeOf(c)) === basket).length
+}
 const basketBusy = ref(false)
 const basketStage = computed(() => {
   if (!driverTasksApply.value) return 'plain'
@@ -2343,20 +2356,20 @@ function countsHere(channel) { return onePageCounting.value && !channel.is_upcom
 // What the SKU holds before the refill: the driver's count once ticked, else the system qty.
 function baseQty(channel) { return countsHere(channel) ? count.qtyAfterCount(channel) : Number(channel.qty) }
 function basketColoursOf(channel) {
-  const basket = basketOf(channel.code)
+  const basket = basketOf(placeOf(channel))
   return basketColours(tickedBaskets.value.has(basket))
 }
 function basketHeadBefore(i) {
   if (!onePage.value) return false
-  const basket = basketOf(channels.value[i]?.code)
-  return !!basket && basketOf(channels.value[i - 1]?.code) !== basket
+  const basket = basketOf(placeOf(channels.value[i]))
+  return !!basket && basketOf(placeOf(channels.value[i - 1])) !== basket
 }
 // The box's sides, and its bottom edge on the basket's last row.
 function basketRowClass(i) {
   const channel = channels.value[i]
-  if (!onePage.value || !basketOf(channel?.code)) return ''
+  if (!onePage.value || !basketOf(placeOf(channel))) return ''
   const colours = basketColoursOf(channel)
-  const last = basketOf(channels.value[i + 1]?.code) !== basketOf(channel.code)
+  const last = basketOf(placeOf(channels.value[i + 1])) !== basketOf(placeOf(channel))
   return ['border-x-[3px]', colours.border, channel.is_replaced ? '' : colours.row, last ? 'border-b-[3px]' : ''].join(' ')
 }
 // When the whole basket was last counted, on any job still in the system (FreezerRowRotation); null = never.
@@ -2398,7 +2411,7 @@ function openStockInCard() {
 }
 const stockInRows = computed(() => channels.value.map(c => ({
   id: c.id,
-  code: c.code,
+  code: placeOf(c),
   name: c.product?.name || '',
   photo: c.product?.thumbnail?.full_url || null,
   system: Number(c.qty),
@@ -2548,6 +2561,14 @@ function loadingData() {
   }) : useForm(getDefaultForm())
 
   const allChannels = props.opsJobItem.data.opsJobItemChannels
+  // A staged SKU swap (freezer / chiller): each line's place in the new mapping (utils/skuSwapPlaces.js).
+  const swapVend = opsJobItem.value?.vend
+  const swapMapping = swapVend && ['smart_freezer', 'smart_chiller'].includes(swapVend.machine_type)
+    && opsJobItem.value.stock_action_type === 'implement_new_mapping'
+    ? (swapVend.upcomingProductMapping || swapVend.productMapping?.upcomingProductMapping || null)
+    : null
+  const swapPlaces = swapMapping ? newPlaceByProduct(swapMapping.productMappingItems, swapVend.machine_type) : null
+  newBasketLayout.value = swapMapping?.basket_layout_json || []
   channels.value = allChannels.map((opsJobItemChannel) => {
     // Identify if this row is being replaced or removed.
     // We prioritize the DB snapshot (allChannels) to ensure the UI visually matches the loaded rows.
@@ -2743,6 +2764,18 @@ function loadingData() {
       })(),
       is_upcoming_product: opsJobItemChannel.is_upcoming_product,
       is_replaced: is_replaced,
+      // Where the line goes in the new mapping while a SKU swap is staged (else its own code): grouping and labels
+      // only. `code` stays the machine row's code, which saves and Stock In send.
+      ...(() => {
+        const at = swapPlaceOf({
+          code: opsJobItemChannel.vendChannel?.code,
+          stagedCode: opsJobItemChannel.vend_channel_code,
+          productId: opsJobItemChannel.product_id ?? opsJobItemChannel.vendChannel?.product?.id,
+          upcoming: !!opsJobItemChannel.is_upcoming_product,
+          leaving: is_replaced,
+        }, swapPlaces)
+        return { place: at.place, was_place: at.was, place_in_new_layout: at.newLayout }
+      })(),
       is_manually_replaced: is_manually_replaced,
       is_return_stock: is_return_stock,
       is_onsite_adjustment: is_onsite_adjustment,
@@ -2821,7 +2854,12 @@ function loadingData() {
 
   // One page: every basket is one box, so a SKU added at the end moves into its basket (the order inside is kept).
   if (onePage.value) {
-    channels.value = channels.value.map((c, i) => ({ c, i, b: basketOf(c.code) ?? 99 })).sort((x, y) => x.b - y.b || x.i - y.i).map(x => x.c)
+    channels.value = channels.value.map((c, i) => ({ c, i, b: basketOf(placeOf(c)) ?? 99 })).sort((x, y) => x.b - y.b || x.i - y.i).map(x => x.c)
+  }
+
+  // A staged SKU swap reads in the new mapping's order, basket by basket (each line at its place), as the driver lays it.
+  if (swapPlaces) {
+    channels.value = channels.value.map((c, i) => ({ c, i })).sort((x, y) => compareByPlace(x.c, y.c) || x.i - y.i).map(x => x.c)
   }
 
   // CityBox, and older freezer items: SKUs ticked for stock-take are picked LAST, so they sit on top for the count on site (Brian, 2026-12-02,
@@ -3519,13 +3557,13 @@ function layerDividerBefore(i) {
   const cur = channels.value[i]
   if (!cur) return false
   const prev = channels.value[i - 1]
-  return !prev || layerOf(prev.code) !== layerOf(cur.code) || pickLastDividerBefore(i)
+  return !prev || layerOf(placeOf(prev)) !== layerOf(placeOf(cur)) || pickLastDividerBefore(i)
 }
 // Counted within the row's own section, so the pick-last section's layers read their own SKUs.
 function layerSkuCount(channel) {
-  const layer = layerOf(channel.code)
+  const layer = layerOf(placeOf(channel))
   const last = pickLastIds.value.has(channel.id)
-  return channels.value.filter(c => layerOf(c.code) === layer && pickLastIds.value.has(c.id) === last).length
+  return channels.value.filter(c => layerOf(placeOf(c)) === layer && pickLastIds.value.has(c.id) === last).length
 }
 function pickLastDividerBefore(i) {
   const cur = channels.value[i]
