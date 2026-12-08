@@ -1234,7 +1234,7 @@ Regression coverage: `tests/Feature/PrepaidVoucherTest.php`.
 ## Cash Back: a code worth part of what was paid, off a later order
 
 Brian, 2026-12-08 (`CASH_BACK_PLAN_2026-12-08.md`, built + deployed 2026-12-08, boards off: `CASH_BACK_MIN_VENDING_APK`
-default 999 until the APK side ships). Every time on the page reads yymmdd hh:ii a (`CashBack::shownAt`). Machine Management → Cash Back, permission `cash-backs` (read, update:
+default 999 until the APK side ships). Every time on the page reads yymmdd hh:ii a (`CashBack::shownAt`); each row names the order that earned, used and was given back its code, each opening Sales Transactions on that order's day. Machine Management → Cash Back, permission `cash-backs` (read, update:
 superadmin, admin). `App\Services\CashBack\CashBackProgram` is the one rule for who may run it; `cash_back_campaigns`
 one per operator (an HIPL row covers the group), `cash_backs` one code per earning order. Rules that are not obvious:
 - **One program per operator**: Cash Back and the Next-visit Voucher are never both active (`CashBackProgram::conflict`,
