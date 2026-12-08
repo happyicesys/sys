@@ -12,6 +12,7 @@ const props = defineProps({
     rows: { type: Array, default: () => [] },
     exports: { type: Array, default: () => [] },
     logs: { type: Array, default: () => [] },
+    can_unpaid: { type: Boolean, default: false },
 });
 
 const msg = ref('');
@@ -78,6 +79,12 @@ function voidSettlement() {
         onError: (e) => { msg.value = e.settlement || Object.values(e)[0] || t('Action failed.'); busy.value = false; },
     });
 }
+// Bank missed a line: put one paid site back to Unpaid. Works on a closed
+// settlement too, and the settlement stays closed.
+function markUnpaid(r) {
+    if (!confirm(t('Mark :site (:month) as unpaid? Its payment is taken off the settlement ledger. The settlement stays :status.', { site: r.site_name, month: r.month, status: statusLabel[props.settlement.status] }))) return;
+    post(`/site-settlements/${props.settlement.id}/mark-unpaid`, { ids: r.summary_ids });
+}
 function returnToPool(summaryId, label) {
     if (!confirm(t('Remove :site from this settlement? It goes back to the Site Summary so you can push it again.', { site: label }))) return;
     post(`/site-settlements/${props.settlement.id}/return-to-pool/${summaryId}`);
@@ -118,6 +125,7 @@ const actionBadges = {
     reopened: { label: t('Reopened'), cls: 'bg-yellow-100 text-yellow-700 border-yellow-200' },
     exported_cimb: { label: t('Exported CIMB'), cls: 'bg-violet-100 text-violet-700 border-violet-200' },
     marked_done: { label: t('Paid'), cls: 'bg-green-100 text-green-700 border-green-200' },
+    marked_unpaid: { label: t('Unpaid'), cls: 'bg-red-100 text-red-700 border-red-200' },
 };
 function actionBadge(l) { return actionBadges[l.action] || null; }
 </script>
@@ -179,6 +187,9 @@ function actionBadge(l) { return actionBadges[l.action] || null; }
                         </td>
                         <td v-if="showStatus" class="px-4 py-2 text-center">
                             <span v-if="r.is_paid" class="text-xs font-bold px-2 py-1 rounded-full bg-green-100 text-green-800">✓ {{ $t('Paid') }}<template v-if="r.paid_date"> · {{ r.paid_date }}</template></span>
+                            <button v-if="r.is_paid && can_unpaid" @click="markUnpaid(r)" :disabled="busy"
+                                class="block mx-auto mt-1 text-xs text-gray-500 hover:text-red-600 underline"
+                                :title="$t('The bank did not pay this line: mark it unpaid. The settlement keeps its status.')">{{ $t('Mark unpaid') }}</button>
                             <span v-else class="text-gray-300">—</span>
                         </td>
                         <td class="px-4 py-2 text-right">

@@ -370,6 +370,69 @@ class CommissionSettlementService
         });
     }
 
+    /**
+     * Mark paid rows of a settlement Unpaid again (Brian, 2026-12-08: the bank
+     * missed a few lines of a transfer). Same reversal as Site Summary's Mark
+     * Unpaid: paid flags cleared, last_unpaid stamped, the paid-action ledger
+     * credit logged as reversed and deleted. The settlement keeps its status: a
+     * closed one stays closed, and its rows can be marked paid again later.
+     *
+     * @return int number of period rows marked unpaid
+     */
+    public function markUnpaid(CommissionSettlement $settlement, array $summaryIds, ?int $userId = null, ?string $actorLabel = 'Admin'): int
+    {
+        return DB::transaction(function () use ($settlement, $summaryIds, $userId, $actorLabel) {
+            $rows = CustomerPeriodSummary::query()
+                ->where('commission_settlement_id', $settlement->id)
+                ->whereIn('id', $summaryIds)
+                ->whereNotNull('paid_at')
+                ->lockForUpdate()
+                ->get();
+
+            if ($rows->isEmpty()) {
+                throw new \RuntimeException('None of the selected rows is paid in this settlement.');
+            }
+
+            foreach ($rows as $summary) {
+                $summary->paid_at = null;
+                $summary->paid_date = null;
+                $summary->paid_by = null;
+                $summary->is_paid = false;
+                $summary->is_waived = false;
+                $summary->waived_remarks = null;
+                $summary->last_unpaid_at = now();
+                $summary->last_unpaid_by = $userId;
+                $summary->save();
+
+                $entries = CustomerSettlement::query()
+                    ->where('customer_period_summary_id', $summary->id)
+                    ->where('source', CustomerSettlement::SOURCE_PAID_ACTION)
+                    ->get();
+                foreach ($entries as $entry) {
+                    CustomerSettlementLog::create([
+                        'customer_id' => $entry->customer_id,
+                        'customer_settlement_id' => $entry->id,
+                        'reference_no' => $entry->reference_no,
+                        'action' => CustomerSettlementLog::ACTION_PAYMENT_REVERSED,
+                        'entry_type' => $entry->entry_type,
+                        'old_amount_cents' => (int) $entry->amount_cents,
+                        'new_amount_cents' => null,
+                        'note' => 'Payment reversed (marked Unpaid in settlement ' . $settlement->reference . ')',
+                        'changed_by' => $userId,
+                        'source' => CustomerSettlement::SOURCE_PAID_ACTION,
+                    ]);
+                    $entry->delete();
+                }
+
+                $this->settlementLog($settlement, 'marked_unpaid', 'Marked ' . $this->siteLabel($summary) . ' ' . $this->monthLabel($summary) . ' unpaid', $userId, $actorLabel, ['summary_id' => $summary->id]);
+            }
+
+            $this->recount($settlement);
+
+            return $rows->count();
+        });
+    }
+
     // ---- internals ----
 
     protected function eligible(CustomerPeriodSummary $s): bool

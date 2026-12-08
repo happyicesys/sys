@@ -140,6 +140,48 @@ class SiteSettlementBatchCloseTest extends TestCase
         $this->assertSame(CommissionSettlement::STATUS_OPEN, $s->refresh()->status);
     }
 
+    public function test_a_paid_site_in_a_closed_settlement_can_be_marked_unpaid_and_the_settlement_stays_closed()
+    {
+        $s = $this->settlement([6000, 4000]);
+        $this->actingAs($this->admin())
+            ->post('/site-settlements/pay-and-close', ['ids' => [$s->id], 'paid_date' => '2026-12-05']);
+        $this->assertSame(CommissionSettlement::STATUS_CLOSED, $s->refresh()->status);
+        [$missed, $kept] = CustomerPeriodSummary::where('commission_settlement_id', $s->id)->orderBy('id')->get()->all();
+
+        $this->post("/site-settlements/{$s->id}/mark-unpaid", ['ids' => [$missed->id]])->assertSessionHasNoErrors();
+
+        $this->assertSame(CommissionSettlement::STATUS_CLOSED, $s->refresh()->status);
+        $missed->refresh();
+        $this->assertNull($missed->paid_at);
+        $this->assertFalse((bool) $missed->is_paid);
+        $this->assertNotNull($missed->last_unpaid_at);
+        $this->assertSame(0, CustomerSettlement::where('customer_period_summary_id', $missed->id)->count());
+        $this->assertDatabaseHas('customer_settlement_logs', ['customer_id' => $missed->customer_id, 'action' => 'payment_reversed']);
+        $this->assertNotNull($kept->refresh()->paid_at);
+        $this->assertSame(-4000, (int) CustomerSettlement::where('customer_period_summary_id', $kept->id)->sum('amount_cents'));
+
+        // The nightly job never reopens or touches it, and the row can be paid again later.
+        $this->artisan('site-settlements:auto-close')->assertSuccessful();
+        $this->assertSame(CommissionSettlement::STATUS_CLOSED, $s->refresh()->status);
+        $this->post("/site-settlements/{$s->id}/mark-done", ['ids' => [$missed->id], 'paid_date' => '2026-12-08'])->assertSessionHasNoErrors();
+        $this->assertNotNull($missed->refresh()->paid_at);
+        $this->assertSame(CommissionSettlement::STATUS_CLOSED, $s->refresh()->status);
+    }
+
+    public function test_mark_unpaid_needs_the_admin_or_supervisor_role_and_the_operator()
+    {
+        $s = $this->settlement([6000], [0]);
+        $row = CustomerPeriodSummary::where('commission_settlement_id', $s->id)->first();
+
+        $noRole = User::factory()->create(['operator_id' => OperatorVendFilterScope::UNRESTRICTED_OPERATOR_ID]);
+        $noRole->givePermissionTo(Permission::findOrCreate('admin-access customers', 'web'));
+        $this->actingAs($noRole)->post("/site-settlements/{$s->id}/mark-unpaid", ['ids' => [$row->id]])->assertForbidden();
+
+        $other = Operator::create(['code' => 'ARK', 'name' => 'Ariska', 'is_active' => true]);
+        $this->actingAs($this->admin($other->id))->post("/site-settlements/{$s->id}/mark-unpaid", ['ids' => [$row->id]]);
+        $this->assertNotNull($row->refresh()->paid_at);
+    }
+
     public function test_nightly_job_closes_all_paid_voids_old_empty_and_leaves_unpaid()
     {
         $allPaid = $this->settlement([6000, 4000], [0, 1]);

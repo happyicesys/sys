@@ -20,6 +20,9 @@ use Inertia\Inertia;
  */
 class CommissionSettlementController extends Controller
 {
+    /** Who may mark a paid site Unpaid again (same tier as Site Summary's Mark Unpaid). */
+    private const UNPAID_ROLES = ['superadmin', 'admin', 'supervisor'];
+
     protected CommissionSettlementService $settlements;
 
     public function __construct(CommissionSettlementService $settlements)
@@ -160,6 +163,7 @@ class CommissionSettlementController extends Controller
                 'note' => $l->note,
                 'created_at' => optional($l->created_at)->format('ymd h:i a'),
             ])->values(),
+            'can_unpaid' => (bool) auth()->user()?->hasAnyRole(self::UNPAID_ROLES),
         ]);
     }
 
@@ -247,6 +251,7 @@ class CommissionSettlementController extends Controller
 
     public function markDone(Request $request, CommissionSettlement $settlement)
     {
+        $this->authorizeView($settlement);
         $data = $request->validate([
             'ids' => ['required', 'array', 'min:1'],
             'ids.*' => ['integer'],
@@ -259,6 +264,28 @@ class CommissionSettlementController extends Controller
         }
 
         return back()->with('success', $n . ' row(s) marked paid.');
+    }
+
+    /**
+     * Mark paid sites Unpaid again, on an open or a CLOSED settlement (the bank
+     * missed a few lines). The settlement keeps its status. Same role tier as
+     * Site Summary's Mark Unpaid: superadmin, admin, supervisor.
+     */
+    public function markUnpaid(Request $request, CommissionSettlement $settlement)
+    {
+        $this->authorizeView($settlement);
+        abort_unless(auth()->user()?->hasAnyRole(self::UNPAID_ROLES), 403, __('You do not have permission to mark summary rows Unpaid.'));
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:500'],
+            'ids.*' => ['integer'],
+        ]);
+        try {
+            $n = $this->settlements->markUnpaid($settlement, $data['ids'], auth()->id(), auth()->user()?->name ?? 'Admin');
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['settlement' => $e->getMessage()]);
+        }
+
+        return back()->with('success', __(':count row(s) marked unpaid.', ['count' => $n]));
     }
 
     public function returnToPool(CommissionSettlement $settlement, CustomerPeriodSummary $summary)
