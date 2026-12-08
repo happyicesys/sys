@@ -4223,7 +4223,6 @@
     "No :rp price, so not on Grab": "Tidak ada harga :rp, jadi tidak di Grab",
     "No :rp price: set it on Product → Edit": "Tidak ada harga :rp: atur di Produk → Ubah",
     "No :types price": "Tidak ada harga :types",
-    "No = the product is too wide for that basket: the product mapping warns if it is placed there.": "Tidak = produk terlalu lebar untuk keranjang itu: pemetaan produk memberi peringatan jika ditaruh di sana.",
     "No active freezer mapping has these in the same or neighbouring baskets.": "Tidak ada pemetaan produk freezer aktif yang menaruhnya di keranjang yang sama atau bersebelahan.",
     "No activity yet.": "Belum ada aktivitas.",
     "No AI photo": "Tanpa foto AI",
@@ -7161,10 +7160,6 @@
     "Token revoked": "Token dicabut",
     "Token revoked.": "Token dicabut.",
     "Tokens let a chosen person query the database read-only through Claude, tied to their system account. Issue one token per person. Revoke any time to cut their access instantly.": "Token memungkinkan orang yang dipilih membuat kueri database secara baca-saja melalui Claude, terikat ke akun sistem mereka. Terbitkan satu token per orang. Cabut kapan saja untuk langsung memutus aksesnya.",
-    "Too wide": "Terlalu lebar",
-    "Too wide for :count divisions": "Terlalu lebar untuk :count sekat",
-    "Too wide: this product does not fit a division of this basket.": "Terlalu lebar: produk ini tidak muat di sekat keranjang ini.",
-    "Too wide? Set No": "Terlalu lebar? Pilih Tidak",
     "Took :duration in total": "Total memakan :duration",
     "Took extra": "Mengambil lebih",
     "Took less": "Mengambil lebih sedikit",
@@ -7874,5 +7869,7 @@
     "🔁 Re-match Order ID": "🔁 Cocokkan Ulang Order ID",
     "🔗 Auto-matched": "🔗 Cocok otomatis",
     "🔗 Match Order ID": "🔗 Cocokkan Order ID",
-    "🗑 Delete ticket (permanent)": "🗑 Hapus tiket (permanen)"
+    "🗑 Delete ticket (permanent)": "🗑 Hapus tiket (permanen)",
+    "This product does not fit a division of this basket.": "Produk ini tidak muat di sekat keranjang ini.",
+    "No = the product does not fit that basket: the product mapping warns if it is placed there.": "Tidak = produk tidak muat di keranjang itu: pemetaan produk memberi peringatan jika ditaruh di sana."
 }

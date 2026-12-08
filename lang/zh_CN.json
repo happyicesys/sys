@@ -4223,7 +4223,6 @@
     "No :rp price, so not on Grab": "无 :rp 价格，因此未上架 Grab",
     "No :rp price: set it on Product → Edit": "没有 :rp 价格：请在 商品 → 编辑 设置",
     "No :types price": "没有 :types 价格",
-    "No = the product is too wide for that basket: the product mapping warns if it is placed there.": "否 = 产品对该篮子太宽：放在那里时，产品映射会发出警告。",
     "No active freezer mapping has these in the same or neighbouring baskets.": "没有启用中的冰柜货道映射把它们放在同一或相邻篮子。",
     "No activity yet.": "暂无活动。",
     "No AI photo": "无 AI 照片",
@@ -7161,10 +7160,6 @@
     "Token revoked": "令牌已撤销",
     "Token revoked.": "令牌已撤销。",
     "Tokens let a chosen person query the database read-only through Claude, tied to their system account. Issue one token per person. Revoke any time to cut their access instantly.": "令牌让指定人员通过 Claude 以只读方式查询数据库，并与其系统账户绑定。每人发放一个令牌，可随时撤销以立即停止其访问。",
-    "Too wide": "太宽",
-    "Too wide for :count divisions": "对 :count 个分隔太宽",
-    "Too wide: this product does not fit a division of this basket.": "太宽：此产品放不进这个篮子的分隔。",
-    "Too wide? Set No": "太宽？设为否",
     "Took :duration in total": "共耗时 :duration",
     "Took extra": "多拿",
     "Took less": "少拿",
@@ -7874,5 +7869,7 @@
     "🔁 Re-match Order ID": "🔁 重新匹配订单 ID",
     "🔗 Auto-matched": "🔗 自动匹配",
     "🔗 Match Order ID": "🔗 匹配订单 ID",
-    "🗑 Delete ticket (permanent)": "🗑 删除申请（永久）"
+    "🗑 Delete ticket (permanent)": "🗑 删除申请（永久）",
+    "This product does not fit a division of this basket.": "此产品放不进这个篮子的分隔。",
+    "No = the product does not fit that basket: the product mapping warns if it is placed there.": "否 = 产品放不进该篮子：放在那里时，产品映射会发出警告。"
 }

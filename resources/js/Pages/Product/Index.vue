@@ -294,7 +294,7 @@
                         <div v-if="product.freezer_slot_qty || product.freezer_slot_qty_4 != null || product.freezer_slot_qty_5 != null" class="inline-grid grid-cols-[auto_auto] gap-x-2 text-left text-xs whitespace-nowrap">
                           <template v-for="field in freezerQtyFields" :key="field.key">
                             <span class="text-gray-500">{{ field.label }}</span>
-                            <span v-if="product[field.key] === 0" class="font-semibold text-red-600" :title="$t('Too wide: this product does not fit a division of this basket.')">{{ $t('No') }}</span>
+                            <span v-if="product[field.key] === 0" class="font-semibold text-red-600" :title="$t('This product does not fit a division of this basket.')">{{ $t('No') }}</span>
                             <span v-else-if="product[field.key]" class="font-semibold text-gray-900 tabular-nums">{{ $t(':count pcs', { count: product[field.key] }) }}</span>
                             <span v-else class="text-gray-400" :title="field.key !== 'freezer_slot_qty' && product.freezer_slot_qty ? $t('Blank: uses the 3-division number (:count pcs).', { count: product.freezer_slot_qty }) : $t('Not counted yet')">–</span>
                           </template>

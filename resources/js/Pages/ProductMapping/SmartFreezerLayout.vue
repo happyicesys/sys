@@ -67,7 +67,7 @@
     >
       <ExclamationTriangleIcon class="mt-0.5 h-4 w-4 flex-none" />
       <span>
-        <span class="font-semibold">{{ $t('Too wide') }}:</span>
+        <span class="font-semibold">{{ $t('No') }}:</span>
         {{ $t(':list do not fit a division of their basket (Product → Edit says No). Move them to a basket with fewer divisions.', { list: tooWideItems.map(i => (i.product.code ? i.product.code + ' ' : '') + i.product.name + ' (' + i.channel_code + ')').join(', ') }) }}
       </span>
     </div>
@@ -283,7 +283,7 @@
                     @click.stop
                     @mousedown.stop
                   >
-                    {{ $t('Too wide for :count divisions', { count: slotCountFor(localLayout, cell.item.channel_code) }) }}
+                    {{ $t('No') }}
                   </a>
                 </div>
               </div>

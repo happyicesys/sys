@@ -389,7 +389,7 @@
                     <!-- "No" (Brian, 2026-12-08): a pack wider than a 4- or 5-division space cannot go in that basket. Stored as 0. -->
                     <template v-if="field.key !== 'freezer_slot_qty' && isNoFit(form[field.key])">
                       <p class="text-sm font-medium text-gray-700">{{ field.label }}</p>
-                      <div class="mt-1 flex h-[38px] items-center justify-between gap-2 whitespace-nowrap rounded-md border border-red-300 bg-red-50 px-3 text-sm font-semibold text-red-700" :title="$t('Too wide: this product does not fit a division of this basket.')">
+                      <div class="mt-1 flex h-[38px] items-center justify-between gap-2 whitespace-nowrap rounded-md border border-red-300 bg-red-50 px-3 text-sm font-semibold text-red-700" :title="$t('This product does not fit a division of this basket.')">
                         <span>{{ $t('No') }}</span>
                         <button
                           v-if="permissions.includes('update products')"
@@ -416,14 +416,14 @@
                         type="button"
                         class="mt-1 text-xs text-gray-500 underline hover:text-red-600"
                         @click="form[field.key] = 0"
-                      >{{ $t('Too wide? Set No') }}</button>
+                      >{{ $t('No') }}</button>
                     </template>
                   </div>
                 </div>
                 <p class="mt-1 text-xs text-gray-500">
                   {{ $t('How many of this product fit in ONE division, when the basket has 3 (or fewer), 4 or 5 divisions. Used as the channel capacity on every Smart Freezer that carries it; leave blank until it has been counted.') }}
                   {{ $t('A blank 4 or 5 uses the 3-division number.') }}
-                  {{ $t('No = the product is too wide for that basket: the product mapping warns if it is placed there.') }}
+                  {{ $t('No = the product does not fit that basket: the product mapping warns if it is placed there.') }}
                   {{ $t('Baskets 1 and 4 use half, and a division shared by two products half again.') }}
                 </p>
               </div>
