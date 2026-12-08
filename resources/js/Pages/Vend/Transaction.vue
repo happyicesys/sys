@@ -1122,7 +1122,7 @@
                         >
                         <!-- Happy Hour is a campaign label too (CampaignLabelFilter): its chip leads. A basket
                              carries it on the item row that was discounted, not here. -->
-                        <template v-if="vendTransaction.happy_hour || vendTransaction.prepaid_voucher || normalizedLabels(vendTransaction).length">
+                        <template v-if="vendTransaction.happy_hour || vendTransaction.prepaid_voucher || vendTransaction.cash_back_spent || normalizedLabels(vendTransaction).length">
                             <div class="flex flex-wrap gap-1">
                             <HappyHourBadge :hh="vendTransaction.happy_hour" :exponent="operatorCountry.currency_exponent" />
                             <!-- Next-visit voucher (Brian, 2026-11-20): this sale BOUGHT one (revenue now, nothing dropped),
@@ -1134,6 +1134,13 @@
                                     ? $t('Voucher #:id bought: paid now, the item is collected on a later visit', { id: vendTransaction.prepaid_voucher.id ?? '' })
                                     : $t('Voucher #:id used for this item', { id: vendTransaction.prepaid_voucher.id ?? '' })">
                                 {{ vendTransaction.prepaid_voucher.role === 'purchase' ? $t('Voucher sold') : $t('Voucher used') }}
+                            </span>
+                            <!-- Cash Back (Brian, 2026-12-08): a code was keyed in on this order. -->
+                            <span v-if="vendTransaction.cash_back_spent"
+                                class="inline-flex items-center rounded px-1.5 py-0.5 text-xs border w-fit font-semibold"
+                                :class="cashBackBadge(vendTransaction.cash_back_spent).cls"
+                                :title="cashBackTooltip(vendTransaction.cash_back_spent)">
+                                {{ cashBackBadge(vendTransaction.cash_back_spent).label }}
                             </span>
                             <div
                                 v-for="tag in normalizedLabels(vendTransaction)"
@@ -1470,6 +1477,27 @@ const latestExports = ref([])
 const loadingCsv = ref(false)
 const locationTypeOptions = ref([])
 const operatorCountry = usePage().props.auth.operatorCountry
+const centsText = (cents) => operatorCountry.currency_symbol + ((cents || 0) / Math.pow(10, operatorCountry.currency_exponent))
+    .toLocaleString(undefined, { minimumFractionDigits: operatorCountry.is_currency_exponent_hidden ? 0 : operatorCountry.currency_exponent })
+// Cash Back spent on the order (CashBackRedeemer::settle outcome): used, given back when nothing dropped, or a code
+// the order could not take (another machine held it, or mark1 did not know it).
+const cashBackBadge = (cb) => {
+    if (['restored', 'released'].includes(cb.outcome)) {
+        return { label: t('Cash Back given back'), cls: 'bg-gray-100 text-gray-700 border-gray-300' }
+    }
+    if (['conflict', 'unknown'].includes(cb.outcome)) {
+        return { label: t('Cash Back: check'), cls: 'bg-amber-100 text-amber-800 border-amber-300' }
+    }
+    return { label: t('Cash Back -:amount', { amount: centsText(cb.used) }), cls: 'bg-emerald-100 text-emerald-800 border-emerald-300' }
+}
+const cashBackTooltip = (cb) => [
+    t('Cash Back code #:id keyed in on this order', { id: cb.id }),
+    t('Taken off: :amount', { amount: centsText(cb.used) }),
+    cb.lost ? t('Left unused (lost): :amount', { amount: centsText(cb.lost) }) : null,
+    cb.outcome === 'partly_restored' ? t('Part of the basket failed: that share went back to the code') : null,
+    ['restored', 'released'].includes(cb.outcome) ? t('Nothing dropped: the code went back as it was') : null,
+    ['conflict', 'unknown'].includes(cb.outcome) ? t('The code could not be spent on this order: check it on the Cash Back page') : null,
+].filter(Boolean).join('\n')
 
 // Amount cell of a sale held for its camera-AI audit (smart freezer on a T05). Says what is
 // being waited for, what the customer agreed to pay, and since when — the figure itself is not

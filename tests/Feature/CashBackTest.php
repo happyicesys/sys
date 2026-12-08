@@ -321,6 +321,9 @@ class CashBackTest extends TestCase
         $this->assertSame(60, $a->forfeited_cents);
         $this->assertSame(0, $a->balance_cents);
         $this->assertSame('redeemed', $sale->fresh()->meta_json['cash_back']['spent']['outcome']);
+        // Sales Transactions' badge reads it from the row (Brian, 2026-12-08).
+        $this->assertEquals(['id' => $a->id, 'used' => 100, 'lost' => 60, 'outcome' => 'redeemed'],
+            (new \App\Http\Resources\VendTransactionResource($sale->fresh()))->resolve(request())['cash_back_spent']);
         $this->assertSame(0, CashBack::where('order_id', 'S1')->count());
         // The same TRADE again changes nothing.
         $this->trade($vend, 'S1', ['PAY_TYPE' => 10, 'Price' => '0.00', 'transf_info' => [['SId' => 11, 'SErr' => 0, 'Price' => 0]],
