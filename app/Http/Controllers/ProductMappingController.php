@@ -1154,7 +1154,7 @@ class ProductMappingController extends Controller
                 }
                 // else: leave DB default order
             },
-            'productMappingItemsNormalSequence.product:id,code,name,barcode,is_active,is_parent_sku,category_id,category_group_id,freezer_slot_qty,chiller_slot_qty',
+            'productMappingItemsNormalSequence.product:id,code,name,barcode,is_active,is_parent_sku,category_id,category_group_id,freezer_slot_qty,freezer_slot_qty_4,freezer_slot_qty_5,chiller_slot_qty',
             'productMappingItemsNormalSequence.product.thumbnail',
             'productMappingItemsNormalSequence.product.category',
             'productMappingItemsNormalSequence.product.categoryGroup',
@@ -1309,7 +1309,7 @@ class ProductMappingController extends Controller
             if ($request->productMappingItems) {
                 $products = \App\Models\Product::withoutGlobalScopes()
                     ->whereIn('id', collect($request->productMappingItems)->pluck('product.id')->filter()->unique()->values())
-                    ->get(['id', 'freezer_slot_qty', 'chiller_slot_qty'])
+                    ->get(Product::CAPACITY_COLUMNS)
                     ->keyBy('id');
 
                 $productMapping->productMappingItems()->delete();

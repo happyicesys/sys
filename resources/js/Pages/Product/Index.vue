@@ -290,6 +290,7 @@
                            "Real Capacity" override. Shelf life is a CityBox (chiller) field only. -->
                       <TableData :currentIndex="productIndex" :totalLength="products.length" inputClass="text-center">
                         <span v-if="product.freezer_slot_qty" class="text-sm whitespace-nowrap">{{ $t(':count pcs', { count: product.freezer_slot_qty }) }}</span>
+                        <span v-if="product.freezer_slot_qty_4 || product.freezer_slot_qty_5" class="block text-xs text-gray-500 whitespace-nowrap" :title="$t('Pieces per slot in a basket of 3, 4 and 5 slots')">{{ [product.freezer_slot_qty, product.freezer_slot_qty_4 || product.freezer_slot_qty, product.freezer_slot_qty_5 || product.freezer_slot_qty].map(v => v || '–').join(' / ') }}</span>
                       </TableData>
                       <TableData :currentIndex="productIndex" :totalLength="products.length" inputClass="text-center">
                         <AiPhotoCell :cell="product.ai_photos?.freezer" kind="freezer" />

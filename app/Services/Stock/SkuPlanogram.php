@@ -2,6 +2,7 @@
 
 namespace App\Services\Stock;
 
+use App\Models\Product;
 use App\Models\ProductMappingItem;
 use App\Models\Vend;
 use App\Services\Citybox\ChillerPlanogram;
@@ -37,7 +38,7 @@ class SkuPlanogram
             ->where('product_mapping_id', $productMappingId)
             ->whereNotNull('product_id')
             // Unscoped: a viewer who may not see a SKU must not write its capacity as 0 on the machine.
-            ->with(['product' => fn ($query) => $query->withoutGlobalScopes()->select('id', 'freezer_slot_qty', 'chiller_slot_qty'),
+            ->with(['product' => fn ($query) => $query->withoutGlobalScopes()->select(Product::CAPACITY_COLUMNS),
                 // The basket layout decides a shared slot's capacity (FreezerBasketLayout).
                 'productMapping' => fn ($query) => $query->withoutGlobalScopes()->select('id', 'basket_layout_json')])
             ->get(['id', 'product_mapping_id', 'channel_code', 'product_id', 'capacity_override']);

@@ -76,6 +76,9 @@ class Product extends Model
         'measurement_value',
         // Pieces of this SKU per smart-freezer slot (FreezerChannelSync writes it onto the channel).
         'freezer_slot_qty',
+        // The same when the basket holds 4 or 5 slots (Daniel, 2026-12-07); blank = use freezer_slot_qty.
+        'freezer_slot_qty_4',
+        'freezer_slot_qty_5',
         // Pieces of this SKU per CityBox chiller channel (the chiller planogram writes it onto the channel).
         'chiller_slot_qty',
         'shelf_life_days',
@@ -534,4 +537,23 @@ class Product extends Model
 
     /** Ledger picks are counted from this date (matches ProductMovementController). */
     public const LEDGER_GO_LIVE_DATE = '2025-12-06';
+
+    /** The columns a slot's default capacity is read from (ProductMappingItem::productDefaultCapacity). */
+    public const CAPACITY_COLUMNS = ['id', 'freezer_slot_qty', 'freezer_slot_qty_4', 'freezer_slot_qty_5', 'chiller_slot_qty'];
+
+    /**
+     * Pieces of this SKU in one smart-freezer slot of a basket with $slots physical slots, before the
+     * half-basket and shared-slot halving (Daniel, 2026-12-07): up to 3 → freezer_slot_qty, 4 and 5 their
+     * own figure, a blank one falling back to the 3 figure. Null = not measured.
+     */
+    public function freezerSlotQtyFor(int $slots): ?int
+    {
+        $own = match (true) {
+            $slots >= 5 => $this->freezer_slot_qty_5,
+            $slots === 4 => $this->freezer_slot_qty_4,
+            default => null,
+        };
+
+        return $own ?? $this->freezer_slot_qty;
+    }
 }

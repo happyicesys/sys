@@ -377,21 +377,32 @@
                   </div>
                 </div>
               </div>
-              <div class="sm:col-span-3" v-if="form.id">
-                <FormInput
-                  v-model="form.freezer_slot_qty"
-                  inputType="number"
-                  :minValue="1"
-                  :maxValue="999"
-                  :placeholderStr="$t('e.g. :value', { value: 24 })"
-                  :error="form.errors.freezer_slot_qty"
-                  :disabled="!permissions.includes('update products')"
-                >
-                  {{ $t('Pieces per freezer slot') }}
-                </FormInput>
+              <!--
+                One figure per basket width (Daniel, 2026-12-07): a narrower slot holds fewer. The
+                planogram picks by how many physical slots the basket has; a blank 4 or 5 uses the
+                3 figure. Baskets 1 and 4 and a shared slot halve it (ProductMappingItem).
+              -->
+              <div class="sm:col-span-6" v-if="form.id">
+                <p class="block text-sm font-medium text-gray-700">{{ $t('Pieces per freezer slot, by slots in the basket') }}</p>
+                <div class="mt-1 grid grid-cols-3 gap-3 sm:max-w-lg">
+                  <FormInput
+                    v-for="field in freezerSlotQtyFields"
+                    :key="field.key"
+                    v-model="form[field.key]"
+                    inputType="number"
+                    :minValue="1"
+                    :maxValue="999"
+                    :placeholderStr="field.key === 'freezer_slot_qty' ? $t('e.g. :value', { value: 20 }) : (form.freezer_slot_qty ? String(form.freezer_slot_qty) : '')"
+                    :error="form.errors[field.key]"
+                    :disabled="!permissions.includes('update products')"
+                  >
+                    {{ field.label }}
+                  </FormInput>
+                </div>
                 <p class="mt-1 text-xs text-gray-500">
-                  {{ $t('How many of this product fit in ONE basket division. Used as the channel capacity on every Smart Freezer that carries it; leave blank until it has been counted.') }}
-                  {{ $t('Baskets 1 and 4 use half of this number.') }}
+                  {{ $t('How many of this product fit in ONE slot, for a basket split into 3 (or fewer), 4 or 5 slots. Used as the channel capacity on every Smart Freezer that carries it; leave blank until it has been counted.') }}
+                  {{ $t('A blank 4 or 5 uses the 3-slot number.') }}
+                  {{ $t('Baskets 1 and 4 use half, and a slot shared by two products half again.') }}
                 </p>
               </div>
 
@@ -881,6 +892,11 @@ function priceMoney(cents) {
 // CityBox owns this SKU (their catalog created it, code = their product id), so a
 // chiller charges whatever their API reports and Selling Price(s) is hidden. Unit
 // Cost stays: that one is ours and still drives COGS/GP.
+const freezerSlotQtyFields = computed(() => [
+  { key: 'freezer_slot_qty', label: t('3 slots') },
+  { key: 'freezer_slot_qty_4', label: t('4 slots') },
+  { key: 'freezer_slot_qty_5', label: t('5 slots') },
+]);
 const isCityboxOwned = computed(() => !!props.product?.data?.is_citybox_owned);
 
 onMounted(() => {
@@ -945,6 +961,8 @@ function getDefaultForm() {
     measurement_count: '',
     measurement_value: '',
     freezer_slot_qty: '',
+    freezer_slot_qty_4: '',
+    freezer_slot_qty_5: '',
     chiller_slot_qty: '',
     shelf_life_days: '',
     measurement_unit: '',

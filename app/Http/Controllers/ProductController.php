@@ -1055,6 +1055,8 @@ class ProductController extends Controller
             'warehouse_qty_source' => ['sometimes', 'nullable', \Illuminate\Validation\Rule::in(['cms', 'ledger'])],
             // Pieces per smart-freezer slot. Blank means "not measured", never zero pieces.
             'freezer_slot_qty' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:999'],
+            'freezer_slot_qty_4' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:999'],
+            'freezer_slot_qty_5' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:999'],
             // Pieces per CityBox chiller channel — same rule, same meaning.
             'chiller_slot_qty' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:999'],
             // Days a CityBox product keeps (Smart Chiller section). Blank = not set.
@@ -1094,7 +1096,7 @@ class ProductController extends Controller
         // one of them really changed.
         $menuChanged = $product->wasChanged(self::MENU_COLUMNS);
         $photoChanged = false;
-        $freezerCapacityChanged = $product->wasChanged('freezer_slot_qty');
+        $freezerCapacityChanged = $product->wasChanged(['freezer_slot_qty', 'freezer_slot_qty_4', 'freezer_slot_qty_5']);
         $tagsBefore = $product->tagBindings()->pluck('tag_id')->sort()->values()->all();
 
         $this->tagBindingService->sync($product, Arr::wrap($request->tags));

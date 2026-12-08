@@ -258,10 +258,10 @@
                    saved on its own as soon as it is typed. Pieces a slot holds — never
                    on-hand stock, which is per machine (Setting/Edit → Stock Qty). -->
               <div class="mt-auto divide-y divide-slate-200 overflow-hidden rounded-lg text-[11px] ring-1 ring-inset ring-slate-200">
-                <div class="flex h-6 items-center justify-between gap-1 bg-slate-50 px-2" :title="$t('From Product → Edit → Smart Freezer (read-only here)')">
+                <div class="flex h-6 items-center justify-between gap-1 bg-slate-50 px-2" :title="$t('From Product → Edit → Smart Freezer, the figure for a basket of :count slots (read-only here)', { count: Math.min(5, Math.max(3, slotCountFor(localLayout, cell.item.channel_code))) })">
                   <span class="truncate text-slate-500">{{ $t('Default Capacity') }}</span>
                   <span class="font-semibold tabular-nums text-slate-600">
-                    {{ cell.item.product && cell.item.product.freezer_slot_qty ? cell.item.product.freezer_slot_qty : '–' }}<span v-if="capacityShare(cell.item) > 1 && defaultCapacityOf(cell.item) > 0" :title="capacityShareTitle(cell.item)"> · {{ capacityShare(cell.item) === 4 ? '¼' : '½' }}</span>
+                    {{ listedCapacityOf(cell.item) || '–' }}<span v-if="capacityShare(cell.item) > 1 && defaultCapacityOf(cell.item) > 0" :title="capacityShareTitle(cell.item)"> · {{ capacityShare(cell.item) === 4 ? '¼' : '½' }}</span>
                   </span>
                 </div>
                 <!-- Real Capacity: proper − / + buttons instead of the browser's tiny
@@ -419,7 +419,7 @@ import MultiSelect from '@/Components/MultiSelect.vue'
 import SlotArrangementBadge from '@/Components/SmartFreezer/SlotArrangementBadge.vue'
 import SlotArrangementBar from '@/Components/SmartFreezer/SlotArrangementBar.vue'
 import SlotShareMenu from '@/Components/SmartFreezer/SlotShareMenu.vue'
-import { MAX_DIVISIONS, MAX_SLOTS, MAX_SLOTS_WHEN_SHARED, PHYSICAL_SLOTS, groupsOf, layoutFromSlots, sharedBy, slotColumns, slotRoom, slotsOf } from '@/utils/freezerSlots'
+import { MAX_DIVISIONS, MAX_SLOTS, MAX_SLOTS_WHEN_SHARED, PHYSICAL_SLOTS, freezerSlotQtyFor, groupsOf, layoutFromSlots, sharedBy, slotColumns, slotCountFor, slotRoom, slotsOf } from '@/utils/freezerSlots'
 import { ExclamationTriangleIcon, MinusIcon, PhotoIcon, PlusCircleIcon, PlusIcon, XMarkIcon } from '@heroicons/vue/20/solid'
 
 const props = defineProps({
@@ -847,10 +847,13 @@ const realityDraft = reactive({})
 function isHalfBasket(item) {
   return [1, 4].includes(Math.floor(parseInt(item && item.channel_code, 10) / 10))
 }
+// The product's figure for this basket's width: 3 (or fewer), 4 or 5 slots (Daniel, 2026-12-07).
+function listedCapacityOf(item) {
+  return item && item.product ? freezerSlotQtyFor(item.product, slotCountFor(localLayout.value, item.channel_code)) : null
+}
 function defaultCapacityOf(item) {
-  const v = item && item.product ? item.product.freezer_slot_qty : null
-  if (v === null || v === undefined || v === '') return null
-  const listed = Number(v)
+  const listed = listedCapacityOf(item)
+  if (listed === null) return null
   return listed > 0 ? Math.max(1, Math.floor(listed / capacityShare(item))) : listed
 }
 // Halved in baskets 1 and 4, and halved again when the SKU shares its slot (ProductMappingItem::productDefaultCapacity).

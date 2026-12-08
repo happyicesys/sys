@@ -64,6 +64,24 @@ export function sharedBy(baskets, code) {
   return groupsOf(basket).some(g => g.from === division || g.to === division) ? 2 : 1
 }
 
+/** Physical slots in the basket a code belongs to (a basket the layout does not list = 1). */
+export function slotCountFor(baskets, code) {
+  const basket = (baskets || []).find(b => Number(b.basket) === Number(String(code ?? '')[0]))
+  return slotsOf(basket).length
+}
+
+/**
+ * The product's pieces per slot for a basket of `slots` physical slots, before the half-basket and
+ * shared-slot halving (Daniel, 2026-12-07; twin of Product::freezerSlotQtyFor): up to 3 → freezer_slot_qty,
+ * 4 and 5 their own figure, a blank one falling back to the 3 figure. Null = not measured.
+ */
+export function freezerSlotQtyFor(product, slots) {
+  if (!product) return null
+  const own = slots >= 5 ? product.freezer_slot_qty_5 : (slots === 4 ? product.freezer_slot_qty_4 : null)
+  const v = own !== null && own !== undefined && own !== '' ? own : product.freezer_slot_qty
+  return v === null || v === undefined || v === '' ? null : Number(v)
+}
+
 const PLACES = { [UP_DOWN]: ['up', 'down'], [LEFT_RIGHT]: ['left', 'right'] }
 
 /** Where a code sits in a shared slot: { split, place, with }, or null when it has its own slot. */

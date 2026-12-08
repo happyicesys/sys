@@ -39,7 +39,7 @@ class ProductMappingItem extends Model
         }
 
         return self::productDefaultCapacity(
-            $this->relationLoaded('product') ? $this->product : $this->product()->first(['id', 'freezer_slot_qty', 'chiller_slot_qty']),
+            $this->relationLoaded('product') ? $this->product : $this->product()->first(Product::CAPACITY_COLUMNS),
             $machineType,
             $this->channel_code,
             $machineType === Vend::MACHINE_TYPE_SMART_FREEZER ? FreezerBasketLayout::forMapping($this->productMapping) : null
@@ -52,15 +52,19 @@ class ProductMappingItem extends Model
      * which the dashboards read as "-". One definition, shared by the effective
      * capacity above and by the controller's override normalisation.
      *
-     * In freezer baskets 1 and 4 the default is half that number, and a SKU that
-     * shares its slot with another holds half again (Brian, 2026-12-03: 10 → 5).
-     * Rounded down to whole pieces, and never below 1 for a measured product.
+     * A freezer SKU has one figure per basket width (Daniel, 2026-12-07): pieces per slot when its
+     * basket holds up to 3 physical slots (freezer_slot_qty), 4 (freezer_slot_qty_4) or 5
+     * (freezer_slot_qty_5). A 4 or 5 left blank uses the 3 figure. In freezer baskets 1 and 4 the
+     * default is half that number, and a SKU that shares its slot with another holds half again
+     * (Brian, 2026-12-03: 10 → 5). Rounded down to whole pieces, and never below 1 for a measured product.
      */
     public static function productDefaultCapacity(?Product $product, string $machineType, string|int|null $channelCode = null, ?FreezerBasketLayout $layout = null): int
     {
         $capacity = (int) match ($machineType) {
             Vend::MACHINE_TYPE_SMART_CHILLER => $product?->chiller_slot_qty,
-            Vend::MACHINE_TYPE_SMART_FREEZER => $product?->freezer_slot_qty,
+            Vend::MACHINE_TYPE_SMART_FREEZER => $product?->freezerSlotQtyFor(
+                $layout && FreezerBasket::of($channelCode) !== null ? count($layout->slots(FreezerBasket::of($channelCode))) : 1
+            ),
             default => 0,
         };
 
