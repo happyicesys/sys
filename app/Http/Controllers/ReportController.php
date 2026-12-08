@@ -1153,7 +1153,7 @@ class ReportController extends Controller
                 Operator::orderBy('name')->get()
             ),
             'productOptions' => ProductResource::collection(
-                Product::where('is_inventory', true)->orderBy('name')->orderBy('code')->get()
+                Product::where('is_inventory', true)->forFilterOptions($request->products)->orderBy('name')->orderBy('code')->get()
             ),
             'reportDateOptions' => $this->getReportStockCountDateOptions(),
             'vendPrefixOptions' => VendPrefixResource::collection(
@@ -1194,7 +1194,7 @@ class ReportController extends Controller
                 Operator::orderBy('name')->get()
             ),
             'productOptions' => ProductResource::collection(
-                Product::where('is_inventory', true)->orderBy('name')->orderBy('code')->get()
+                Product::where('is_inventory', true)->forFilterOptions($request->products)->orderBy('name')->orderBy('code')->get()
             ),
             'vendPrefixOptions' => VendPrefixResource::collection(
                 VendPrefix::hasActiveVends()->orderBy('name')->get()

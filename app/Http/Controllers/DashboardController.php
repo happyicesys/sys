@@ -371,6 +371,7 @@ class DashboardController extends Controller
         }
 
         $products = Product::query()
+            ->forFilterOptions(request('product_id'))
             ->orderBy('name')
             ->orderBy('code')
             ->get(['id', 'code', 'name', 'category_id', 'category_group_id']);

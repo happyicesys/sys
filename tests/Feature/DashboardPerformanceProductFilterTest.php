@@ -130,6 +130,18 @@ class DashboardPerformanceProductFilterTest extends TestCase
         });
     }
 
+    public function test_the_product_filter_offers_active_products_only_plus_one_already_picked(): void
+    {
+        // Brian, 2026-12-08: product filters list active products only.
+        $old = Product::unguarded(fn () => Product::create(['code' => 'P3', 'name' => 'Retired', 'is_active' => false, 'operator_id' => $this->p1->operator_id]));
+        $names = fn ($page) => collect($page->toArray()['props']['productOptions'])->pluck('name')->all();
+
+        $this->page()->assertInertia(fn (AssertableInertia $page) => $this->assertSame(['P2 - Bar', 'P1 - Cone'], $names($page)));
+        // A filter saved on it before it went inactive still shows its name.
+        $this->page(['product_id' => [$old->id]])->assertInertia(fn (AssertableInertia $page) => $this->assertContains('P3 - Retired', $names($page)));
+        $this->assertSame([$old->id], Product::query()->forFilterOptions("0,{$old->id}")->where('is_active', false)->pluck('id')->all(), 'comma list');
+    }
+
     public function test_a_picked_product_narrows_every_figure_to_that_product(): void
     {
         $this->page(['product_id' => [$this->p1->id]])->assertInertia(function (AssertableInertia $page) {

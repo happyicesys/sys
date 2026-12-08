@@ -134,7 +134,7 @@
                                 label="name"
                                 :placeholder="$t('Product ID or name')"
                                 open-direction="bottom"
-                                class="mt-1"
+                                class="mt-1 product-filter-select"
                                 mode="tags"
                                 :searchable="true"
                             >

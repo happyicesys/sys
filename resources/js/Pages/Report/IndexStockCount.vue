@@ -53,7 +53,7 @@
                     label="full_name"
                     :placeholder="$t('Select')"
                     open-direction="bottom"
-                    class="mt-1"
+                    class="mt-1 product-filter-select"
                     mode="tags"
                 >
                 </MultiSelect>

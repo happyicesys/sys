@@ -1,3 +1,13 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Product filter dropdowns (Brian, 2026-12-08): option and chosen-product text in the planogram tiles' 11 px, so a long
+   "code - name" fits on one line. Put class="product-filter-select" on the MultiSelect. */
+.product-filter-select .multiselect { min-height: 2.25rem; font-size: 11px; line-height: 1rem; }
+.product-filter-select .multiselect-placeholder,
+.product-filter-select .multiselect-single-label,
+.product-filter-select .multiselect-search,
+.product-filter-select .multiselect-tags-search { font-size: 11px; }
+.product-filter-select .multiselect-tag { font-size: 11px; line-height: 1rem; padding-top: 0.0625rem; padding-bottom: 0.0625rem; }
+.product-filter-select .multiselect-option { font-size: 11px; line-height: 0.95rem; min-height: 0; padding: 0.3rem 0.6rem; }

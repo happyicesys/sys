@@ -165,7 +165,7 @@ const onExcelExportClicked = () => {
                             label="name"
                             :placeholder="$t('Select Product')"
                             open-direction="bottom"
-                            class="mt-1"
+                            class="mt-1 product-filter-select"
                             :searchable="true"
                         >
                         </MultiSelect>

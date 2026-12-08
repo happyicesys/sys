@@ -770,6 +770,15 @@ freezer cell / vending row. `App\Services\ProductMapping\MissingSellingPrices` i
 mappings skipped: their portal prices them). A warning, never a block. A price added on Product → Edit now reaches a
 freezer at once (`PushMappingMenuSync::nudgeFreezersOn`). Regression coverage: `tests/Feature/ProductMappingMissingPriceTest.php`.
 
+## Product filters: active products only, 11 px
+
+Brian, 2026-12-08: every product FILTER dropdown (Dashboard, Dashboard Lite, Stock Count, Stock Count Dashboard, Movements
+Log) lists active products only — `Product::scopeForFilterOptions($selected)`, which also keeps a product the request
+already picks, so a saved filter on a since-retired SKU still shows its name — and wears `class="product-filter-select"`
+(11 px options and chips, `resources/css/app.css`). A new product filter does both. Pickers that SET UP something
+(vouchers, Happy Hour, access lists, delivery platform) are not filters and keep their own lists.
+Regression coverage: `tests/Feature/DashboardPerformanceProductFilterTest.php`.
+
 ## Selling prices: never edited in place, so each row records who set it
 
 Product → Edit changes an RP by deleting its `selling_prices` row and adding a new one. So a row's

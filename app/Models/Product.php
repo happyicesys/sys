@@ -293,6 +293,20 @@ class Product extends Model
     }
 
     // scopes
+    /**
+     * The list a product FILTER offers (Brian, 2026-12-08): active products only, plus any the request already picks, so a
+     * saved or shared filter on a product made inactive since still shows its name. Forms that set up a product (vouchers,
+     * Happy Hour, access lists) keep their own lists.
+     */
+    public function scopeForFilterOptions($query, mixed $selected = null)
+    {
+        $ids = collect(is_array($selected) ? $selected : explode(',', (string) $selected))->flatten()
+            ->map(fn ($id) => (int) $id)->filter(fn (int $id) => $id > 0)->unique()->values();
+
+        return $query->where(fn ($q) => $q->where('products.is_active', true)
+            ->when($ids->isNotEmpty(), fn ($q) => $q->orWhereIn('products.id', $ids)));
+    }
+
     public function scopeFilterIndex($query, $request)
     {
         $request->merge([

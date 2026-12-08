@@ -456,7 +456,7 @@ class ProductMovementController extends Controller
         return Inertia::render('ProductMovement/TrackingDetails', [
             'movements' => $data,
             'filters' => $request->all(),
-            'products' => ProductResource::collection(Product::all()),
+            'products' => ProductResource::collection(Product::query()->forFilterOptions($request->product_id)->get()),
             'operatorOptions' => OperatorResource::collection(Operator::all()),
         ]);
     }
