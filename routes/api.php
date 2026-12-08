@@ -87,6 +87,18 @@ Route::prefix('v1')->group(function () {
             Route::post('/prepaid-vouchers/{id}/release', 'release')->whereNumber('id');
         });
 
+    // Device -> mark1: Cash Back on the big board (CASH_BACK_PLAN_2026-12-08.md). A code is the machine code + its sale
+    // second, so every call is signed and limited per machine and per address, and wrong codes lock the field.
+    Route::prefix('/vends/{code}')
+        ->middleware(['vending.signed', 'throttle:cash-back'])
+        ->controller(\App\Http\Controllers\Api\V1\CashBackMachineController::class)
+        ->group(function () {
+            Route::get('/cash-back', 'config');
+            Route::post('/cash-backs/lookup', 'lookup');
+            Route::post('/cash-backs/{id}/reserve', 'reserve')->whereNumber('id');
+            Route::post('/cash-backs/{id}/release', 'release')->whereNumber('id');
+        });
+
     // Device -> mark1 card rail for a machine on a remote (cloud) terminal — the smart
     // freezer's Payrallel rail. Moves money, so every call is signed by the machine.
     Route::prefix('/vends/{code}/card')

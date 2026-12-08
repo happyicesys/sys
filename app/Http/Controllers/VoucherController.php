@@ -417,7 +417,7 @@ class VoucherController extends Controller
 
         if ($request->is_batch_code) {
             $validatedRequest = $request->validate([
-                'code' => 'nullable|string|max:255',
+                'code' => ['nullable', 'string', 'max:255', 'not_regex:'.\App\Services\CashBack\CashBackCode::SHAPE],
                 'date_from' => 'required|date',
                 'date_to' => 'required|date',
                 'dcvend_member_type' => 'nullable|string|max:255',
@@ -439,10 +439,11 @@ class VoucherController extends Controller
                 'valid_unit' => 'nullable|string|max:255',
                 'value' => 'nullable|numeric|min:0',
                 'vends' => 'nullable|array',
-            ]);
+            ], ['code.not_regex' => __('Codes of 13 to 18 digits are kept for Cash Back. Use letters, or fewer digits.')]);
         } else {
             $validatedRequest = $request->validate([
-                'code' => 'required|string|max:255|unique:App\Models\Voucher,code',
+                // 13-18 digits is a Cash Back code's shape: the board's one code field routes by it (2026-12-08).
+                'code' => ['required', 'string', 'max:255', 'unique:App\Models\Voucher,code', 'not_regex:'.\App\Services\CashBack\CashBackCode::SHAPE],
                 'date_from' => 'required|date',
                 'date_to' => 'required|date',
                 'dcvend_member_type' => 'nullable|string|max:255',
@@ -465,7 +466,7 @@ class VoucherController extends Controller
                 'valid_unit' => 'nullable|string|max:255',
                 'value' => 'nullable|numeric|min:0',
                 'vends' => 'nullable|array',
-            ]);
+            ], ['code.not_regex' => __('Codes of 13 to 18 digits are kept for Cash Back. Use letters, or fewer digits.')]);
         }
 
         // dd($validatedRequest, $request->all());

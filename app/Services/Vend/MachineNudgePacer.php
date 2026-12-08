@@ -39,6 +39,8 @@ class MachineNudgePacer
 
     public const PREPAID_VOUCHER = 'prepaid_voucher'; // PREPAIDVOUCHER: the voucher settings JSON (big board 330+)
 
+    public const CASH_BACK = 'cash_back';        // CASHBACK: the Cash Back settings JSON (big board on cash_back.min_vending_apk_version+)
+
     /** OTA_CHECK: polls the manifest, may download and install a build, then restarts and re-reads everything. */
     public const OTA_CHECK = 'ota_check';
 
@@ -50,6 +52,7 @@ class MachineNudgePacer
         self::MENU_AUTO => 1,
         self::PAYMENT_MENU => 1,
         self::PREPAID_VOUCHER => 1,
+        self::CASH_BACK => 1,
     ];
 
     /** A waiting frame blocks a new one until it is sent, or this long after its slot (a lost job must not mute a machine). */

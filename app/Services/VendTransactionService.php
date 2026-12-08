@@ -273,6 +273,8 @@ class VendTransactionService
             app(\App\Services\HappyHour\HappyHourSales::class)->tag($vend, $vendTransaction, is_array($input) ? $input : null);
             // A next-visit voucher bought or spent (the frame's `PV`, app 329+). Never throws.
             app(\App\Services\PrepaidVoucher\PrepaidVoucherSales::class)->fromTrade($vend, $vendTransaction, is_array($input) ? $input : null);
+            // Cash Back earned or spent (the frame's `CB` / `CBR`, CASH_BACK_PLAN_2026-12-08.md). Never throws.
+            app(\App\Services\CashBack\CashBackSales::class)->fromTrade($vend, $vendTransaction, is_array($input) ? $input : null);
 
             SyncVendTransactionTotalsJson::dispatch($vend)->onQueue('default');
 
@@ -355,6 +357,8 @@ class VendTransactionService
             app(\App\Services\HappyHour\HappyHourSales::class)->tag($vend, $vendTransaction, is_array($input) ? $input : null);
             // A next-visit voucher bought or spent (the frame's `PV`, app 329+). Never throws.
             app(\App\Services\PrepaidVoucher\PrepaidVoucherSales::class)->fromTrade($vend, $vendTransaction, is_array($input) ? $input : null);
+            // Cash Back earned or spent (the frame's `CB` / `CBR`, CASH_BACK_PLAN_2026-12-08.md). Never throws.
+            app(\App\Services\CashBack\CashBackSales::class)->fromTrade($vend, $vendTransaction, is_array($input) ? $input : null);
         }
 
         if ($processedInput['dcvendUserID']) {

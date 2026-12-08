@@ -158,6 +158,8 @@ const navigation = computed(() => [
             {name: tk('Happy Hour Campaign'), href: '/happy-hour-campaigns', permission: 'read happy-hour-campaigns'},
             // Next-visit voucher (Brian, 2026-11-20): its own menu entry, not a tab on Happy Hour.
             {name: tk('Next-visit Voucher'), href: '/prepaid-vouchers', permission: 'read prepaid-vouchers'},
+            // Cash Back (Brian, 2026-12-08): an operator runs it or the voucher, never both.
+            {name: tk('Cash Back'), href: '/cash-backs', permission: 'read cash-backs'},
             {name: tk('UI Setting (Marketing & Campaign Remote Setting)'), href: '/apk-settings', permission: 'read apk-settings'},
             {name: tk('Setting Charts'), href: '/vend-configs', permission: 'read vend-configs'},
             {name: tk('Machine Prefix'), href: '/vend-prefixes', permission: 'read vend-prefixes'},

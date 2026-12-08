@@ -1231,6 +1231,31 @@ permission `prepaid-vouchers`. Rules that are not obvious from the code:
   (`prepaid-vouchers:prune-phones`).
 Regression coverage: `tests/Feature/PrepaidVoucherTest.php`.
 
+## Cash Back: a code worth part of what was paid, off a later order
+
+Brian, 2026-12-08 (`CASH_BACK_PLAN_2026-12-08.md`, built + deployed 2026-12-08, boards off: `CASH_BACK_MIN_VENDING_APK`
+default 999 until the APK side ships). Machine Management → Cash Back, permission `cash-backs` (read, update:
+superadmin, admin). `App\Services\CashBack\CashBackProgram` is the one rule for who may run it; `cash_back_campaigns`
+one per operator (an HIPL row covers the group), `cash_backs` one code per earning order. Rules that are not obvious:
+- **One program per operator**: Cash Back and the Next-visit Voucher are never both active (`CashBackProgram::conflict`,
+  checked on BOTH saves). Turning one off leaves its issued codes / vouchers working.
+- **The code is the machine code + the sale's yyMMddHHmmss** (no random part, Brian's decision 5), unique. Guessing is
+  stopped by the signed, rate-limited machine API (`throttle:cash-back`) and `CashBackLockout`: 5 wrong codes lock that
+  machine's field for 10 minutes (429). A normal voucher code of 13–18 digits is refused (`CashBackCode::SHAPE`), because
+  the board's one code field routes by that shape.
+- **Earned from the TRADE's `CB`** {code, cents, cfg} (`CashBackSales::fromTrade`, after the Buy1More hook, never throws,
+  returns at once without the key). QR (a gateway method) or card terminal only; never on an order that spent Cash Back
+  (`CBR`). mark1 keeps the amount the screen showed when it is > 0, ≤ half of what was paid and ≤ the cap, else its own
+  `rewardFor`. A code over 24 h ahead or 60 days old is written voided (board clock). Expiry = end of the local day N
+  days later, fixed at issue; usable from earned + wait.
+- **Spent through lookup → reserve (token, 15 min) → the TRADE's `CBR`** {id, token, used, lost}
+  (`CashBackRedeemer::settle`). Nothing dispensed = the code is back as it was (same expiry, or the end of tomorrow if
+  that has passed); part of a basket failed = the code comes back holding the failed lines' share; a code another
+  machine holds now = conflict. A TRADE that never comes leaves the code unspent (the hold lapses).
+- **A full refund voids an unspent code** (`OmiseRefundRecorder`, `CardSettlementRefundReconciler`); a used one is left.
+- Settings save nudges only boards at or above the gate, paced (`MachineNudgePacer::CASH_BACK`, bare `CASHBACK` frame).
+Regression coverage: `tests/Feature/CashBackTest.php`.
+
 ## Menu NEW badge: new to THIS machine, no expiry
 
 Brian, 2026-11-15 / 11-16. A SKU is NEW on a machine once it appears in that machine's product mapping after launch —

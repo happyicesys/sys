@@ -66,6 +66,17 @@ class RouteServiceProvider extends ServiceProvider
             ];
         });
 
+        // Cash Back calls from a machine, the same shape as the voucher's (CASH_BACK_PLAN_2026-12-08.md). Wrong codes
+        // also lock the field on that machine (CashBackLockout); this caps everything else.
+        RateLimiter::for('cash-back', function (Request $request) {
+            $perMachine = max(4, (int) config('cash_back.lookups_per_minute', 12)) * 3;
+
+            return [
+                Limit::perMinute($perMachine)->by('cash-back:'.$request->route('code')),
+                Limit::perMinute($perMachine * 4)->by('cash-back-ip:'.$request->ip()),
+            ];
+        });
+
         // Device card rail: per MACHINE, not per IP — freezers on carrier SIMs can share
         // one NAT address. A card attempt polls ~40/min; 120 leaves room for a retry burst.
         RateLimiter::for('device-card', function (Request $request) {

@@ -68,6 +68,10 @@ class PrepaidVoucherController extends Controller
             'excluded_vend_ids.*' => ['integer'],
         ]);
         $ownerId = $this->ownerOperatorId();
+        // One program per operator (Brian, 2026-12-08): never together with Cash Back.
+        if ($data['is_active'] && ($why = \App\Services\CashBack\CashBackProgram::conflict($ownerId, 'voucher'))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['is_active' => $why]);
+        }
 
         $campaign = PrepaidVoucherCampaign::query()->firstOrNew(['operator_id' => $ownerId]);
         $campaign->fill([

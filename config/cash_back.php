@@ -1,0 +1,23 @@
+<?php
+
+return [
+    // First big-board vending APK with Cash Back. 999 until the board side ships (the same gate trick as
+    // PREPAID_VOUCHER_MIN_VENDING_APK): no machine offers or redeems it before then.
+    'min_vending_apk_version' => (int) env('CASH_BACK_MIN_VENDING_APK', 999),
+
+    // A redemption holds its code this long; a TRADE that never comes lets it go back to active.
+    'reserve_minutes' => (int) env('CASH_BACK_RESERVE_MINUTES', 15),
+
+    // Machine API calls per machine per minute (×3 for the three steps), as the next-visit voucher.
+    'lookups_per_minute' => (int) env('CASH_BACK_LOOKUPS_PER_MINUTE', 12),
+
+    // Brian 2026-12-08 (decision 5): this many codes that match nothing lock the code field on that machine.
+    'wrong_codes_to_lock' => (int) env('CASH_BACK_WRONG_CODES_TO_LOCK', 5),
+    'lock_minutes' => (int) env('CASH_BACK_LOCK_MINUTES', 10),
+
+    // A code lives at most this many days (the setting's own cap), so a lookup only searches codes this young.
+    'max_expiry_days' => 60,
+
+    // A code whose sale time is this far from the TRADE's arrival is a board clock gone wrong: written voided.
+    'max_clock_skew_hours' => 24,
+];

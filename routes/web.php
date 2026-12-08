@@ -993,6 +993,18 @@ Route::middleware(['auth', 'cors'])->group(function () {
             ->middleware('can:update machine-settings');
     });
 
+    // Cash Back — Machine Management menu, below Next-visit Voucher (CashBackProgram, CASH_BACK_PLAN_2026-12-08.md).
+    Route::prefix('cash-backs')->group(function () {
+        Route::get('/', [\App\Http\Controllers\CashBackController::class, 'index'])->name('cash-backs')
+            ->middleware('can:read cash-backs');
+        Route::post('/settings', [\App\Http\Controllers\CashBackController::class, 'save'])
+            ->middleware('can:update cash-backs');
+        Route::post('/{id}/void', [\App\Http\Controllers\CashBackController::class, 'void'])->whereNumber('id')
+            ->middleware('can:update cash-backs');
+        Route::post('/{id}/extend', [\App\Http\Controllers\CashBackController::class, 'extend'])->whereNumber('id')
+            ->middleware('can:update cash-backs');
+    });
+
     // Next-visit voucher — Machine Management menu, below Happy Hour (PrepaidVoucherProgram).
     Route::prefix('prepaid-vouchers')->group(function () {
         Route::get('/', [\App\Http\Controllers\PrepaidVoucherController::class, 'index'])->name('prepaid-vouchers')

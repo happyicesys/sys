@@ -357,6 +357,8 @@ class CardSettlementRefundReconciler
                 'is_refunded' => true,
                 'auto_refund_source' => AutoRefundSource::SETTLEMENT_REPORT_REVERSAL,
             ])->save();
+            // The money went back: a Cash Back code this order earned and nobody spent is void (decision 3).
+            app(\App\Services\CashBack\CashBackSales::class)->voidForRefundedSale($sale, AutoRefundSource::SETTLEMENT_REPORT_REVERSAL);
             if (! $wasTicked) {
                 $stats['tickets_crossed'] += $this->crossTickets($sale);
             }
@@ -385,6 +387,7 @@ class CardSettlementRefundReconciler
                     'is_refunded' => true,
                     'auto_refund_source' => AutoRefundSource::SETTLEMENT_REPORT_NOT_CAPTURED,
                 ])->save();
+                app(\App\Services\CashBack\CashBackSales::class)->voidForRefundedSale($sale, AutoRefundSource::SETTLEMENT_REPORT_NOT_CAPTURED);
                 $stats['tickets_crossed'] += $this->crossTickets($sale);
             }
 

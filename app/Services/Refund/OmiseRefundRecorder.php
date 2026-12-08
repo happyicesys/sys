@@ -69,6 +69,16 @@ class OmiseRefundRecorder
             Log::error('Voiding the voucher of a refunded charge failed', ['payment_gateway_log_id' => $log->id, 'error' => $e->getMessage()]);
         }
 
+        // A Cash Back code its order earned is void once the order is refunded in full (decision 3). Isolated too.
+        try {
+            app(\App\Services\CashBack\CashBackSales::class)->voidForRefundedSale(
+                VendTransaction::withoutGlobalScopes()->where('payment_gateway_log_id', $log->id)->first(),
+                $source,
+            );
+        } catch (\Throwable $e) {
+            Log::error('Voiding the Cash Back of a refunded charge failed', ['payment_gateway_log_id' => $log->id, 'error' => $e->getMessage()]);
+        }
+
         // Best-effort and isolated: a ticket/email failure must never undo the
         // refund record above.
         try {

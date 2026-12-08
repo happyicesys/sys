@@ -1,0 +1,153 @@
+<?php
+
+namespace App\Services\CashBack;
+
+use App\Models\CashBack;
+use App\Models\Vend;
+use App\Models\VendChannelError;
+use App\Models\VendTransaction;
+use App\Support\DispenseVerdict;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Where a TRADE meets the Cash Back ledger. The big board (app `cash_back.min_vending_apk_version`+) adds top-level
+ * blocks to a touchscreen order's TRADE:
+ *
+ *   earned: "CB":  {"code":"2031261208094532","cents":160,"cfg":"20261208093000"}
+ *   spent:  "CBR": {"id":<cash back id>,"token":"…","used":<cents taken off>,"lost":<cents left unused>}
+ *
+ * Money: the sale row already holds what was paid after Cash Back (`amount`), so sales and GP need nothing here.
+ * `meta_json.cash_back` holds what happened, for the page and the sale's badge. Never throws: the sale is committed.
+ */
+final class CashBackSales
+{
+    public function __construct(
+        private readonly CashBackIssuer $issuer,
+        private readonly CashBackRedeemer $redeemer,
+    ) {}
+
+    public function fromTrade(Vend $vend, VendTransaction $sale, ?array $frame): void
+    {
+        $cb = $frame['CB'] ?? null;
+        $cbr = $frame['CBR'] ?? null;
+        if (! is_array($cb) && ! is_array($cbr)) {
+            return;
+        }
+
+        try {
+            $meta = [];
+            if (is_array($cbr) && (int) ($cbr['id'] ?? 0) > 0) {
+                $meta['spent'] = $this->spend($vend, $sale, $cbr);
+            }
+            if (is_array($cb)) {
+                $earned = $this->issuer->earn($vend, $sale, $cb, is_array($cbr));
+                $meta['earned'] = $earned ? ['id' => $earned->id, 'cents' => $earned->amount_cents, 'status' => $earned->status] : null;
+            }
+            $this->stamp($sale, array_filter($meta, fn ($v) => $v !== null));
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    /**
+     * Decision 3: a code nobody has spent is void once its order is refunded in full. A code already (partly) spent
+     * is left alone and logged for a person. Never throws.
+     */
+    public function voidForRefundedSale(?VendTransaction $sale, string $source): void
+    {
+        try {
+            $this->voidUnspent($sale, $source);
+        } catch (\Throwable $e) {
+            report($e); // never in the way of the refund being recorded
+        }
+    }
+
+    private function voidUnspent(?VendTransaction $sale, string $source): void
+    {
+        if (! $sale || ! $sale->vend_id || ! $sale->order_id) {
+            return;
+        }
+        $cb = CashBack::query()->where('vend_id', $sale->vend_id)->where('order_id', substr((string) $sale->order_id, 0, 64))->first();
+        if (! $cb || ! in_array($cb->status, [CashBack::STATUS_ACTIVE, CashBack::STATUS_RESERVED], true)) {
+            return;
+        }
+        if ((int) $cb->used_cents > 0) {
+            Log::warning('cash back: its order was refunded after the code was used', ['cash_back' => $cb->id, 'source' => $source]);
+
+            return;
+        }
+        $cb->forceFill([
+            'status' => CashBack::STATUS_VOIDED,
+            'voided_at' => Carbon::now(),
+            'void_reason' => 'Order refunded ('.$source.')',
+            'reserved_token' => null,
+            'reserved_until' => null,
+        ])->save();
+    }
+
+    /** @return array<string, mixed> */
+    private function spend(Vend $vend, VendTransaction $sale, array $cbr): array
+    {
+        $used = max(0, (int) ($cbr['used'] ?? 0));
+        [$dispense, $failedShare] = $this->dispense($sale, $used);
+        $outcome = $this->redeemer->settle($vend, [
+            'id' => (int) $cbr['id'],
+            'token' => isset($cbr['token']) ? (string) $cbr['token'] : null,
+            'used' => $used,
+            'lost' => max(0, (int) ($cbr['lost'] ?? 0)),
+            'dispense' => $dispense,
+            'failed_share' => $failedShare,
+            'order_id' => (string) $sale->order_id,
+            'vend_transaction_id' => (int) $sale->id,
+        ]);
+        if (in_array($outcome, ['conflict', 'unknown'], true)) {
+            Log::warning('cash back: TRADE could not spend its code', ['vend' => $vend->code, 'order' => $sale->order_id, 'cash_back' => $cbr['id'], 'outcome' => $outcome]);
+        }
+
+        return ['id' => (int) $cbr['id'], 'used' => $used, 'lost' => max(0, (int) ($cbr['lost'] ?? 0)), 'outcome' => $outcome];
+    }
+
+    /**
+     * all | none | part, and for part the Cash Back cents that paid for the failed lines: what was used × the failed
+     * lines' price ÷ every line's price ($3.20 basket, $1.60 used, one $1.60 line failed → $0.80 back).
+     *
+     * @return array{0: string, 1: int}
+     */
+    private function dispense(VendTransaction $sale, int $used): array
+    {
+        if (! $sale->is_multiple) {
+            $code = $sale->vend_channel_error_id ? VendChannelError::query()->whereKey($sale->vend_channel_error_id)->value('code') : null;
+
+            return [DispenseVerdict::isDispensed($code) ? 'all' : 'none', 0];
+        }
+        $lines = DB::table('vend_transaction_items')->where('vend_transaction_id', $sale->id)
+            ->get(['vend_channel_error_code', 'unit_price_amount']);
+        if ($lines->isEmpty()) {
+            return ['all', 0];
+        }
+        $failed = $lines->reject(fn ($l) => DispenseVerdict::isDispensed($l->vend_channel_error_code));
+        if ($failed->isEmpty()) {
+            return ['all', 0];
+        }
+        if ($failed->count() === $lines->count()) {
+            return ['none', 0];
+        }
+        $total = (int) $lines->sum(fn ($l) => (int) $l->unit_price_amount);
+        $failedValue = (int) $failed->sum(fn ($l) => (int) $l->unit_price_amount);
+        $share = $total > 0 ? intdiv($used * $failedValue + intdiv($total, 2), $total) : 0;
+
+        return ['part', $share];
+    }
+
+    private function stamp(VendTransaction $sale, array $meta): void
+    {
+        if ($meta === []) {
+            return;
+        }
+        $current = is_array($sale->meta_json) ? $sale->meta_json : (json_decode((string) $sale->meta_json, true) ?: []);
+        $current['cash_back'] = $meta;
+        $sale->forceFill(['meta_json' => $current])->saveQuietly();
+    }
+}

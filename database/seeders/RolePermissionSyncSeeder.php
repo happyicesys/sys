@@ -535,6 +535,12 @@ class RolePermissionSyncSeeder extends Seeder
                 ['read', 'update'],
                 ['superadmin', 'admin'],
             ],
+            // Cash Back (Machine Management menu, 2026-12-08): settings, void, extend.
+            [
+                'cash-backs',
+                ['read', 'update'],
+                ['superadmin', 'admin'],
+            ],
 
             [
                 // Settings → Translations (2026-10-26): change any UI wording, English or Simplified

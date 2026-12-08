@@ -39,6 +39,7 @@ class SendMachineNudge implements ShouldQueue
                 MachineNudgePacer::PAYMENT_MENU => $vendJobService->nudgePaymentMenuToVend($vend),
                 MachineNudgePacer::MENU_AUTO => (new \App\Jobs\NudgeFreezerMenu($vend->id))->handle($vendJobService),
                 MachineNudgePacer::PREPAID_VOUCHER => $vendJobService->nudgePrepaidVoucherToVend($vend),
+                MachineNudgePacer::CASH_BACK => $vendJobService->nudgeCashBackToVend($vend),
                 MachineNudgePacer::OTA_CHECK => app(\App\Services\OtaCheckNudge::class)->send($vend),
             };
         } catch (\Throwable $e) {
