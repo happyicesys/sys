@@ -64,6 +64,7 @@ class CommissionSettlementController extends Controller
                     : ($operators->get($s->operator_id)?->name ?? ('Operator #' . $s->operator_id)),
                 'count' => (int) $s->count,
                 'total' => number_format($s->total_cents / 100, 2),
+                'total_cents' => (int) $s->total_cents,
                 'done_count' => (int) ($a->paid_c ?? 0),
                 'row_count' => (int) ($a->c ?? 0),
                 'is_stale' => $s->isStale(),
@@ -181,7 +182,39 @@ class CommissionSettlementController extends Controller
 
     public function close(CommissionSettlement $settlement)
     {
+        $this->authorizeView($settlement);
+
         return $this->run(fn () => $this->settlements->close($settlement, auth()->id(), auth()->user()?->name ?? 'Admin'), 'Settlement closed.');
+    }
+
+    /** Batch from the list: mark every unpaid site paid on the chosen date, then close. */
+    public function payAndClose(Request $request)
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:100'],
+            'ids.*' => ['integer'],
+            'paid_date' => ['required', 'date'],
+        ]);
+
+        $query = CommissionSettlement::query()->whereIn('id', $data['ids'])
+            ->where('status', CommissionSettlement::STATUS_OPEN)->orderBy('id');
+        $this->scopeToUser($query);
+        $settlements = $query->get();
+        if ($settlements->isEmpty()) {
+            return back()->withErrors(['settlement' => __('None of the selected settlements is open.')]);
+        }
+
+        $res = $this->settlements->payAndClose($settlements, auth()->id(), auth()->user()?->name ?? 'Admin', $data['paid_date']);
+
+        if ($res['failed']) {
+            $why = collect($res['failed'])->map(fn ($m, $ref) => $ref . ': ' . $m)->implode('; ');
+
+            return back()->withErrors(['settlement' => __('Closed :done of :total. Not closed: :why', [
+                'done' => count($res['closed']), 'total' => $settlements->count(), 'why' => $why,
+            ])]);
+        }
+
+        return back()->with('success', __('Closed :count settlement(s).', ['count' => count($res['closed'])]));
     }
 
     public function reopen(CommissionSettlement $settlement)

@@ -112,6 +112,7 @@ class Kernel extends ConsoleKernel
         // End-of-day safety net: auto-close any refund settlement the admin left
         // open (empty ones are voided). Idempotent — a no-op when none are open.
         $schedule->command('refund-settlements:auto-close')->dailyAt('23:58')->withoutOverlapping();
+        $schedule->command('site-settlements:auto-close')->dailyAt('23:56')->withoutOverlapping();
         $schedule->command('refund:payment-gateway-every-ten-minutes')->everyTenMinutes();
         // withoutOverlapping(60): a run is up to 300 calls of 8 s, and a killed run must not stop the sweep for the default 24 h.
         $schedule->command('payment:reconcile-midtrans --apply')->everyTenMinutes()->withoutOverlapping(60)->runInBackground()

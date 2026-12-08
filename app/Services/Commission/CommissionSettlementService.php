@@ -109,6 +109,45 @@ class CommissionSettlementService
         $this->settlementLog($settlement, 'closed', 'Settlement closed', $userId, $actorLabel);
     }
 
+    /**
+     * Site Settlement list's batch action (Brian, 2026-12-08): for each open
+     * settlement, mark every unpaid row paid on $paidDate (exactly as ticking
+     * all rows and pressing Mark paid on its page: paid flags + ledger credit),
+     * which closes it; one already fully paid is just closed. Each settlement is
+     * its own transaction, so one that fails leaves the others done.
+     *
+     * @return array{closed: array<string>, failed: array<string, string>}
+     */
+    public function payAndClose(iterable $settlements, ?int $userId = null, ?string $actorLabel = 'Admin', ?string $paidDate = null): array
+    {
+        $closed = [];
+        $failed = [];
+        foreach ($settlements as $settlement) {
+            try {
+                DB::transaction(function () use ($settlement, $userId, $actorLabel, $paidDate) {
+                    $settlement = CommissionSettlement::whereKey($settlement->id)->lockForUpdate()->firstOrFail();
+                    if ($settlement->status !== CommissionSettlement::STATUS_OPEN) {
+                        throw new \RuntimeException('Already closed.');
+                    }
+                    $unpaid = CustomerPeriodSummary::where('commission_settlement_id', $settlement->id)
+                        ->whereNull('paid_at')->pluck('id')->all();
+                    if ($unpaid) {
+                        $this->markDone($settlement, $unpaid, $userId, $actorLabel, $paidDate);
+                        $settlement->refresh();
+                    }
+                    if ($settlement->status === CommissionSettlement::STATUS_OPEN) {
+                        $this->close($settlement, $userId, $actorLabel);
+                    }
+                });
+                $closed[] = $settlement->reference;
+            } catch (\RuntimeException $e) {
+                $failed[$settlement->reference] = $e->getMessage();
+            }
+        }
+
+        return ['closed' => $closed, 'failed' => $failed];
+    }
+
     public function reopen(CommissionSettlement $settlement, ?int $userId = null, ?string $actorLabel = 'Admin'): void
     {
         if ($settlement->status === CommissionSettlement::STATUS_OPEN) {

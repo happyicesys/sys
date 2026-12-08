@@ -56,8 +56,16 @@ function post(url, body, okReset) {
     });
 }
 function closeSettlement() {
-    if (!confirm(t('Close this settlement? Every site in it is paid.'))) return;
-    post(`/site-settlements/${props.settlement.id}/close`);
+    if (allDone.value) {
+        if (!confirm(t('Close this settlement? Every site in it is paid.'))) return;
+        post(`/site-settlements/${props.settlement.id}/close`);
+        return;
+    }
+    // Some sites are not marked paid yet: mark them paid on the paid date, then close.
+    if (!paidDate.value) { msg.value = t('Pick the paid date.'); return; }
+    const unpaid = props.rows.filter((r) => !r.is_paid).length;
+    if (!confirm(t('Close this settlement? :count site(s) not marked paid yet will be marked paid on :date. This records each payment in the settlement ledger.', { count: unpaid, date: paidDate.value }))) return;
+    post('/site-settlements/pay-and-close', { ids: [props.settlement.id], paid_date: paidDate.value }, true);
 }
 function reopenSettlement() {
     if (!confirm(t('Undo close and reopen this settlement? You can add or remove rows again.'))) return;
@@ -212,10 +220,10 @@ function actionBadge(l) { return actionBadges[l.action] || null; }
 
             <p v-else-if="allDone" class="mt-3 text-xs text-green-700 font-medium">{{ $t('All sites in this settlement are paid.') }}</p>
 
-            <div v-if="isOpen && allDone" class="mt-3">
-                <button @click="closeSettlement" :disabled="busy"
+            <div v-if="isOpen && rows.length" class="mt-3">
+                <button @click="closeSettlement" :disabled="busy || (!allDone && !paidDate)"
                     class="inline-flex items-center gap-1 bg-blue-600 text-white rounded-md px-4 py-2 text-sm font-semibold hover:bg-blue-700 disabled:opacity-50">
-                    <LockClosedIcon class="h-4 w-4" /> {{ $t('Close settlement') }}
+                    <LockClosedIcon class="h-4 w-4" /> {{ allDone ? $t('Close settlement') : $t('Mark all paid & close (paid date above)') }}
                 </button>
             </div>
 
