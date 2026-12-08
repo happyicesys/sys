@@ -385,23 +385,45 @@
               <div class="sm:col-span-6" v-if="form.id">
                 <p class="block text-sm font-medium text-gray-700">{{ $t('Pieces per division, by divisions in the basket') }}</p>
                 <div class="mt-1 grid grid-cols-3 gap-3 sm:max-w-lg">
-                  <FormInput
-                    v-for="field in freezerSlotQtyFields"
-                    :key="field.key"
-                    v-model="form[field.key]"
-                    inputType="number"
-                    :minValue="1"
-                    :maxValue="999"
-                    :placeholderStr="field.key === 'freezer_slot_qty' ? $t('e.g. :value', { value: 20 }) : (form.freezer_slot_qty ? String(form.freezer_slot_qty) : '')"
-                    :error="form.errors[field.key]"
-                    :disabled="!permissions.includes('update products')"
-                  >
-                    {{ field.label }}
-                  </FormInput>
+                  <div v-for="field in freezerSlotQtyFields" :key="field.key">
+                    <!-- "No" (Brian, 2026-12-08): a pack wider than a 4- or 5-division space cannot go in that basket. Stored as 0. -->
+                    <template v-if="field.key !== 'freezer_slot_qty' && isNoFit(form[field.key])">
+                      <p class="text-sm font-medium text-gray-700">{{ field.label }}</p>
+                      <div class="mt-1 flex h-[38px] items-center justify-between gap-2 whitespace-nowrap rounded-md border border-red-300 bg-red-50 px-3 text-sm font-semibold text-red-700" :title="$t('Too wide: this product does not fit a division of this basket.')">
+                        <span>{{ $t('No') }}</span>
+                        <button
+                          v-if="permissions.includes('update products')"
+                          type="button"
+                          class="text-xs font-medium text-red-600 underline hover:text-red-800"
+                          @click="form[field.key] = ''"
+                        >{{ $t('Undo') }}</button>
+                      </div>
+                    </template>
+                    <template v-else>
+                      <FormInput
+                        v-model="form[field.key]"
+                        inputType="number"
+                        :minValue="1"
+                        :maxValue="999"
+                        :placeholderStr="field.key === 'freezer_slot_qty' ? $t('e.g. :value', { value: 20 }) : (form.freezer_slot_qty ? String(form.freezer_slot_qty) : '')"
+                        :error="form.errors[field.key]"
+                        :disabled="!permissions.includes('update products')"
+                      >
+                        {{ field.label }}
+                      </FormInput>
+                      <button
+                        v-if="field.key !== 'freezer_slot_qty' && permissions.includes('update products')"
+                        type="button"
+                        class="mt-1 text-xs text-gray-500 underline hover:text-red-600"
+                        @click="form[field.key] = 0"
+                      >{{ $t('Too wide? Set No') }}</button>
+                    </template>
+                  </div>
                 </div>
                 <p class="mt-1 text-xs text-gray-500">
                   {{ $t('How many of this product fit in ONE division, when the basket has 3 (or fewer), 4 or 5 divisions. Used as the channel capacity on every Smart Freezer that carries it; leave blank until it has been counted.') }}
                   {{ $t('A blank 4 or 5 uses the 3-division number.') }}
+                  {{ $t('No = the product is too wide for that basket: the product mapping warns if it is placed there.') }}
                   {{ $t('Baskets 1 and 4 use half, and a division shared by two products half again.') }}
                 </p>
               </div>
@@ -892,6 +914,8 @@ function priceMoney(cents) {
 // CityBox owns this SKU (their catalog created it, code = their product id), so a
 // chiller charges whatever their API reports and Selling Price(s) is hidden. Unit
 // Cost stays: that one is ours and still drives COGS/GP.
+// 0 on a 4 / 5 figure = "No": too wide for that basket (Brian, 2026-12-08).
+const isNoFit = (v) => v !== null && v !== undefined && v !== '' && Number(v) === 0;
 const freezerSlotQtyFields = computed(() => [
   { key: 'freezer_slot_qty', label: t('3 divisions') },
   { key: 'freezer_slot_qty_4', label: t('4 divisions') },

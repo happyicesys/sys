@@ -54,7 +54,7 @@ class ProductMappingItem extends Model
      *
      * A freezer SKU has one figure per basket width (Daniel, 2026-12-07): pieces per slot when its
      * basket holds up to 3 physical slots (freezer_slot_qty), 4 (freezer_slot_qty_4) or 5
-     * (freezer_slot_qty_5). A 4 or 5 left blank uses the 3 figure. In freezer baskets 1 and 4 the
+     * (freezer_slot_qty_5). A 4 or 5 left blank uses the 3 figure; 0 there = "No", too wide, capacity 0. In freezer baskets 1 and 4 the
      * default is half that number, and a SKU that shares its slot with another holds half again
      * (Brian, 2026-12-03: 10 → 5). Rounded down to whole pieces, and never below 1 for a measured product.
      */

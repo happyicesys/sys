@@ -1399,7 +1399,10 @@ impossible: the freezer app drops a slot that is not a number). `App\Support\Fre
   stays; Happy Hour time slots, Grab and vending keep their own words.
 - **Capacity default**: Product → Edit carries one figure per basket width (Daniel, 2026-12-07; his example 20 / 14 / 10):
   `freezer_slot_qty` for a basket of up to 3 physical slots, `freezer_slot_qty_4` and `freezer_slot_qty_5` for 4 and 5 (blank =
-  the 3 figure; `Product::freezerSlotQtyFor`, JS `freezerSlotQtyFor`). Then half in baskets 1 and 4, half again in a shared slot
+  the 3 figure; `Product::freezerSlotQtyFor`, JS `freezerSlotQtyFor`). **0 on the 4 or 5 figure = "No"** (Brian, 2026-12-08: a pack too wide for that basket's divisions): the
+  form shows a No box ("Too wide? Set No" / Undo), the list says No, the default capacity there is 0, and the planogram
+  editor warns (red banner + "Too wide for N divisions" chip; `Product::fitsFreezerBasket`, JS `tooWideFor`). A warning, never
+  a block. The 3 figure still refuses 0. Then half in baskets 1 and 4, half again in a shared slot
   (20 → 10 → 5); a shared slot only exists in a basket of up to 3, so it always halves the 3 figure. A basket's slot count
   changing (arrange) re-syncs the freezers, so their capacity follows. A typed Real Capacity is never rescaled for a width change.
 - **Freezer app 65+** reads `/menu` `slot_split` + `slot_place` (`up`/`down`/`left`/`right`), sent only on shared rows. An older

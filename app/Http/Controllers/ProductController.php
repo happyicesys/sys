@@ -1055,8 +1055,8 @@ class ProductController extends Controller
             'warehouse_qty_source' => ['sometimes', 'nullable', \Illuminate\Validation\Rule::in(['cms', 'ledger'])],
             // Pieces per smart-freezer slot. Blank means "not measured", never zero pieces.
             'freezer_slot_qty' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:999'],
-            'freezer_slot_qty_4' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:999'],
-            'freezer_slot_qty_5' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:999'],
+            'freezer_slot_qty_4' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:999'], // 0 = No: too wide for that basket
+            'freezer_slot_qty_5' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:999'], // 0 = No: too wide for that basket
             // Pieces per CityBox chiller channel — same rule, same meaning.
             'chiller_slot_qty' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:999'],
             // Days a CityBox product keeps (Smart Chiller section). Blank = not set.

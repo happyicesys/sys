@@ -544,7 +544,8 @@ class Product extends Model
     /**
      * Pieces of this SKU in one smart-freezer slot of a basket with $slots physical slots, before the
      * half-basket and shared-slot halving (Daniel, 2026-12-07): up to 3 → freezer_slot_qty, 4 and 5 their
-     * own figure, a blank one falling back to the 3 figure. Null = not measured.
+     * own figure, a blank one falling back to the 3 figure. Null = not measured. 0 = "No": the pack is too wide
+     * for a division of a basket that narrow (Brian, 2026-12-08), so it holds none there.
      */
     public function freezerSlotQtyFor(int $slots): ?int
     {
@@ -555,5 +556,11 @@ class Product extends Model
         };
 
         return $own ?? $this->freezer_slot_qty;
+    }
+
+    /** False when Product → Edit says "No" for a basket of $slots divisions: the pack is too wide to fit. */
+    public function fitsFreezerBasket(int $slots): bool
+    {
+        return $this->freezerSlotQtyFor($slots) !== 0;
     }
 }

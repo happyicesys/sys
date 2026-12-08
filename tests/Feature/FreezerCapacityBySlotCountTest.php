@@ -154,16 +154,33 @@ class FreezerCapacityBySlotCountTest extends TestCase
         $this->assertSame(8, (int) $product->fresh()->freezer_slot_qty_5);
     }
 
-    public function test_a_zero_is_refused(): void
+    public function test_no_on_four_or_five_means_too_wide_holds_none_and_keeps_the_three_figure(): void
+    {
+        $product = $this->product(20, 14, 0);
+
+        $this->assertSame(0, $this->capacity($product, '25', $this->layout([2 => [5]])), 'No: none fit');
+        $this->assertSame(14, $this->capacity($product, '24', $this->layout([2 => [4]])));
+        $this->assertSame(20, $this->capacity($product, '23', $this->layout([2 => [3]])));
+        $this->assertFalse($product->fitsFreezerBasket(5));
+        $this->assertTrue($product->fitsFreezerBasket(4));
+        $this->assertTrue($product->fitsFreezerBasket(3));
+    }
+
+    public function test_no_saves_as_zero_on_four_or_five_but_the_three_figure_still_refuses_zero(): void
     {
         $product = $this->product();
         $user = User::factory()->create(['operator_id' => 1]);
         foreach (['read products', 'update products'] as $permission) {
             $user->givePermissionTo(Permission::findOrCreate($permission, 'web'));
         }
+        $post = fn (array $qty) => $this->actingAs($user)->from("/products/{$product->id}/edit")
+            ->post("/products/{$product->id}/update", ['code' => $product->code, 'name' => $product->name, 'operator_id' => 1] + $qty);
 
-        $this->actingAs($user)->from("/products/{$product->id}/edit")
-            ->post("/products/{$product->id}/update", ['code' => $product->code, 'name' => $product->name, 'operator_id' => 1, 'freezer_slot_qty_4' => 0])
-            ->assertSessionHasErrors('freezer_slot_qty_4');
+        $post(['freezer_slot_qty' => 20, 'freezer_slot_qty_4' => 0, 'freezer_slot_qty_5' => 0])->assertSessionHasNoErrors();
+        $this->assertSame(0, (int) $product->fresh()->freezer_slot_qty_4);
+        $this->assertSame(0, (int) $product->fresh()->freezer_slot_qty_5);
+        $this->assertNotNull($product->fresh()->freezer_slot_qty_5, 'No is 0, never blank');
+
+        $post(['freezer_slot_qty' => 0])->assertSessionHasErrors('freezer_slot_qty');
     }
 }

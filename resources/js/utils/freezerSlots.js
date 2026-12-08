@@ -73,13 +73,18 @@ export function slotCountFor(baskets, code) {
 /**
  * The product's pieces per slot for a basket of `slots` physical slots, before the half-basket and
  * shared-slot halving (Daniel, 2026-12-07; twin of Product::freezerSlotQtyFor): up to 3 → freezer_slot_qty,
- * 4 and 5 their own figure, a blank one falling back to the 3 figure. Null = not measured.
+ * 4 and 5 their own figure, a blank one falling back to the 3 figure. Null = not measured, 0 = "No" (too wide).
  */
 export function freezerSlotQtyFor(product, slots) {
   if (!product) return null
   const own = slots >= 5 ? product.freezer_slot_qty_5 : (slots === 4 ? product.freezer_slot_qty_4 : null)
   const v = own !== null && own !== undefined && own !== '' ? own : product.freezer_slot_qty
   return v === null || v === undefined || v === '' ? null : Number(v)
+}
+
+/** True when Product → Edit says "No" for this basket width: the pack is too wide for its divisions (Brian, 2026-12-08). */
+export function tooWideFor(product, slots) {
+  return freezerSlotQtyFor(product, slots) === 0
 }
 
 const PLACES = { [UP_DOWN]: ['up', 'down'], [LEFT_RIGHT]: ['left', 'right'] }

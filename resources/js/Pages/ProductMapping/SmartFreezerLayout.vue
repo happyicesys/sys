@@ -49,6 +49,18 @@
       </div>
     </div>
 
+    <!-- Too wide (Brian, 2026-12-08): Product → Edit says No for this basket's number of divisions. A warning, never a block. -->
+    <div
+      v-if="tooWideItems.length"
+      class="flex items-start gap-2 rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-800 ring-1 ring-red-200"
+    >
+      <ExclamationTriangleIcon class="mt-0.5 h-4 w-4 flex-none" />
+      <span>
+        <span class="font-semibold">{{ $t('Too wide') }}:</span>
+        {{ $t(':list do not fit a division of their basket (Product → Edit says No). Move them to a basket with fewer divisions.', { list: tooWideItems.map(i => (i.product.code ? i.product.code + ' ' : '') + i.product.name + ' (' + i.channel_code + ')').join(', ') }) }}
+      </span>
+    </div>
+
     <!-- Look-alike packs placed close (LookalikeGroups, Brian 2026-11-29): the freezer AI names a product by where the
          hand went, so two look-alikes in one basket read as either. A warning, never a block. -->
     <div
@@ -249,6 +261,18 @@
                   >
                     {{ $t('Looks like :code', { code: w.code }) }}
                   </span>
+                  <!-- Product → Edit says No for this basket width (Brian, 2026-12-08): the pack is too wide. -->
+                  <a
+                    v-if="isTooWide(cell.item)"
+                    :href="'/products/' + cell.item.product.id + '/edit'"
+                    target="_blank"
+                    class="mt-0.5 inline-flex rounded border border-red-300 bg-red-50 px-1 py-px text-[10px] font-semibold leading-4 text-red-700 hover:underline"
+                    :title="$t('Product → Edit says this product does not fit a basket of :count divisions.', { count: slotCountFor(localLayout, cell.item.channel_code) })"
+                    @click.stop
+                    @mousedown.stop
+                  >
+                    {{ $t('Too wide for :count divisions', { count: slotCountFor(localLayout, cell.item.channel_code) }) }}
+                  </a>
                 </div>
               </div>
 
@@ -261,7 +285,7 @@
                 <div class="flex h-6 items-center justify-between gap-1 bg-slate-50 px-2" :title="$t('From Product → Edit → Smart Freezer, the figure for a basket of :count divisions (read-only here)', { count: Math.min(5, Math.max(3, slotCountFor(localLayout, cell.item.channel_code))) })">
                   <span class="truncate text-slate-500">{{ $t('Default Capacity') }}</span>
                   <span class="font-semibold tabular-nums text-slate-600">
-                    {{ listedCapacityOf(cell.item) || '–' }}<span v-if="capacityShare(cell.item) > 1 && defaultCapacityOf(cell.item) > 0" :title="capacityShareTitle(cell.item)"> · {{ capacityShare(cell.item) === 4 ? '¼' : '½' }}</span>
+                    <span v-if="isTooWide(cell.item)" class="text-red-600">{{ $t('No') }}</span><template v-else>{{ listedCapacityOf(cell.item) || '–' }}</template><span v-if="capacityShare(cell.item) > 1 && defaultCapacityOf(cell.item) > 0" :title="capacityShareTitle(cell.item)"> · {{ capacityShare(cell.item) === 4 ? '¼' : '½' }}</span>
                   </span>
                 </div>
                 <!-- Real Capacity: proper − / + buttons instead of the browser's tiny
@@ -419,7 +443,7 @@ import MultiSelect from '@/Components/MultiSelect.vue'
 import SlotArrangementBadge from '@/Components/SmartFreezer/SlotArrangementBadge.vue'
 import SlotArrangementBar from '@/Components/SmartFreezer/SlotArrangementBar.vue'
 import SlotShareMenu from '@/Components/SmartFreezer/SlotShareMenu.vue'
-import { MAX_DIVISIONS, MAX_SLOTS, MAX_SLOTS_WHEN_SHARED, PHYSICAL_SLOTS, freezerSlotQtyFor, groupsOf, layoutFromSlots, sharedBy, slotColumns, slotCountFor, slotRoom, slotsOf } from '@/utils/freezerSlots'
+import { MAX_DIVISIONS, MAX_SLOTS, MAX_SLOTS_WHEN_SHARED, PHYSICAL_SLOTS, freezerSlotQtyFor, groupsOf, layoutFromSlots, sharedBy, slotColumns, slotCountFor, slotRoom, slotsOf, tooWideFor } from '@/utils/freezerSlots'
 import { ExclamationTriangleIcon, MinusIcon, PhotoIcon, PlusCircleIcon, PlusIcon, XMarkIcon } from '@heroicons/vue/20/solid'
 
 const props = defineProps({
@@ -851,6 +875,12 @@ function isHalfBasket(item) {
 function listedCapacityOf(item) {
   return item && item.product ? freezerSlotQtyFor(item.product, slotCountFor(localLayout.value, item.channel_code)) : null
 }
+function isTooWide(item) {
+  return !!(item && item.product) && tooWideFor(item.product, slotCountFor(localLayout.value, item.channel_code))
+}
+const tooWideItems = computed(() =>
+  (props.productMappingItems || []).filter(i => /^[1-6]\d$/.test(String(i.channel_code)) && isTooWide(i))
+    .sort((a, b) => String(a.channel_code).localeCompare(String(b.channel_code))))
 function defaultCapacityOf(item) {
   const listed = listedCapacityOf(item)
   if (listed === null) return null
