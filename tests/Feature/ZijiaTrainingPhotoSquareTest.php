@@ -178,20 +178,15 @@ class ZijiaTrainingPhotoSquareTest extends TestCase
         $this->assertNear([0, 0, 255], self::rgb($img, 100, 300), 'bottom half blue');
     }
 
-    public function test_the_product_thumbnail_a_draft_starts_with_is_squared_on_the_first_save(): void
+    public function test_a_draft_never_starts_from_the_product_thumbnail(): void
     {
         $this->product->thumbnail()->create(['type' => 1, 'full_url' => 'https://cdn.test/sys/products/mango.jpg', 'local_url' => 'x']);
-        Http::fake(['cdn.test/*' => Http::response(self::halves(300, 200), 200, ['Content-Type' => 'image/jpeg'])]);
+        Http::fake();
 
         $this->save(['sku_name' => 'Mango Bar'])->assertSessionHasNoErrors();
 
-        $app = ZijiaSkuApplication::sole();
-        $this->assertTrue(app(ZijiaTrainingPhoto::class)->isSquare($app->package_image_url));
-        $img = $this->stored($app->package_image_url);
-        $this->assertSame([300, 300], [$img->width(), $img->height()]);
-        $squared = $app->events()->where('event', 'photos.squared')->sole();
-        $this->assertSame('https://cdn.test/sys/products/mango.jpg', $squared->detail['squared'][0]['from_url']);
-        $this->assertSame('info', $squared->level);
+        $this->assertNull(ZijiaSkuApplication::sole()->package_image_url, 'Brian, 2026-12-08: only photos of the real pack');
+        Http::assertNothingSent();
     }
 
     public function test_photos_copied_from_a_vms4_application_are_squared_from_our_own_storage(): void
@@ -211,8 +206,8 @@ class ZijiaTrainingPhotoSquareTest extends TestCase
 
         $draft = ZijiaSkuApplication::query()->where('status', 'draft')->sole();
         $photos = app(ZijiaTrainingPhoto::class);
-        $this->assertTrue($photos->isSquare($draft->package_image_url));
         $this->assertTrue($photos->isSquare($draft->model_pics['high'][0]));
+        $this->assertSame($draft->model_pics['high'][0], $draft->package_image_url, 'the first top photo, not the old package photo');
         Http::assertNothingSent();
         // The approved application keeps what Zijia approved.
         $this->assertSame($own('abc.png'), ZijiaSkuApplication::query()->where('source', 'vms4')->sole()->model_pics['high'][0]);
@@ -220,21 +215,22 @@ class ZijiaTrainingPhotoSquareTest extends TestCase
 
     public function test_a_photo_that_cannot_be_squared_blocks_the_submit(): void
     {
-        $this->product->thumbnail()->create(['type' => 1, 'full_url' => 'https://cdn.test/sys/products/gone.jpg', 'local_url' => 'x']);
+        // A top photo carried over as a link (an earlier application) that can no longer be read.
+        $app = ZijiaSkuApplication::query()->create([
+            'product_id' => $this->product->id, 'application_no' => '3', 'status' => ZijiaSkuApplication::STATUS_DRAFT,
+            'sku_name' => 'Mango Bar', 'brand_name' => '其他/其他', 'category' => 99, 'package_type' => 99,
+            'model_pics' => ['high' => ['https://cdn.test/sys/products/gone.jpg'], 'horizontal' => [], 'low' => []],
+        ]);
         Http::fake(['cdn.test/*' => Http::response('not found', 404), 'algo.test/*' => Http::response(['code' => 0])]);
 
-        $this->save([
-            'sku_name' => 'Mango Bar', 'brand_name' => '其他/其他', 'category' => 4, 'package_type' => 3, 'product_code' => '9555000000017',
-            'photos' => ['high' => [self::upload(self::halves(200, 200), 'top.jpg')]],
-        ])->assertSessionHasNoErrors();
-        $app = ZijiaSkuApplication::sole();
-        $this->assertSame('https://cdn.test/sys/products/gone.jpg', $app->package_image_url, 'link kept, not lost');
+        $this->save(['photos' => ['high' => [self::upload(self::halves(200, 200), 'top.jpg')]]])->assertSessionHasNoErrors();
+        $this->assertSame('https://cdn.test/sys/products/gone.jpg', $app->fresh()->package_image_url, 'link kept, not lost');
         $this->assertSame('warning', $app->events()->where('event', 'photos.squared')->sole()->level);
 
         $this->assertArrayHasKey('photos.square', app(\App\Services\SmartFreezer\Zijia\ZijiaSkuApplicationService::class)->missing($app->fresh()), 'prompted; Zijia decides');
 
-        // Replacing it clears the block.
-        $this->save(['package_image' => self::upload(self::halves(200, 100), 'pack.jpg')])->assertSessionHasNoErrors();
+        // Removing it clears the block.
+        $this->save(['remove' => ['https://cdn.test/sys/products/gone.jpg']])->assertSessionHasNoErrors();
         $this->assertArrayNotHasKey('photos.square', app(\App\Services\SmartFreezer\Zijia\ZijiaSkuApplicationService::class)->missing($app->fresh()));
     }
 

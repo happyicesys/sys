@@ -1849,7 +1849,7 @@ unrecognised). Rules:
   application sent with none gets the time it is sent, `YmdHis` (`ZijiaPlannedBarcode::assignTo`), kept on a resend;
   nobody types it (read-only on the form, ignored on save). Submit only
   queues it (`SubmitZijiaSkuApplication`, sends once, waits up to 300 s; state `sending`, 10 min at most). It is
-  stopped only for a field §5.2 requires (package photo, package type, top photo …); content is Zijia's to judge. While
+  stopped only for a field §5.2 requires (name, top photo, which is also the package photo …); content is Zijia's to judge. While
   Zijia reviews our application the sync never links that product by name. Zijia, 2026-12-03: the last callback counts,
   `pass` = usable, `status` is not used, a rejected product is corrected by their reviewer (who may also change a portal
   product's name and barcode), not submitted again.
@@ -1862,8 +1862,11 @@ unrecognised). Rules:
   and it is shown instead of a draft older than it.
   **Smart Freezer AI Training** (Product → Edit, 2026-10-06; `ZijiaSkuApplicationService`, only
   writer of `zijia_sku_applications` + `zijia_sku_application_events`): staff draft a product's
-  modelling application (name, barcode, brand, spec, §5.3 category / package type, package photo,
-  model photos per angle — `high` required), saved to DO Spaces `sys/freezer-sku/{product}`; Submit
+  modelling application (name, barcode, brand, spec, §5.3 category / package type,
+  model photos per angle — `high` required), saved to DO Spaces `sys/freezer-sku/{product}`. **No separate package
+  photo** (Brian, 2026-12-08, product 1120: the product thumbnail went as it, a drawn picture, and Zijia want photos of the
+  real pack): §5.2's required `packageImageUrl` is always the FIRST top-view photo (`packageImageFrom`, set on every save
+  and before a send, so an older draft holding the thumbnail sends the top photo); there is no upload for it. Submit
   sends `sys.sku.sync.put` with `applicationNo` (ours, digits), `attach` = products.code and
   `callbackUrl` = our `/sku/notify`. Every exchange is an event (draft, photos, the exact signed
   envelope, their answer, the §7 callback, the barcode outcome) shown as the section's activity

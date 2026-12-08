@@ -125,7 +125,8 @@
       <div class="sm:col-span-3"><span class="text-gray-500">{{ $t('Service provider product code:') }}</span> <span class="font-mono">{{ app.product_code }}</span></div>
       <div class="sm:col-span-3"><span class="text-gray-500">{{ $t('Spec:') }}</span> {{ app.spec || '—' }}</div>
       <div class="sm:col-span-6 flex flex-wrap gap-2 items-end">
-        <div v-if="app.package_image_url" class="text-xs text-gray-500">
+        <!-- Applications from before 2026-12-08 were sent a separate package photo (often the product thumbnail). -->
+        <div v-if="app.package_image_url && !((app.model_pics && app.model_pics.high) || []).includes(app.package_image_url)" class="text-xs text-gray-500">
           <a :href="app.package_image_url" target="_blank"><img :src="app.package_image_url" class="h-24 w-24 rounded border border-gray-200 object-contain bg-white" alt="" /></a>
           {{ $t('package') }}
         </div>
@@ -157,24 +158,6 @@
         <input v-model="form.spec" type="text" :disabled="!canEdit" placeholder="120克" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
       </div>
 
-      <!-- Package photo -->
-      <div class="sm:col-span-6">
-        <label class="block text-sm font-medium text-gray-700">{{ $t('Package photo') }} <span class="text-red-600">*</span></label>
-        <div class="mt-1 flex flex-wrap items-center gap-3">
-          <a v-if="packageImageUrl" :href="packageImageUrl" target="_blank">
-            <img :src="packageImageUrl" class="h-24 w-24 rounded border border-gray-200 object-contain bg-white" alt="" />
-          </a>
-          <span v-else class="text-xs text-gray-500">{{ $t('None yet — the product photo above is used by default.') }}</span>
-          <div v-if="form.package_image" class="relative">
-            <img :src="preview(form.package_image)" class="h-24 w-24 rounded border border-emerald-400 object-contain bg-white" alt="" />
-            <span class="absolute bottom-0 left-0 right-0 bg-emerald-600 text-[10px] text-white text-center">{{ $t('new') }}</span>
-          </div>
-          <input v-if="canEdit" type="file" accept="image/jpeg,image/png,image/webp" @input="setPackageImage($event)" class="text-sm" />
-        </div>
-        <p class="mt-1 text-xs text-gray-500">{{ $t('The pack\'s main photo (front). Max 5 MB.') }}</p>
-        <p class="mt-1 text-xs text-red-600" v-if="err('package_image_url') || err('package_image')">{{ err('package_image_url') || err('package_image') }}</p>
-      </div>
-
       <p class="sm:col-span-6 rounded border border-sky-200 bg-sky-50 p-2 text-xs text-sky-900">
         {{ $t('The service provider needs every photo square (1:1). mark1 makes each one square when you save: the whole photo is kept and white space is added to the short side (nothing is cropped or stretched), up to :edge px. The previews show exactly what is sent — if a pack looks small in its square, take the photo closer.', { edge: data.square_edge || 2048 }) }}
       </p>
@@ -201,6 +184,9 @@
           </div>
         </div>
         <input v-if="canEdit" type="file" accept="image/jpeg,image/png,image/webp" multiple class="mt-1 text-sm" @input="addPhotos(angle.key, $event)" />
+        <!-- No separate package photo (Brian, 2026-12-08): the service provider wants photos of the real pack, so the
+             first top-view photo is sent as it, never the product thumbnail. -->
+        <p v-if="angle.key === 'high'" class="mt-1 text-xs text-gray-500">{{ $t('The first top-view photo is also sent as the package photo. The product photo above is not sent.') }}</p>
         <p class="mt-1 text-xs text-red-600" v-if="angle.required && err('model_pics.high')">{{ err('model_pics.high') }}</p>
         <p class="mt-1 text-xs text-red-600" v-if="photoError(angle.key)">{{ photoError(angle.key) }}</p>
       </div>
@@ -277,7 +263,7 @@ const errors = ref({});
 const notice = ref('');
 // The server's max_file_uploads: PHP silently drops every file past it from one request.
 const maxFiles = computed(() => props.data.max_files_per_save || 20);
-const pendingFiles = computed(() => Object.values(form.value.photos).reduce((n, list) => n + list.length, 0) + (form.value.package_image ? 1 : 0));
+const pendingFiles = computed(() => Object.values(form.value.photos).reduce((n, list) => n + list.length, 0));
 
 const angles = [
   { key: 'high', short: t('top'), label: t('Model photos — top view'), required: true, hint: t('At least 1; the service provider suggests 5–10, from above like the freezer cameras, different sides and angles, background removed (see an approved product).') },
@@ -291,7 +277,6 @@ function blankForm() {
     sku_name: source.sku_name ?? '',
     spec: source.spec ?? '',
     product_code: source.product_code ?? '',
-    package_image: null,
     photos: { high: [], horizontal: [], low: [] },
     remove: [],
   };
@@ -308,10 +293,9 @@ function fieldsOf(f) {
   return [f.sku_name, f.spec];
 }
 const dirty = computed(() => JSON.stringify(fieldsOf(form.value)) !== saved.value
-  || !!form.value.package_image || form.value.remove.length > 0
+  || form.value.remove.length > 0
   || Object.values(form.value.photos).some(list => list.length > 0));
 
-const packageImageUrl = computed(() => (app.value && app.value.editable ? app.value.package_image_url : props.data.defaults.package_image_url) || '');
 const missingList = computed(() => (app.value && app.value.editable ? Object.values(app.value.missing || {}) : []));
 
 function existing(angle) {
@@ -328,17 +312,6 @@ function addPhotos(angle, event) {
   notice.value = picked.length > room
     ? t('Up to :max new photos per save — :skipped not added. Save these, then add the rest.', { max: maxFiles.value, skipped: picked.length - room })
     : '';
-  event.target.value = '';
-}
-function setPackageImage(event) {
-  const file = (event.target.files || [])[0] || null;
-  if (!file) return;
-  if (!form.value.package_image && pendingFiles.value >= maxFiles.value) {
-    notice.value = t('Up to :max new photos per save — save first, then add the package photo.', { max: maxFiles.value });
-  } else {
-    form.value.package_image = file;
-    notice.value = '';
-  }
   event.target.value = '';
 }
 // Laravel reports a bad file as photos.<angle>.<n>; without this a refused file looked like a save that did nothing.
@@ -371,7 +344,7 @@ function save(opts = {}) {
   const f = form.value;
   post(`/products/${props.productId}/ai-training`, {
     sku_name: f.sku_name, spec: f.spec,
-    package_image: f.package_image, photos: f.photos, remove: f.remove,
+    photos: f.photos, remove: f.remove,
   }, opts);
 }
 function startNew() {

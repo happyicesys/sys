@@ -88,7 +88,8 @@ class ZijiaAiTrainingTest extends TestCase
                 ->where('aiTraining.application', null)
                 ->where('aiTraining.defaults.sku_name', 'Basque Cheesecake - Chocolate')
                 ->where('aiTraining.defaults.spec', '120克')
-                ->where('aiTraining.defaults.package_image_url', 'https://cdn.test/sys/products/choc.png')
+                // Never the product thumbnail (Brian, 2026-12-08): the first top-view photo is the package photo.
+                ->where('aiTraining.defaults.package_image_url', null)
                 ->where('aiTraining.defaults.brand_name', '其他/其他')
                 ->where('aiTraining.defaults.category', 99)
                 ->where('aiTraining.defaults.package_type', 99)
@@ -103,8 +104,8 @@ class ZijiaAiTrainingTest extends TestCase
         $this->assertSame(ZijiaSkuApplication::STATUS_DRAFT, $app->status);
         $this->assertSame('0726436016209', $app->product_code);
         $this->assertCount(2, $app->model_pics['high']);
-        // photos.squared: the product thumbnail the draft started with, made 1:1.
-        $this->assertSame(['draft.created', 'draft.saved', 'photos.squared'], $app->events()->reorder('id')->pluck('event')->all());
+        // No photos.squared: the draft no longer starts from the product thumbnail, and uploads are squared as saved.
+        $this->assertSame(['draft.created', 'draft.saved'], $app->events()->reorder('id')->pluck('event')->all());
         $this->assertNull($this->product->fresh()->barcode, 'the barcode waits for Zijia\'s approval');
 
         // Removing a photo is logged too.
@@ -143,8 +144,9 @@ class ZijiaAiTrainingTest extends TestCase
                 && $sku['productCode'] === '0726436016209'
                 && $sku['brandName'] === '其他/其他' && $sku['category'] === 99 && $sku['packageType'] === 99
                 && str_ends_with($sku['callbackUrl'], '/api/smart-freezer/zijia/sku/notify?token=sku-token')
-                // The product photo, squared (1:1) into our own storage before it is sent.
-                && str_starts_with($sku['packageImageUrl'], "https://space.test/sys/freezer-sku/{$this->product->id}/square/")
+                // The first top-view photo is the package photo, never the product thumbnail (Brian, 2026-12-08).
+                && $sku['packageImageUrl'] === $sku['skuModelPic']['high'][0]
+                && ! str_contains($r->body(), 'products/choc.png')
                 && count($sku['skuModelPic']['high']) === 2;
         });
         $app->refresh();
@@ -161,6 +163,36 @@ class ZijiaAiTrainingTest extends TestCase
     }
 
     /** Brian, 2026-12-07: Brand, Category and Package type are not asked; every application says Other. */
+    public function test_the_product_thumbnail_is_never_sent_only_the_photos_of_the_real_pack(): void
+    {
+        // A draft saved before 2026-12-08 started from the product thumbnail.
+        $app = $this->fullDraft();
+        $app->update(['package_image_url' => 'https://cdn.test/sys/products/choc.png']);
+        Http::fake(['algo.test/api/algorithm/api' => Http::response(['code' => 0, 'msg' => 'ok', 'data' => ['skuId' => 'SKU-78']])]);
+
+        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasNoErrors();
+
+        Http::assertSent(function (HttpRequest $r) {
+            $sku = json_decode(json_decode($r->body(), true)['bizContent'], true)['sku'];
+
+            return $sku['packageImageUrl'] === $sku['skuModelPic']['high'][0] && ! str_contains($r->body(), 'products/choc.png');
+        });
+        $app->refresh();
+        $this->assertSame($app->model_pics['high'][0], $app->package_image_url);
+        $this->assertSame(2, $app->events()->where('event', 'submit.sending')->sole()->detail['photos'], 'two photos, the package one counted once');
+    }
+
+    public function test_the_package_photo_follows_the_first_top_photo_as_photos_are_removed(): void
+    {
+        // Removing the first top photo makes the next one the package photo; none left = nothing to send as it.
+        $draft = $this->fullDraft();
+        $this->assertSame($draft->model_pics['high'][0], $draft->package_image_url);
+        $this->save(['remove' => [$draft->model_pics['high'][0]]])->assertSessionHasNoErrors();
+        $this->assertSame($draft->fresh()->model_pics['high'][0], $draft->fresh()->package_image_url);
+        $this->save(['remove' => $draft->fresh()->model_pics['high']])->assertSessionHasNoErrors();
+        $this->assertNull($draft->fresh()->package_image_url);
+    }
+
     public function test_brand_category_and_package_type_are_always_other(): void
     {
         $app = $this->fullDraft();

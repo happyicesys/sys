@@ -25,8 +25,8 @@ class ZijiaAiTrainingController extends Controller
         $data = $request->validate([
             'sku_name' => ['nullable', 'string', 'max:255'],
             'spec' => ['nullable', 'string', 'max:50'],
-            // JPEG / PNG / WebP only: what GD reads on every server and what the squared copy is made from.
-            'package_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5000'],
+            // JPEG / PNG / WebP only: what GD reads on every server and what the squared copy is made from. No package
+            // photo: the first top-view photo is sent as it (Brian, 2026-12-08).
             'photos' => ['nullable', 'array'],
             'photos.high' => ['nullable', 'array', 'max:20'],
             'photos.high.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5000'],
@@ -43,7 +43,6 @@ class ZijiaAiTrainingController extends Controller
             $product,
             $data,
             array_map(fn ($files) => array_values(array_filter((array) $files)), (array) ($request->file('photos') ?? [])),
-            $request->file('package_image'),
             array_values((array) ($data['remove'] ?? [])),
             $request->user(),
         );

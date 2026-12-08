@@ -28,6 +28,11 @@ use Throwable;
  * and what it did to the product's barcode. The barcode itself is only ever set on approval
  * (ZijiaSkuApprovalService) — sending an unapproved barcode makes Zijia reject whole sessions.
  *
+ * No separate package photo (Brian, 2026-12-08, Oreo Cheese Cake: the product thumbnail went to Zijia as the package
+ * photo, a drawn picture, and Zijia want every training photo to look like the real pack). Their `packageImageUrl` is
+ * required, so it is always the FIRST top-view photo, set on every draft save and again before a send
+ * (packageImageFrom); nothing else is uploaded or carried over for it.
+ *
  * Every photo it sends is square (Zijia, 2026-10-09), padded by ZijiaTrainingPhoto: an upload is
  * squared as it is saved, a link the draft starts with (the product thumbnail, photos copied from
  * an earlier or vms4 application) is squared on the next save and again at submit; one that still
@@ -136,7 +141,7 @@ class ZijiaSkuApplicationService
             'spec' => $spec,
         ] + self::FIXED_FIELDS + [
             'product_code' => ($product->barcode ?: $product->zijia_planned_barcode) ?: null,
-            'package_image_url' => $product->thumbnail?->full_url,
+            'package_image_url' => null,
             'model_pics' => ['high' => [], 'horizontal' => [], 'low' => []],
         ];
     }
@@ -149,7 +154,7 @@ class ZijiaSkuApplicationService
      * @param  array<string, list<UploadedFile>>  $photos  angle => files
      * @param  list<string>  $removeUrls
      */
-    public function saveDraft(Product $product, array $data, array $photos, ?UploadedFile $packageImage, array $removeUrls, ?User $user): ZijiaSkuApplication
+    public function saveDraft(Product $product, array $data, array $photos, array $removeUrls, ?User $user): ZijiaSkuApplication
     {
         // Refused before any photo is processed (one indexed read, no event log); checked again
         // under the transaction.
@@ -165,9 +170,6 @@ class ZijiaSkuApplicationService
             foreach ($photos[$angle] ?? [] as $file) {
                 $added[] = ['angle' => $angle, 'name' => $file->getClientOriginalName()] + $this->photos->storeUpload($file, $product->id);
             }
-        }
-        if ($packageImage) {
-            $added[] = ['angle' => 'package', 'name' => $packageImage->getClientOriginalName()] + $this->photos->storeUpload($packageImage, $product->id);
         }
 
         $app = DB::transaction(function () use ($product, $data, $added, $removeUrls, $user) {
@@ -195,12 +197,11 @@ class ZijiaSkuApplicationService
                 $pics[$angle] = $keep;
             }
             foreach ($added as $photo) {
-                if ($photo['angle'] === 'package') {
-                    $fields['package_image_url'] = $photo['url'];
-                } elseif (! in_array($photo['url'], $pics[$photo['angle']], true)) {
+                if (! in_array($photo['url'], $pics[$photo['angle']], true)) {
                     $pics[$photo['angle']][] = $photo['url'];
                 }
             }
+            $fields['package_image_url'] = self::packageImageFrom($pics);
 
             $current->fill($fields + ['model_pics' => $pics]);
             $changed = array_keys($current->getDirty());
@@ -343,15 +344,37 @@ class ZijiaSkuApplicationService
         ]), $failed === [] ? 'info' : 'warning');
     }
 
-    /** @return list<string> the package photo and every model photo on the application */
+    /** The package photo Zijia is sent: the first top-view photo, never the product thumbnail (Brian, 2026-12-08). */
+    public static function packageImageFrom(mixed $pics): ?string
+    {
+        $first = ((array) ((array) $pics)['high'] ?? [])[0] ?? null;
+
+        return is_string($first) && $first !== '' ? $first : null;
+    }
+
+    /** A draft's package photo follows its first top-view photo (a draft saved before 2026-12-08 may hold the thumbnail). */
+    private function applyPackageImage(ZijiaSkuApplication $app): void
+    {
+        if ($app->isEditable()) {
+            $app->package_image_url = self::packageImageFrom($app->model_pics);
+            if ($app->isDirty()) {
+                $app->save();
+            }
+        }
+    }
+
+    /** @return list<string> the package photo and every model photo on the application, each once */
     private function photoUrls(ZijiaSkuApplication $app): array
     {
         $pics = array_merge(['high' => [], 'horizontal' => [], 'low' => []], (array) $app->model_pics);
 
-        return array_values(array_filter(
-            array_merge([(string) $app->package_image_url], ...array_map(fn ($angle) => array_values((array) $pics[$angle]), self::ANGLES)),
+        // A draft sends its first top photo as the package photo, whatever an older save stored.
+        $package = $app->isEditable() ? self::packageImageFrom($pics) : $app->package_image_url;
+
+        return array_values(array_unique(array_filter(
+            array_merge([(string) $package], ...array_map(fn ($angle) => array_values((array) $pics[$angle]), self::ANGLES)),
             fn ($url) => is_string($url) && $url !== '',
-        ));
+        )));
     }
 
     /**
@@ -366,9 +389,6 @@ class ZijiaSkuApplicationService
         $missing = [];
         if (blank($app->sku_name)) {
             $missing['sku_name'] = __('Product name for the AI is required.');
-        }
-        if (blank($app->package_image_url) || ! str_starts_with((string) $app->package_image_url, 'https://')) {
-            $missing['package_image_url'] = __('A package photo (public https link) is required — upload one here or a product photo above.');
         }
         if (count($pics['high'] ?? []) < 1) {
             $missing['model_pics.high'] = __('At least one top-view model photo is required (the service provider suggests 5–10).');
@@ -488,6 +508,7 @@ class ZijiaSkuApplicationService
             throw ValidationException::withMessages(['application' => __('The service provider\'s algorithm service is not configured on this server.')]);
         }
         $this->applyFixedFields($app);
+        $this->applyPackageImage($app);
         // What their document (§5.2) marks required (Brian, 2026-12-03): a package photo left out came back as "Image URL
         // cannot be null or empty". The content itself stays theirs to judge, so nothing else stops a submit.
         $required = array_diff_key($this->missing($app), ['photos.square' => true]);
@@ -509,6 +530,7 @@ class ZijiaSkuApplicationService
         $this->squareCarriedOver($app, $user);
         $app->refresh();
         $this->applyFixedFields($app);
+        $this->applyPackageImage($app);
 
         // The product code is the one reference both systems share (sync, AI request, AI answer), so none is ever
         // sent without one. Kept on the draft: a resend after no answer carries the same code.
