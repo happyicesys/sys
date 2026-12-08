@@ -1492,7 +1492,7 @@ const cashBackBadge = (cb) => {
 }
 const cashBackTooltip = (cb) => [
     t('Cash Back code #:id keyed in on this order', { id: cb.id }),
-    t('Taken off: :amount', { amount: centsText(cb.used) }),
+    ['restored', 'released'].includes(cb.outcome) ? null : t('Taken off: :amount', { amount: centsText(cb.used) }),
     cb.lost ? t('Left unused (lost): :amount', { amount: centsText(cb.lost) }) : null,
     cb.outcome === 'partly_restored' ? t('Part of the basket failed: that share went back to the code') : null,
     ['restored', 'released'].includes(cb.outcome) ? t('Nothing dropped: the code went back as it was') : null,
