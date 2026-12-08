@@ -1402,7 +1402,10 @@ impossible: the freezer app drops a slot that is not a number). `App\Support\Fre
   the 3 figure; `Product::freezerSlotQtyFor`, JS `freezerSlotQtyFor`). **0 on the 4 or 5 figure = "No"** (Brian, 2026-12-08: a pack too wide for that basket's divisions): the
   form shows a No box ("Too wide? Set No" / Undo), the list says No, the default capacity there is 0, and the planogram
   editor warns (red banner + "Too wide for N divisions" chip; `Product::fitsFreezerBasket`, JS `tooWideFor`). A warning, never
-  a block. The 3 figure still refuses 0. Then half in baskets 1 and 4, half again in a shared slot
+  a block. The 3 figure still refuses 0.
+- **Total qty** (Brian, 2026-12-08): the editor's header shows the pieces the freezer holds when full (each division's Real
+  Capacity, else its Default; "n not counted" for divisions at 0 that are not "No") and each basket head its own "· n pcs".
+  Derived in the page only. Then half in baskets 1 and 4, half again in a shared slot
   (20 → 10 → 5); a shared slot only exists in a basket of up to 3, so it always halves the 3 figure. A basket's slot count
   changing (arrange) re-syncs the freezers, so their capacity follows. A typed Real Capacity is never rescaled for a width change.
 - **Freezer app 65+** reads `/menu` `slot_split` + `slot_place` (`up`/`down`/`left`/`right`), sent only on shared rows. An older

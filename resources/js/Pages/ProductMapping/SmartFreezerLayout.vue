@@ -35,6 +35,17 @@
         <div class="hidden h-1.5 w-28 overflow-hidden rounded-full bg-slate-100 sm:block">
           <div class="h-full rounded-full bg-indigo-500 transition-all" :style="{ width: boundPercent + '%' }"></div>
         </div>
+        <!-- Total qty (Brian, 2026-12-08): pieces the whole freezer holds = each division's Real Capacity, else its Default. -->
+        <span
+          class="whitespace-nowrap rounded-lg bg-slate-50 px-2.5 py-1 text-sm text-slate-600 ring-1 ring-inset ring-slate-200"
+          :title="$t('Pieces the freezer holds when full: each division\'s Real Capacity, else its Default Capacity.')"
+        >
+          {{ $t('Total qty') }}
+          <span class="font-semibold tabular-nums text-slate-900">{{ capacityTotal.pcs }}</span>
+          <span v-if="capacityTotal.uncounted" class="text-xs text-amber-700">
+            · {{ $t(':count not counted', { count: capacityTotal.uncounted }) }}
+          </span>
+        </span>
       </div>
       <div class="text-xs text-slate-500">
         {{ $t('Code = basket + division, e.g.') }}
@@ -119,6 +130,7 @@
           <span class="text-sm font-semibold text-slate-800">{{ $t('Basket :no', { no: basket.basket }) }}</span>
           <span class="text-xs text-slate-400">
             {{ $t(':bound/:total bound', { bound: boundIn(basket), total: cellsFor(basket).length }) }}
+            <template v-if="boundIn(basket)"> · {{ $t(':count pcs', { count: capacityIn(basket) }) }}</template>
           </span>
         </div>
         <div class="flex items-center gap-2" :title="$t('Divisions in this basket')">
@@ -574,6 +586,23 @@ const totalSlots = computed(() =>
 const boundPercent = computed(() =>
   totalSlots.value ? Math.min(100, Math.round((boundCount.value / totalSlots.value) * 100)) : 0
 )
+
+// Pieces one bound division holds: its Real Capacity, else the Default (0 = not counted yet).
+function capacityOfItem(item) {
+  if (!item) return 0
+  if (isCapacityOverridden(item)) return Number(item.capacity_override) || 0
+  return defaultCapacityOf(item) || 0
+}
+function capacityIn(basket) {
+  return cellsFor(basket).reduce((sum, c) => sum + capacityOfItem(c.item), 0)
+}
+const capacityTotal = computed(() => {
+  const items = Object.values(itemsByCode.value).filter(i => /^[1-6]\d$/.test(String(i.channel_code)))
+  return {
+    pcs: items.reduce((sum, i) => sum + capacityOfItem(i), 0),
+    uncounted: items.filter(i => capacityOfItem(i) === 0 && !isTooWide(i)).length,
+  }
+})
 
 function boundIn(basket) {
   return cellsFor(basket).filter(c => c.item).length
