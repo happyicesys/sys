@@ -1194,6 +1194,11 @@ class ProductMappingController extends Controller
                     // A chiller can only sell what CityBox's catalogue carries — anything
                     // else could never be pushed to them or recognised by their AI, so it
                     // never reaches the dropdown (Brian, 2026-09-21).
+                    // A freezer mapping offers only its operator's products (ProductOwners: own + HIPL's for the
+                    // group), never another operator's catalogue (Brian, 2026-12-08: "Ds vanilla" on a HIPL freezer).
+                    ->when($productMapping->machine_type === Vend::MACHINE_TYPE_SMART_FREEZER && $productMapping->operator_id, fn ($q) => $q->whereIn(
+                        'operator_id', app(\App\Support\ProductOwners::class)->of((int) $productMapping->operator_id)
+                    ))
                     ->when($productMapping->isSmartChiller(), fn ($q) => $q->whereIn(
                         'id',
                         \App\Models\CityboxProduct::whereNotNull('product_id')->where('is_delisted', false)->select('product_id')

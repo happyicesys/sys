@@ -1405,7 +1405,9 @@ impossible: the freezer app drops a slot that is not a number). `App\Support\Fre
   a block. The 3 figure still refuses 0.
 - **Total qty** (Brian, 2026-12-08): the editor's header shows the pieces the freezer holds when full (each division's Real
   Capacity, else its Default; "n not counted" for divisions at 0 that are not "No") and each basket head its own "· n pcs".
-  Derived in the page only. Then half in baskets 1 and 4, half again in a shared slot
+  Derived in the page only.
+- **Product picker** (Brian, 2026-12-08): a freezer mapping offers only ACTIVE products of the mapping's operator
+  (`ProductOwners::of`: own + HIPL's for the group), in the tiles' 11 px text. Vending and chiller mappings keep their lists. Then half in baskets 1 and 4, half again in a shared slot
   (20 → 10 → 5); a shared slot only exists in a basket of up to 3, so it always halves the 3 figure. A basket's slot count
   changing (arrange) re-syncs the freezers, so their capacity follows. A typed Real Capacity is never rescaled for a width change.
 - **Freezer app 65+** reads `/menu` `slot_split` + `slot_place` (`up`/`down`/`left`/`right`), sent only on shared rows. An older

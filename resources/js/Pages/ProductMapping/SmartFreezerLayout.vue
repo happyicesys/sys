@@ -368,7 +368,7 @@
                 label="full_name"
                 :placeholder="$t('Select product')"
                 open-direction="bottom"
-                class="text-sm"
+                class="freezer-product-select"
               />
 
               <!--
@@ -1006,3 +1006,24 @@ watch(() => props.basketLayout, (next) => {
   }
 }, { deep: true })
 </script>
+
+<style scoped>
+/* The tile is narrow: the product picker uses the size of the tile's own small text (Brian, 2026-12-08). */
+.freezer-product-select :deep(.multiselect) {
+  min-height: 2rem;
+  font-size: 11px;
+  line-height: 1rem;
+}
+.freezer-product-select :deep(.multiselect-placeholder),
+.freezer-product-select :deep(.multiselect-single-label),
+.freezer-product-select :deep(.multiselect-search) {
+  font-size: 11px;
+  padding-left: 0.5rem;
+}
+.freezer-product-select :deep(.multiselect-option) {
+  font-size: 11px;
+  line-height: 0.95rem;
+  min-height: 0;
+  padding: 0.3rem 0.5rem;
+}
+</style>
