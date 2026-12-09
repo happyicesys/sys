@@ -66,10 +66,15 @@ class SaveVendChannelsJson implements ShouldQueue, ShouldBeUnique
         // Derive "without claw" (channel codes 50-59 excluded) from the already
         // loaded vendChannels instead of firing a second identical query. The
         // vendChannels relation already scopes is_active + capacity > 0, which is
-        // exactly the base scope of vendChannelsWithoutClaw.
-        $vendChannelsWithoutClaw = $vendChannels->reject(function ($channel) {
-            return $channel->code >= 50 && $channel->code <= 59;
-        });
+        // exactly the base scope of vendChannelsWithoutClaw. Claw slots exist only
+        // on vending machines: on a Smart Freezer 51-56 is basket 5, so excluding
+        // them dropped a whole basket from the dashboard's Balance/Capacity
+        // (50001, 2026-12-09: 324 shown for 384). Chiller codes are 101-599.
+        $vendChannelsWithoutClaw = $vend->isSkuStocked()
+            ? $vendChannels
+            : $vendChannels->reject(function ($channel) {
+                return $channel->code >= 50 && $channel->code <= 59;
+            });
         $productLimitLookup = $this->resolveProductLimits($vendChannels);
 
 

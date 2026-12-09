@@ -1301,6 +1301,13 @@ mapping / returned / backfill):
   carrying it (2026-12-05, `nudgeFreezersOn`).
 Regression coverage: `tests/Feature/NewSkuBadgeTest.php`, `tests/Feature/NewSkuBackfillTest.php`.
 
+## Dashboard stock totals: claw slots 50–59 are a vending-machine rule
+
+`SaveVendChannelsJson` writes `vends.vend_channel_totals_json` (the Operation Dashboard's "Stock Balance Qty" qty / capacity,
+balance %, sales gap) and leaves out channel codes 50–59, the claw slots, **on vending machines only**. On a Smart Freezer
+51–56 is basket 5 (2026-12-09: 50001 read 338/324 when its 29 SKUs held 384); chiller codes are 101–599. A SKU-stocked
+machine (`Vend::isSkuStocked()`) counts every active channel. Regression coverage: `tests/Feature/VendChannelTotalsClawTest.php`.
+
 ## Freezer stock cap: the kiosk never sells more than mark1 counts
 
 Brian, 2026-11-21 (50001 #222: mark1's ledger held 1 Samanco, the kiosk sold 2, the customer found 1). Two halves:
