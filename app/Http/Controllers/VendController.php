@@ -6857,32 +6857,6 @@ class VendController extends Controller
         return redirect()->back();
     }
 
-    public function updateDCVendsCountries($operatorCode)
-    {
-
-        $vends = Vend::whereHas('operator', function ($query) use ($operatorCode) {
-            $query->where('code', $operatorCode);
-        })
-            ->get();
-
-        foreach ($vends as $vend) {
-            $fid = 1;
-            $content = base64_encode(json_encode([
-                'Type' => 'TYPEUPDATECOUNTRYCODE',
-                'time' => Carbon::now()->timestamp,
-                'action' => '',
-                'mid' => $vend->code,
-            ]));
-            $contentLength = strlen($content);
-            $key = $vend && $vend->private_key ? $vend->private_key : '123456789110138A';
-            $md5 = md5($fid.','.$contentLength.','.$content.$key);
-
-            // dd('CM'.$vend->code, $fid.','.$contentLength.','.$content.','.$md5);
-
-            PublishMqtt::dispatch('CM'.$vend->code, $fid.','.$contentLength.','.$content.','.$md5)->onQueue('high');
-        }
-    }
-
     public function uploadAttachment(Request $request, $id)
     {
         $vend = Vend::findOrFail($id);

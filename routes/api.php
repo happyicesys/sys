@@ -154,7 +154,6 @@ Route::prefix('vends')->group(function () {
     Route::get('/{vendCode}/banner-image', [VendController::class, 'getVendBannerImage']);
     Route::get('/{vendCode}/campaign-video', [VendController::class, 'getVendCampaignVideo']);
     Route::get('/{vendCode}/campaign-image', [VendController::class, 'getVendCampaignImage']);
-    Route::get('/operators/{operatorCode}/update-dcvends-countries', [VendController::class, 'updateDCVendsCountries']);
 });
 // CityBox-Openapi webhook receivers (Smart Chiller project only). Public by
 // design — Citybox's servers POST here; authenticity comes from the MD5
