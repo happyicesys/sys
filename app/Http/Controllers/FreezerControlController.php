@@ -141,6 +141,10 @@ class FreezerControlController extends Controller
                 'source' => $c->source,
                 'status' => $c->displayStatus($now),
                 'message' => SupplierName::hide($c->response_msg),
+                // A self-check answers `refused` when one of the machine's own checks failed: the
+                // page names what failed instead of reading as a refused command.
+                'checks' => $c->op === 'selfcheck' ? $c->checkCounts() : null,
+                'failed_checks' => $c->op === 'selfcheck' ? array_map(SupplierName::hide(...), $c->failedChecks()) : [],
                 // The excerpt itself is fetched on demand (excerpt route): 30 rows × 12 KB on
                 // every 20 s poll would be most of the page's traffic for text nobody opened.
                 'has_log' => $c->response_log !== null && $c->response_log !== '',

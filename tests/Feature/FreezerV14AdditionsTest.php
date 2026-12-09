@@ -331,4 +331,51 @@ class FreezerV14AdditionsTest extends TestCase
         $this->assertFalse($health['selfcheck_passed']);
         $this->assertSame(['[错误] 开门按钮未工作'], $health['selfcheck_errors']);
     }
+
+    // ------------------------------------------------------------------ self-check wording
+
+    /**
+     * 50001 / 50002, 2026-12-09: Self-check read "refused" on both. The app answers `refused` when one
+     * of the host's own checks fails (here camera 4, offline since 11-02), so the page names what
+     * failed instead of looking like a refused command.
+     */
+    public function test_a_failed_self_check_names_what_failed(): void
+    {
+        $vend = $this->freezer(['apk_version_code' => 69]);
+        $log = implode("\n", [
+            'OK — door 1 lock online  ([正常] 1号门锁在线)',
+            'OK — main camera online USB PID: 0xb0c2  ([正常] 主摄在线 USB PID:0xb0c2)',
+            'FAIL — second camera offline USB BKS3 序号 1(容错)  ([错误] 辅摄离线 USB BKS3 序号 1(容错))',
+            'OK — mains connected  ([正常] 电源已接通)',
+            'sub_camera_error',
+        ]);
+        FreezerControlCommand::create([
+            'vend_id' => $vend->id, 'cmd_id' => 'SELFCHK1', 'op' => 'selfcheck', 'status' => 'refused',
+            'response_msg' => 'ok — 7 checks, 1 failed', 'response_log' => $log, 'log_scope' => 'output',
+            'expires_at' => now()->addMinute(), 'responded_at' => now(),
+        ]);
+        FreezerControlCommand::create([
+            'vend_id' => $vend->id, 'cmd_id' => 'SELFCHK2', 'op' => 'selfcheck', 'status' => 'ok',
+            'response_msg' => 'ok — 7 checks, all passed', 'response_log' => 'OK — mains connected',
+            'expires_at' => now()->addMinute(), 'responded_at' => now(),
+        ]);
+        FreezerControlCommand::create([
+            'vend_id' => $vend->id, 'cmd_id' => 'LOGS1', 'op' => 'logs', 'status' => 'ok',
+            'response_log' => 'FAIL — not a self-check', 'expires_at' => now()->addMinute(),
+        ]);
+
+        $commands = collect($this->getJson("/vends/{$vend->id}/freezer-controls")->assertOk()->json('commands'))->keyBy('id');
+        $failed = $commands->firstWhere('message', 'ok — 7 checks, 1 failed');
+        $this->assertSame('refused', $failed['status']);
+        $this->assertSame(['second camera offline'], $failed['failed_checks']);
+        $this->assertSame(['checks' => 7, 'failed' => 1], $failed['checks']);
+
+        $passed = $commands->firstWhere('message', 'ok — 7 checks, all passed');
+        $this->assertSame([], $passed['failed_checks']);
+        $this->assertSame(['checks' => 7, 'failed' => 0], $passed['checks']);
+
+        $logs = $commands->firstWhere('op', 'logs');
+        $this->assertSame([], $logs['failed_checks']);
+        $this->assertNull($logs['checks']);
+    }
 }

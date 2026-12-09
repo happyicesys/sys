@@ -91,7 +91,9 @@ export function useFreezerControls(vendId) {
                 if (last && last.op !== 'status') {
                     last.status === 'ok'
                         ? toast.success(t(':command: done', { command: describeCommand(last) }))
-                        : toast.warning(t(':command: :result', { command: describeCommand(last), result: resultLabel(last.status) }));
+                        : isFailedSelfCheck(last)
+                            ? toast.warning(selfCheckSummary(last), { timeout: 10000 })
+                            : toast.warning(t(':command: :result', { command: describeCommand(last), result: resultLabel(last.status) }));
                 }
             }
         } catch (e) {
@@ -274,6 +276,37 @@ function opLabel(op) {
 
 export function resultLabel(status) {
     return RESULT_LABELS[status] ? t(RESULT_LABELS[status]) : status;
+}
+
+/**
+ * A self-check the app answers `refused` RAN: one of the machine's own checks failed (e.g. a camera
+ * offline). Shown as "n failed" in amber with what failed, never as a refused command.
+ */
+export function isFailedSelfCheck(command) {
+    return command?.op === 'selfcheck' && command.status === 'refused';
+}
+
+/** "Self-check: 1 of 7 failed — second camera offline" for the toast. */
+export function selfCheckSummary(command) {
+    const failed = command.failed_checks || [];
+    const counts = command.checks;
+    const head = counts
+        ? t('Self-check: :failed of :total failed', { failed: counts.failed || failed.length || 1, total: counts.checks })
+        : t('Self-check: a check failed');
+    return failed.length ? `${head} — ${failed.join(', ')}` : head;
+}
+
+/** The result badge's words for one timeline row (a failed self-check reads "n failed"). */
+export function commandResultLabel(command) {
+    if (isFailedSelfCheck(command)) {
+        const n = command.checks?.failed || command.failed_checks?.length || 1;
+        return t(':count failed', { count: n });
+    }
+    return resultLabel(command.status);
+}
+
+export function commandResultBadge(command) {
+    return isFailedSelfCheck(command) ? 'bg-amber-100 text-amber-800' : resultBadge(command.status);
 }
 
 export function resultBadge(status) {

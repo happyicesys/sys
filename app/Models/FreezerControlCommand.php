@@ -5,6 +5,7 @@ namespace App\Models;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 /**
  * One remote cabinet control sent to a smart freezer and its answer.
@@ -68,5 +69,43 @@ class FreezerControlCommand extends Model
         }
 
         return $this->status;
+    }
+
+    /**
+     * A self-check's failed parts in English, e.g. ["second camera offline"]. The app answers `refused`
+     * when any part fails (the command ran; the machine found a fault), with one line per part in the
+     * output: "FAIL — <English>  (<host's Chinese>)". The USB detail and the Chinese original stay in
+     * the output; this is only the name for the page's badge and toast.
+     *
+     * @return list<string>
+     */
+    public function failedChecks(): array
+    {
+        if ($this->op !== 'selfcheck' || ! $this->response_log) {
+            return [];
+        }
+        $failed = [];
+        // Not \R: without /u it also splits at byte 0x85, which sits inside 辅 (e8 be 85).
+        foreach (preg_split('/\r\n|\n|\r/', $this->response_log) as $line) {
+            if (! preg_match('/^FAIL\s+—\s+(.+)$/u', trim($line), $m)) {
+                continue;
+            }
+            $name = preg_replace('/\s{2}\(.*$/u', '', $m[1]);       // drop "  (original Chinese)"
+            $name = preg_replace('/\s+USB\b.*$/u', '', $name);      // drop "USB BKS3 序号 1(容错)"
+            $name = trim($name);
+            if ($name !== '') {
+                $failed[] = Str::limit($name, 80, '');
+            }
+        }
+
+        return array_slice($failed, 0, 10);
+    }
+
+    /** "5 checks, 1 failed" → [checks, failed]; null when the message does not say. */
+    public function checkCounts(): ?array
+    {
+        return $this->op === 'selfcheck' && preg_match('/(\d+) checks, (?:(\d+) failed|all passed)/', (string) $this->response_msg, $m)
+            ? ['checks' => (int) $m[1], 'failed' => isset($m[2]) && $m[2] !== '' ? (int) $m[2] : 0]
+            : null;
     }
 }

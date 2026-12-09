@@ -56,12 +56,15 @@
                 </span>
               </td>
               <td class="whitespace-nowrap px-3 py-1.5">
-                <span class="inline-flex items-center rounded-full px-2 py-0.5 font-medium" :class="resultBadge(group.lead.status)">
-                  {{ resultLabel(group.lead.status) }}
+                <span class="inline-flex items-center rounded-full px-2 py-0.5 font-medium" :class="commandResultBadge(group.lead)" :title="(group.lead.failed_checks || []).join(', ')">
+                  {{ commandResultLabel(group.lead) }}
                 </span>
                 <span v-if="group.lead.responded_at && ['mark1', 'schedule'].includes(group.lead.source)" class="ml-1 text-gray-400">{{ answeredIn(group.lead) }}</span>
               </td>
-              <td class="max-w-md px-3 py-1.5 text-gray-700">{{ group.lead.message || '' }}</td>
+              <td class="max-w-md px-3 py-1.5 text-gray-700">
+                {{ group.lead.message || '' }}
+                <span v-if="group.lead.failed_checks?.length" class="font-medium text-amber-700">: {{ group.lead.failed_checks.join(', ') }}</span>
+              </td>
               <td class="whitespace-nowrap px-3 py-1.5">
                 <button v-if="group.lead.has_log" type="button" class="mr-2 text-sky-700 hover:underline" @click.prevent="toggleExcerpt(group.lead.id)">
                   {{ openExcerpts.has(group.lead.id) ? $t('hide') : (group.lead.log_scope === 'output' ? $t('output') : $t('excerpt')) }}
@@ -92,9 +95,9 @@
                   <span class="inline-flex items-center rounded px-1.5 py-0.5" :class="sourceBadge(row.source)">{{ sourceLabel(row) }}</span>
                 </td>
                 <td class="whitespace-nowrap px-3 py-1.5">
-                  <span class="inline-flex items-center rounded-full px-2 py-0.5 font-medium" :class="resultBadge(row.status)">{{ resultLabel(row.status) }}</span>
+                  <span class="inline-flex items-center rounded-full px-2 py-0.5 font-medium" :class="commandResultBadge(row)" :title="(row.failed_checks || []).join(', ')">{{ commandResultLabel(row) }}</span>
                 </td>
-                <td class="max-w-md px-3 py-1.5">{{ row.message || '' }}</td>
+                <td class="max-w-md px-3 py-1.5">{{ row.message || '' }}<template v-if="row.failed_checks?.length">: {{ row.failed_checks.join(', ') }}</template></td>
                 <td class="px-3 py-1.5"></td>
               </tr>
             </template>
@@ -112,7 +115,7 @@
 import { computed, ref } from 'vue'
 import moment from 'moment'
 import { t } from '@/i18n'
-import { describeCommand, resultBadge, resultLabel } from '@/composables/useFreezerControls'
+import { commandResultBadge, commandResultLabel, describeCommand } from '@/composables/useFreezerControls'
 
 const props = defineProps({
   vendId: { type: Number, required: true },
