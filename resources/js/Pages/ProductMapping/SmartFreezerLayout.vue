@@ -252,17 +252,19 @@
                       ? $t('No :types price', { types: missingPriceFor(cell.item.product.id).missing.join(', ') })
                       : $t('No price') }}
                   </a>
-                  <!-- No barcode = not in goodsList, so the AI can never name this product (SKU Links). -->
+                  <!-- Not trained for the freezer AI (FreezerAiTrainingStatus): no photos sent, waiting for approval, or a
+                       barcode their library lacks. The AI cannot name it, so it cannot check what was taken. -->
                   <a
-                    v-if="cell.item.product && cell.item.product.has_barcode === false"
-                    href="/ai-recognition/sku-links"
+                    v-if="cell.item.product && trainingInfo(cell.item.product.id)"
+                    :href="aiTrainingUrl(cell.item.product.id)"
                     target="_blank"
-                    class="mt-0.5 inline-flex rounded border border-amber-300 bg-amber-50 px-1 py-px text-[10px] font-semibold leading-4 text-amber-800 hover:underline"
-                    :title="$t('The AI cannot name this product until it is linked to a SKU registered with the service provider')"
+                    class="mt-0.5 inline-flex rounded border px-1 py-px text-[10px] font-semibold leading-4 hover:underline"
+                    :class="aiTrainingChipClass(trainingState(cell.item.product.id))"
+                    :title="$t(trainingInfo(cell.item.product.id).hint)"
                     @click.stop
                     @mousedown.stop
                   >
-                    {{ $t('Not on AI\'s list') }}
+                    {{ $t(trainingInfo(cell.item.product.id).label) }}
                   </a>
                   <span
                     v-for="w in cellWarnings(cell.code)"
@@ -406,6 +408,19 @@
                 </div>
               </div>
 
+              <!-- The picked product is not trained for the freezer AI yet: said before Bind, asked again at Bind. -->
+              <a
+                v-if="selectedProduct(cell.code) && trainingInfo(selectedProduct(cell.code).id)"
+                :href="aiTrainingUrl(selectedProduct(cell.code).id)"
+                target="_blank"
+                class="block rounded-lg border px-2 py-1 text-[11px] font-medium leading-4 hover:underline"
+                :class="aiTrainingChipClass(trainingState(selectedProduct(cell.code).id))"
+                @mousedown.stop
+              >
+                <span class="font-semibold">{{ $t(trainingInfo(selectedProduct(cell.code).id).label) }}:</span>
+                {{ $t(trainingInfo(selectedProduct(cell.code).id).hint) }}
+              </a>
+
               <div
                 v-for="w in pickWarnings(cell.code)"
                 :key="'pick-' + w.code"
@@ -451,6 +466,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { router } from '@inertiajs/vue3'
 import { useToast } from 'vue-toastification'
 import { t } from '@/i18n'
+import { aiTrainingChipClass, aiTrainingInfo, aiTrainingUrl } from '@/utils/freezerAiTraining'
 import MultiSelect from '@/Components/MultiSelect.vue'
 import SlotArrangementBadge from '@/Components/SmartFreezer/SlotArrangementBadge.vue'
 import SlotArrangementBar from '@/Components/SmartFreezer/SlotArrangementBar.vue'
@@ -470,6 +486,8 @@ const props = defineProps({
   lookalikeGroups: { type: Array, default: () => [] },
   // Mapped products with no selling price for the bound Sites' RP (MissingSellingPrices items).
   missingPrices: { type: Array, default: () => [] },
+  // Product id => AI training state for every product that is NOT trained (FreezerAiTrainingStatus); absent = trained.
+  aiTrainingStates: { type: Object, default: () => ({}) },
 })
 
 const missingPriceByProduct = computed(() => new Map((props.missingPrices || []).map(m => [Number(m.product_id), m])))
@@ -486,7 +504,18 @@ const BASKET_COUNT = 6
 
 const toast = useToast()
 
-const productOptions = computed(() => props.products)
+// A product the freezer AI cannot recognise yet carries its state in the dropdown text ("… · Not trained"), since the
+// shared MultiSelect has no per-option slot.
+const productOptions = computed(() => (props.products || []).map(p => {
+  const info = p && trainingInfo(p.id)
+  return info ? { ...p, full_name: (p.full_name || p.name || '') + ' · ' + t(info.label) } : p
+}))
+function trainingState(productId) {
+  return (props.aiTrainingStates || {})[productId] || null
+}
+function trainingInfo(productId) {
+  return aiTrainingInfo(trainingState(productId))
+}
 
 // Local mutable copy of the layout — we never mutate the prop directly.
 // Falls back to a sensible default if the mapping was created before the
@@ -854,6 +883,16 @@ function onBind(cell) {
       : t('Looks like :product in :code, next basket', { product: productLabel(w.product_id), code: w.code })))
     const ok = window.confirm(
       lines.join('\n') + '\n\n' + t('The AI may not tell these packs apart. Bind :code anyway?', { code: cell.code })
+    )
+    if (!ok) return
+  }
+
+  // Not trained for the freezer AI yet: ask, never refuse (a new SKU may be mapped before it is trained).
+  const training = trainingInfo(productId)
+  if (training) {
+    const ok = window.confirm(
+      t(training.label) + ': ' + t(training.hint) + '\n\n'
+        + t('The freezer AI cannot recognise this product yet. Bind :code anyway?', { code: cell.code })
     )
     if (!ok) return
   }

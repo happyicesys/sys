@@ -779,6 +779,18 @@ already picks, so a saved filter on a since-retired SKU still shows its name —
 (vouchers, Happy Hour, access lists, delivery platform) are not filters and keep their own lists.
 Regression coverage: `tests/Feature/DashboardPerformanceProductFilterTest.php`.
 
+## Freezer Product Mapping warns about a SKU the AI cannot recognise yet
+
+Brian, 2026-12-07: a SKU mapped onto a freezer that the service provider has not trained (no application, photos never
+sent, still in review, declined, or a barcode their library lacks) gets a badge, so ops know before customers buy it.
+`App\Services\ProductMapping\FreezerAiTrainingStatus` is the rule: trained = a barcode not in
+`ZijiaBarcodeSync::barcodesNotInLibrary()` (the same test as `ZijiaSkuLinks::coverage()`), otherwise the state of the
+product's NEWEST AI Training application (`none`, `draft`, `waiting`, `no_answer`, `declined`, `error`, `not_on_list`;
+a planned code from their portal = `waiting`). The edit page's `aiTraining` prop (smart freezer mappings only) drives an
+amber banner, a chip on each basket cell, a "· Not trained" tag in the product picker and a confirm at Bind; labels in
+`utils/freezerAiTraining.js`, each linking to Product → Edit `#ai-training`. A warning, never a block (a new SKU may be
+mapped before it is trained). Regression coverage: `tests/Feature/ProductMappingAiTrainingStatusTest.php`.
+
 ## Selling prices: never edited in place, so each row records who set it
 
 Product → Edit changes an RP by deleting its `selling_prices` row and adding a new one. So a row's
@@ -1895,7 +1907,16 @@ unrecognised). Rules:
   sets it on the product (no library check needed), anything else is library-checked; a rejection
   keeps their `msg`. Submitted = locked, and the same SKU (or a replica whose planned code is in review) takes no new application until
   they decide (`assertNoneUndecided`, 2026-12-03); after a rejection a new one copies the last (new number).
-  Permission `update products`. The barcode is NEVER set at submit — only on approval. **We block nothing in its
+  Permission `update products`. **Naming (the service provider's rule, 2026-12-09; Brian: staff type the normal name):** they want
+  Brand + Name + Spec ("EATZ EXPRESS Japanese Chicken Yakiniku with Katsuo Furikake 350g"). Staff type the plain name
+  and the spec in its own box; at Submit `nameToSend()` puts the brand in front = the code of the product's operator
+  (Brian: "HIPL", "EATZ"; `brandFor()`, skipped when the name already starts with it as a whole word; the `brandName`
+  field itself stays 其他/其他) and adds the spec as printed ("350克" → "350g") unless
+  the name already says it ("77 G", "77克"; "5g" is not in "15g"), and the application keeps the name sent, because
+  their library lists it and the receipt check compares it. The form shows "Sent as: …" live. A blank spec is sent and
+  saved as `SPEC_UNKNOWN` (1克) and never put in the name. They also asked for the retail price, but
+  `sys.sku.sync.put` has no price field: nothing is sent until they name one.
+  The barcode is NEVER set at submit — only on approval. **We block nothing in its
   content** (Brian, 2026-12-02): `missing()` is advice on the page, any barcode is sent (one digit included), and Zijia's
   refusal is put in front of the person (alert + red panel + log). Their library is shared and short codes are taken
   ("1" is 红球). No answer from Zijia (their gateway 504s at ~60 s) is not a refusal: it stays the draft (`submit.no_answer`),

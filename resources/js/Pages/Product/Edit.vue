@@ -923,6 +923,20 @@ const freezerSlotQtyFields = computed(() => [
 ]);
 const isCityboxOwned = computed(() => !!props.product?.data?.is_citybox_owned);
 
+// Opened from a freezer Product Mapping's "Not trained" chip (/products/{id}/edit#ai-training): the AI Training
+// section renders only after the page has set itself up, so the browser's own jump to the hash finds nothing. Wait for
+// it (3 s at most), then let the sections above settle before scrolling.
+onMounted(() => {
+  if (window.location.hash !== '#ai-training') return
+  let tries = 0
+  const timer = setInterval(() => {
+    const el = document.getElementById('ai-training')
+    if (!el && ++tries < 30) return
+    clearInterval(timer)
+    if (el) setTimeout(() => el.scrollIntoView({ block: 'start' }), 300)
+  }, 100)
+});
+
 onMounted(() => {
   product.value = props.product.data ? props.product.data : {};
   categoryOptions.value = toSubCategoryOptions(props.categories.data);

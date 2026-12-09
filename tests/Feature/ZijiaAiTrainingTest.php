@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\ZijiaSkuApplication;
 use App\Models\ZijiaSkuNotification;
 use App\Services\SmartFreezer\Zijia\ZijiaSigner;
+use App\Services\SmartFreezer\Zijia\ZijiaSkuApplicationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\UploadedFile;
@@ -213,6 +214,48 @@ class ZijiaAiTrainingTest extends TestCase
         });
         $this->assertSame(['其他/其他', 99, 99, ZijiaSkuApplication::STATUS_SUBMITTED],
             [$app->fresh()->brand_name, $app->fresh()->category, $app->fresh()->package_type, $app->fresh()->status]);
+    }
+
+    /** The service provider's rule (2026-12-09): Brand + Name + Spec, staff type the plain name; no definite spec = 1 g. */
+    public function test_the_spec_is_added_to_the_name_at_send_unless_the_name_has_it(): void
+    {
+        $this->assertSame('Rokka Cone 77g', ZijiaSkuApplicationService::nameToSend('Rokka Cone', '77克'));
+        $this->assertSame('Rokka Cone 77 G', ZijiaSkuApplicationService::nameToSend('Rokka Cone 77 G', '77克'));
+        $this->assertSame('Rokka Cone 77克', ZijiaSkuApplicationService::nameToSend('Rokka Cone 77克', '77克'));
+        $this->assertSame('Rokka Cone 1.5L', ZijiaSkuApplicationService::nameToSend('Rokka Cone', '1.5升'));
+        $this->assertSame('Pack of 15g bites 5g', ZijiaSkuApplicationService::nameToSend('Pack of 15g bites', '5g'), '5g is not in 15g');
+        $this->assertSame('Oreo Cheese Cake', ZijiaSkuApplicationService::nameToSend('Oreo Cheese Cake', '1克'), 'the 1 g of an unknown spec stays out');
+        $this->assertSame('Oreo Cheese Cake', ZijiaSkuApplicationService::nameToSend('Oreo Cheese Cake', null));
+        // The brand (the product's operator code) goes in front, unless the name already starts with it.
+        $this->assertSame('HIPL Rokka Cone 77g', ZijiaSkuApplicationService::nameToSend('Rokka Cone', '77克', 'HIPL'));
+        $this->assertSame('hipl Rokka Cone 77g', ZijiaSkuApplicationService::nameToSend('hipl Rokka Cone', '77克', 'HIPL'));
+        $this->assertSame('HIPL HIPLUS Bar', ZijiaSkuApplicationService::nameToSend('HIPLUS Bar', null, 'HIPL'), 'HIPLUS is not the brand HIPL');
+
+        // The draft keeps the plain name; the send carries brand + spec, and the application keeps what was sent.
+        \App\Models\Operator::query()->withoutGlobalScopes()->forceCreate(['id' => $this->product->operator_id, 'code' => 'HIPL', 'name' => 'Happy Ice']);
+        $this->actingAs($this->user)->get("/products/{$this->product->id}/edit")
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('aiTraining.brand', 'HIPL'));
+        $app = $this->fullDraft();
+        Http::fake(['algo.test/api/algorithm/api' => Http::response(['code' => 0, 'msg' => '提交审核成功', 'data' => ['applicationNo' => '', 'skuId' => 'SKU-79']])]);
+        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasNoErrors();
+
+        Http::assertSent(fn (HttpRequest $r) => json_decode(json_decode($r->body(), true)['bizContent'], true)['sku']['skuName'] === 'HIPL Basque Cheesecake - Chocolate 120g');
+        $this->assertSame('HIPL Basque Cheesecake - Chocolate 120g', $app->fresh()->sku_name);
+    }
+
+    public function test_a_blank_spec_is_sent_as_one_gram_and_kept_out_of_the_name(): void
+    {
+        $app = $this->fullDraft();
+        $app->update(['spec' => null, 'sku_name' => 'Oreo Cheese Cake']);
+        Http::fake(['algo.test/api/algorithm/api' => Http::response(['code' => 0, 'msg' => '提交审核成功', 'data' => ['applicationNo' => '', 'skuId' => 'SKU-80']])]);
+        $this->actingAs($this->user)->post("/products/{$this->product->id}/ai-training/submit")->assertSessionHasNoErrors();
+
+        Http::assertSent(function (HttpRequest $r) {
+            $sku = json_decode(json_decode($r->body(), true)['bizContent'], true)['sku'];
+
+            return $sku['spec'] === '1克' && $sku['skuName'] === 'Oreo Cheese Cake';
+        });
+        $this->assertSame(['1克', 'Oreo Cheese Cake'], [$app->fresh()->spec, $app->fresh()->sku_name]);
     }
 
     /** Audit SF-02: Zijia's answer would be refused without our token, so nothing is sent without one. */
@@ -500,7 +543,7 @@ class ZijiaAiTrainingTest extends TestCase
 
     public function test_an_unanswered_application_in_their_library_is_received_not_approved(): void
     {
-        $this->fakeLibrary('basque cheesecake chocolate');
+        $this->fakeLibrary('basque cheesecake chocolate 120g');
         $app = $this->sentWithoutAnswer();
 
         $this->artisan('smart-freezer:zijia-receipts')->assertSuccessful();
@@ -611,7 +654,7 @@ class ZijiaAiTrainingTest extends TestCase
 
     public function test_a_send_they_already_hold_is_not_sent_twice(): void
     {
-        $this->fakeLibrary('Basque Cheesecake - Chocolate');
+        $this->fakeLibrary('Basque Cheesecake - Chocolate 120g');
         $app = $this->sentWithoutAnswer();
         $this->travel(16)->minutes();
         $sent = fn () => $app->events()->where('event', 'submit.sent')->count();

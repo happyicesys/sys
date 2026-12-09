@@ -4,6 +4,7 @@ namespace App\Services\SmartFreezer\Zijia;
 
 use App\Jobs\CheckZijiaSkuReceipt;
 use App\Jobs\SubmitZijiaSkuApplication;
+use App\Models\Operator;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\ZijiaSkuApplication;
@@ -69,6 +70,13 @@ class ZijiaSkuApplicationService
 
     private const UNIT_ZH = ['g' => '克', 'kg' => '千克', 'ml' => '毫升', 'L' => '升', 'pcs' => '个'];
 
+    /**
+     * The service provider's naming rule (2026-12-09): name = Brand + Name + Spec ("EATZ EXPRESS Japanese Chicken
+     * Yakiniku with Katsuo Furikake 350g"), the spec filled too; with no definite spec the name leaves it out and the
+     * spec is sent as 1 g. A blank spec is therefore sent as this. Staff type the plain name: `nameToSend()`.
+     */
+    public const SPEC_UNKNOWN = '1克';
+
     public function __construct(
         private readonly ZijiaAlgorithmClient $client,
         private readonly ZijiaTrainingPhoto $photos,
@@ -96,6 +104,8 @@ class ZijiaSkuApplicationService
                     'submitted_at' => $a->submitted_at?->format('ymd h:i a'), 'decided_at' => $a->decided_at?->format('ymd h:i a'), 'decision_msg' => SupplierName::hide($a->decision_msg)])
                 ->all(),
             'defaults' => $this->defaults($product),
+            // Put in front of the name at send (nameToSend): the product's operator code.
+            'brand' => self::brandFor($product),
             'categoryOptions' => self::options(self::CATEGORIES),
             'packageTypeOptions' => self::options(self::PACKAGE_TYPES),
             // PHP drops every file past max_file_uploads from a request without an error, so the
@@ -137,7 +147,7 @@ class ZijiaSkuApplicationService
         }
 
         return [
-            'sku_name' => $product->name,
+            'sku_name' => trim((string) $product->name),
             'spec' => $spec,
         ] + self::FIXED_FIELDS + [
             'product_code' => ($product->barcode ?: $product->zijia_planned_barcode) ?: null,
@@ -486,11 +496,81 @@ class ZijiaSkuApplicationService
         }
     }
 
-    /** A draft saved before 2026-12-07 may hold another brand, category or package type: it is sent as Other. */
+    /** The spec as printed on a pack ("350克" → "350g"); '' for none or the 1 g sent for an unknown spec. */
+    public static function printedSpec(?string $spec): string
+    {
+        $spec = preg_replace('/\s+/u', '', (string) $spec) ?? '';
+        if ($spec === '' || in_array(mb_strtolower($spec), ['1克', '1g'], true)) {
+            return '';
+        }
+
+        return strtr($spec, ['千克' => 'kg', '毫升' => 'ml', '克' => 'g', '升' => 'L', '个' => 'pcs']);
+    }
+
+    /**
+     * Whether the name already says its spec, however it is written ("77 G", "77g", "77克"), and not as part of a
+     * longer number ("5g" is not in "15g").
+     */
+    public static function nameHasSpec(string $name, ?string $spec): bool
+    {
+        $printed = self::printedSpec($spec);
+        if ($printed === '') {
+            return false;
+        }
+        $squash = fn (string $text) => mb_strtolower(preg_replace('/\s+/u', '', $text) ?? $text);
+        foreach (array_unique([$squash($printed), $squash((string) $spec)]) as $needle) {
+            if (preg_match('/(?<![0-9.])'.preg_quote($needle, '/').'/u', $squash($name))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The name the service provider receives: Brand + Name + Spec (their rule, 2026-12-09). Staff type the plain
+     * name; the brand (the product's operator code, Brian 2026-12-09: "HIPL", "KEA") goes in front unless the name
+     * already starts with it, and the spec at the end unless the name already says it. An unknown spec (1 g) is never
+     * added.
+     */
+    public static function nameToSend(?string $name, ?string $spec, ?string $brand = null): string
+    {
+        $name = trim((string) $name);
+        if ($name === '') {
+            return '';
+        }
+        $brand = trim((string) $brand);
+        if ($brand !== '' && ! preg_match('/^'.preg_quote($brand, '/').'(?![\p{L}\p{N}])/iu', $name)) {
+            $name = $brand.' '.$name;
+        }
+        $printed = self::printedSpec($spec);
+
+        return $printed === '' || self::nameHasSpec($name, $spec) ? $name : $name.' '.$printed;
+    }
+
+    /** The brand in the name: the code of the operator that owns the product ("HIPL"); '' when it has none. */
+    public static function brandFor(?Product $product): string
+    {
+        if ($product === null || ! $product->operator_id) {
+            return '';
+        }
+
+        return trim((string) Operator::query()->withoutGlobalScopes()->whereKey($product->operator_id)->value('code'));
+    }
+
+    /**
+     * A draft saved before 2026-12-07 may hold another brand, category or package type: it is sent as Other.
+     * The service provider's rule of 2026-12-09: a blank spec is sent as 1 g, and the name carries the spec.
+     */
     private function applyFixedFields(ZijiaSkuApplication $app): void
     {
         if ($app->isEditable()) {
             $app->fill(self::FIXED_FIELDS);
+            if (blank($app->spec)) {
+                $app->spec = self::SPEC_UNKNOWN;
+            }
+            // Kept as sent: their library lists this name, and the receipt check compares it.
+            $app->sku_name = self::nameToSend($app->sku_name, $app->spec, self::brandFor($app->product));
             if ($app->isDirty()) {
                 $app->save();
             }

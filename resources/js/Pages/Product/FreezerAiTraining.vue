@@ -5,7 +5,7 @@
     callback (§7) comes back to mark1 and sets the product's barcode, which puts it on the AI's list.
     Every exchange is in the activity log below.
   -->
-  <div class="shadow-sm ring-1 ring-black ring-opacity-5 p-5 mb-3 bg-white">
+  <div id="ai-training" class="shadow-sm ring-1 ring-black ring-opacity-5 p-5 mb-3 bg-white scroll-mt-4">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-3">
       <div>
         <h3 class="text-base font-semibold text-gray-900">{{ $t('Smart Freezer AI Training') }}</h3>
@@ -145,6 +145,12 @@
         <label class="block text-sm font-medium text-gray-700">{{ $t('Product name for the AI') }} <span class="text-red-600">*</span></label>
         <input v-model="form.sku_name" type="text" :disabled="!canEdit" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
         <p class="mt-1 text-xs text-red-600" v-if="err('sku_name')">{{ err('sku_name') }}</p>
+        <p class="mt-1 text-xs text-gray-500">{{ brand ? $t('Type the normal name. The brand :brand and the spec are added when it is sent.', { brand }) : $t('Type the normal name, brand first. The spec is added when it is sent.') }}</p>
+        <p v-if="nameToSend" class="mt-1 text-xs text-gray-700">
+          {{ $t('Sent as:') }} <span class="font-medium">{{ nameToSend }}</span>
+          <span v-if="brand && nameHasBrand && String(form.sku_name || '').trim()" class="text-gray-500"> · {{ $t('the name already starts with :brand, so it is not added again', { brand }) }}</span>
+          <span v-if="nameHasSpec" class="text-gray-500"> · {{ $t('the name already has the spec :spec, so it is not added again', { spec: specPrinted }) }}</span>
+        </p>
       </div>
       <div class="sm:col-span-3">
         <label class="block text-sm font-medium text-gray-700">{{ $t('Service provider product code') }}</label>
@@ -156,6 +162,7 @@
       <div class="sm:col-span-2">
         <label class="block text-sm font-medium text-gray-700">{{ $t('Spec') }}</label>
         <input v-model="form.spec" type="text" :disabled="!canEdit" placeholder="120克" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
+        <p class="mt-1 text-xs text-gray-500">{{ $t('Left blank, it is sent as 1 g.') }}</p>
       </div>
 
       <p class="sm:col-span-6 rounded border border-sky-200 bg-sky-50 p-2 text-xs text-sky-900">
@@ -289,6 +296,43 @@ watch(() => props.data, () => {
   saved.value = JSON.stringify(fieldsOf(form.value));
 }, { deep: true });
 
+// The service provider's naming rule (2026-12-09): Brand + Name + Spec. Staff type the plain name; the spec is added
+// when it is sent, unless the name already says it. Same rule as ZijiaSkuApplicationService::nameToSend().
+const UNIT_PRINTED = [['千克', 'kg'], ['毫升', 'ml'], ['克', 'g'], ['升', 'L'], ['个', 'pcs']];
+const squash = (v) => String(v || '').replace(/\s+/g, '').toLowerCase();
+const specPrinted = computed(() => {
+  let spec = String(form.value.spec || '').replace(/\s+/g, '');
+  if (!spec || ['1克', '1g'].includes(spec.toLowerCase())) return '';
+  for (const [zh, en] of UNIT_PRINTED) spec = spec.split(zh).join(en);
+  return spec;
+});
+const nameHasSpec = computed(() => {
+  if (!specPrinted.value) return false;
+  const name = squash(form.value.sku_name);
+  return [...new Set([squash(specPrinted.value), squash(form.value.spec)])].some((needle) => {
+    let at = name.indexOf(needle);
+    while (at !== -1) {
+      if (at === 0 || !/[0-9.]/.test(name[at - 1])) return true;
+      at = name.indexOf(needle, at + 1);
+    }
+    return false;
+  });
+});
+// The brand is the product's operator code ("HIPL"), put in front unless the name already starts with it.
+const brand = computed(() => String(props.data.brand || '').trim());
+const nameHasBrand = computed(() => {
+  const name = String(form.value.sku_name || '').trim().toLowerCase();
+  const b = brand.value.toLowerCase();
+  return !b || (name.startsWith(b) && !/[\p{L}\p{N}]/u.test(name.charAt(b.length)));
+});
+const nameToSend = computed(() => {
+  let name = String(form.value.sku_name || '').trim();
+  if (!name) return '';
+  if (!nameHasBrand.value) name = `${brand.value} ${name}`;
+  if (!specPrinted.value || nameHasSpec.value) return name;
+  return `${name} ${specPrinted.value}`;
+});
+
 function fieldsOf(f) {
   return [f.sku_name, f.spec];
 }
@@ -384,7 +428,7 @@ async function copyPlanned() {
 // Submit saves what is on the form first, then sends it: no separate Save draft step (Brian, 2026-12-07). Save draft
 // stays for keeping photos without sending.
 function submit() {
-  if (!confirm(t('Submit ":name" (product code :code) to the service provider for AI modelling?', { name: form.value.sku_name, code: form.value.product_code || t('generated now') }))) return;
+  if (!confirm(t('Submit ":name" (product code :code) to the service provider for AI modelling?', { name: nameToSend.value || form.value.sku_name, code: form.value.product_code || t('generated now') }))) return;
   const send = () => post(`/products/${props.productId}/ai-training/submit`, {}, {
     // The page stays where it is, so Zijia's refusal is put in front of the person (it also stays on the page).
     onSuccess: (page) => { if (page.props.flash?.error) alert(page.props.flash.error); },

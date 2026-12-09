@@ -214,6 +214,40 @@
                   </div>
                 </div>
 
+                <!-- Mapped products the freezer AI cannot recognise yet (FreezerAiTrainingStatus, Brian 2026-12-07): never
+                     trained by the service provider, photos never sent, or still waiting for approval. A warning, never a
+                     block: a new SKU may be mapped before it is trained. Fixed on Product → Edit → Smart Freezer AI Training. -->
+                <div class="sm:col-span-6" v-if="form.id && form.is_smart && aiTrainingItems.length">
+                  <div class="flex items-start gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
+                    <ExclamationTriangleIcon class="mt-0.5 h-5 w-5 flex-none" />
+                    <div class="min-w-0 flex-1">
+                      <div class="font-semibold">
+                        {{ tc(':count product is not trained for the freezer AI yet|:count products are not trained for the freezer AI yet', aiTrainingItems.length) }}
+                      </div>
+                      <div class="mt-0.5 text-amber-800">
+                        {{ $t('The freezer still sells them, but its AI cannot recognise them, so it cannot check what the customer took. Submit the photos on Product → Edit → Smart Freezer AI Training.') }}
+                      </div>
+                      <ul class="mt-2 space-y-1">
+                        <li v-for="m in aiTrainingItems" :key="m.product_id" class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span class="inline-flex rounded bg-white px-1.5 py-px text-xs font-semibold ring-1 ring-amber-200">{{ m.channel_codes.join(', ') }}</span>
+                          <span class="font-medium">{{ m.code }}</span>
+                          <span class="truncate">{{ m.name }}</span>
+                          <span
+                            class="inline-flex rounded border px-1.5 py-px text-xs font-semibold"
+                            :class="aiTrainingChipClass(m.state)"
+                            :title="aiTrainingInfo(m.state) ? $t(aiTrainingInfo(m.state).hint) : ''"
+                          >{{ aiTrainingInfo(m.state) ? $t(aiTrainingInfo(m.state).label) : m.state }}</span>
+                          <a
+                            :href="aiTrainingUrl(m.product_id)"
+                            target="_blank"
+                            class="text-xs font-semibold text-indigo-700 underline hover:text-indigo-900"
+                          >{{ $t('Open AI Training') }}</a>
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+
                 <!--
                   Smart-freezer planogram editor. Drives the SAME backend endpoints
                   the vending row below uses (POST /items/create, DELETE /items/{id}),
@@ -229,6 +263,7 @@
                     :basketLayout="form.basket_layout_json || []"
                     :lookalikeGroups="lookalikeGroups"
                     :missingPrices="missingPriceItems"
+                    :aiTrainingStates="aiTrainingStates"
                     @layout-changed="onSmartLayoutChanged"
                     @items-changed="onSmartItemsChanged"
                   />
@@ -587,6 +622,7 @@ import FormTextarea from '@/Components/FormTextarea.vue';
 import MultiSelect from '@/Components/MultiSelect.vue';
 import ImagePreviewModal from '@/Components/ImagePreviewModal.vue';
 import SmartFreezerLayout from '@/Pages/ProductMapping/SmartFreezerLayout.vue';
+import { aiTrainingChipClass, aiTrainingInfo, aiTrainingUrl } from '@/utils/freezerAiTraining';
 import TableHeadSort from '@/Components/TableHeadSort.vue';
 import UploadFileInput from '@/Components/UploadFileInput.vue';
 import { ArrowUturnLeftIcon, BackspaceIcon, CheckCircleIcon, DocumentDuplicateIcon, ExclamationTriangleIcon, FolderMinusIcon, FolderPlusIcon, PlusCircleIcon } from '@heroicons/vue/20/solid';
@@ -604,7 +640,12 @@ const props = defineProps({
   lookalikeGroups: { type: Array, default: () => [] },
   // MissingSellingPrices::forMapping: { price_types: ['RP2'], items: [{ product_id, code, name, channel_codes, missing, has_any_price }] }
   missingPrices: { type: Object, default: () => ({ price_types: [], items: [] }) },
+  // FreezerAiTrainingStatus::forMapping: { items: [{ product_id, code, name, channel_codes, state }], states: { [productId]: state } }
+  aiTraining: { type: Object, default: () => ({ items: [], states: {} }) },
 })
+
+const aiTrainingItems = computed(() => props.aiTraining?.items || [])
+const aiTrainingStates = computed(() => props.aiTraining?.states || {})
 
 const missingPriceItems = computed(() => props.missingPrices?.items || [])
 const missingPriceTypes = computed(() => props.missingPrices?.price_types || [])
@@ -834,7 +875,7 @@ function onSequenceChanged(changedItem) {
     });
     // Reload the page to get fresh data
     router.reload({
-      only: ['productMapping', 'missingPrices'],
+      only: ['productMapping', 'missingPrices', 'aiTraining'],
       replace: true,
       preserveState: true,
       preserveScroll: true,
@@ -854,7 +895,7 @@ function onSequenceChanged(changedItem) {
       : []
 
       router.reload({
-        only: ['productMappingItems', 'missingPrices'],
+        only: ['productMappingItems', 'missingPrices', 'aiTraining'],
         replace: true,
         preserveState: true,
       })
@@ -964,7 +1005,7 @@ function bindProductMappingItem() {
 
       // Reload to ensure fresh data with proper IDs
       router.reload({
-        only: ['productMapping', 'missingPrices'],
+        only: ['productMapping', 'missingPrices', 'aiTraining'],
         replace: true,
         preserveState: true,
         preserveScroll: true,
@@ -1010,7 +1051,7 @@ function onSearchFilterUpdated() {
 
 function onSellingPriceChanged() {
   router.reload({
-    only: ['productMapping', 'missingPrices'],
+    only: ['productMapping', 'missingPrices', 'aiTraining'],
     data: {
       selling_price_type: form.value.selling_price_type?.id,
     },

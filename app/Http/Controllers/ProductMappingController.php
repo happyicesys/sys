@@ -1174,38 +1174,38 @@ class ProductMappingController extends Controller
             'vends.vendPrefix:id,name',
         ])->findOrFail($id);
 
+        $productOptions = Product::with(['thumbnail'])
+            ->where('is_active', true)
+            // Channel-facing products: always active + stocked SKUs.
+            // Parent-SKU "blind housings" only make sense on smart-freezer
+            // planograms, so keep them out of vending-machine dropdowns
+            // (they read as inactive/irrelevant options there).
+            ->where(function ($q) use ($productMapping) {
+                $q->where('is_inventory', true);
+                if ($productMapping->is_smart) {
+                    $q->orWhere('is_parent_sku', true);
+                }
+            })
+            // A chiller can only sell what CityBox's catalogue carries — anything
+            // else could never be pushed to them or recognised by their AI, so it
+            // never reaches the dropdown (Brian, 2026-09-21).
+            // A freezer mapping offers only its operator's products (ProductOwners: own + HIPL's for the
+            // group), never another operator's catalogue (Brian, 2026-12-08: "Ds vanilla" on a HIPL freezer).
+            ->when($productMapping->machine_type === Vend::MACHINE_TYPE_SMART_FREEZER && $productMapping->operator_id, fn ($q) => $q->whereIn(
+                'operator_id', app(\App\Support\ProductOwners::class)->of((int) $productMapping->operator_id)
+            ))
+            ->when($productMapping->isSmartChiller(), fn ($q) => $q->whereIn(
+                'id',
+                \App\Models\CityboxProduct::whereNotNull('product_id')->where('is_delisted', false)->select('product_id')
+            ))
+            ->orderBy('code')
+            ->get();
+
         return Inertia::render('ProductMapping/Edit', [
             'priceTypeOptions' => SellingPrice::TYPE_MAPPINGS,
             'operatorOptions' => OperatorResource::collection(Operator::active()->orderBy('name')->get()),
             'productMapping' => ProductMappingResource::make($productMapping),
-            'products' => ProductResource::collection(
-                Product::with(['thumbnail'])
-                    ->where('is_active', true)
-                    // Channel-facing products: always active + stocked SKUs.
-                    // Parent-SKU "blind housings" only make sense on smart-freezer
-                    // planograms, so keep them out of vending-machine dropdowns
-                    // (they read as inactive/irrelevant options there).
-                    ->where(function ($q) use ($productMapping) {
-                        $q->where('is_inventory', true);
-                        if ($productMapping->is_smart) {
-                            $q->orWhere('is_parent_sku', true);
-                        }
-                    })
-                    // A chiller can only sell what CityBox's catalogue carries — anything
-                    // else could never be pushed to them or recognised by their AI, so it
-                    // never reaches the dropdown (Brian, 2026-09-21).
-                    // A freezer mapping offers only its operator's products (ProductOwners: own + HIPL's for the
-                    // group), never another operator's catalogue (Brian, 2026-12-08: "Ds vanilla" on a HIPL freezer).
-                    ->when($productMapping->machine_type === Vend::MACHINE_TYPE_SMART_FREEZER && $productMapping->operator_id, fn ($q) => $q->whereIn(
-                        'operator_id', app(\App\Support\ProductOwners::class)->of((int) $productMapping->operator_id)
-                    ))
-                    ->when($productMapping->isSmartChiller(), fn ($q) => $q->whereIn(
-                        'id',
-                        \App\Models\CityboxProduct::whereNotNull('product_id')->where('is_delisted', false)->select('product_id')
-                    ))
-                    ->orderBy('code')
-                    ->get()
-            ),
+            'products' => ProductResource::collection($productOptions),
             'upcomingProductMappingOptions' => ProductMappingResource::collection(
                 ProductMapping::where('id', '!=', $id)
                     ->where('is_active', true)
@@ -1219,6 +1219,10 @@ class ProductMappingController extends Controller
             // Mapped products with no selling price for the RP the bound Sites sell at (a freezer tile reads
             // "Unavailable"); a closure so the page's partial reloads can ask for it again.
             'missingPrices' => fn () => app(\App\Services\ProductMapping\MissingSellingPrices::class)->forMapping($productMapping),
+            // Smart freezer: mapped products the AI cannot recognise yet (not trained by the service provider, photos
+            // never sent, waiting for approval …) and the same state for each picker option (FreezerAiTrainingStatus).
+            'aiTraining' => fn () => app(\App\Services\ProductMapping\FreezerAiTrainingStatus::class)
+                ->forMapping($productMapping, $productOptions->pluck('id')),
             // send current sort back so the header arrows know what to show
             'sortKey' => $sortKey,
             'sortBy' => $sortDesc,
