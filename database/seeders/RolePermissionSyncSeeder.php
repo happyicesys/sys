@@ -451,11 +451,32 @@ class RolePermissionSyncSeeder extends Seeder
 
             [
                 'machine-settings',
-                ['read', 'update'],
+                ['read'],
                 // 2026-07-23 sheet sync: - operator_admin, operator_supervisor (Machine Settings = HappyIce staff only).
                 // 2026-10-26 sheet: + driver — open Setting/Edit and fix basic issues there
                 // (save, restart VMC / APK, View Screen, freezer controls).
+                // 2026-12-10 (Brian, EATZ's freezer 50002): + operator_admin, operator_supervisor — an operator
+                // runs its smart freezer from this page, so it may OPEN it for its own machines; what it may
+                // change is `operator-update` below, never `update`.
+                ['superadmin', 'admin', 'supervisor', 'technician', 'driver', 'operator_admin', 'operator_supervisor'],
+            ],
+
+            [
+                'machine-settings',
+                ['update'],
+                // The machine form itself (Save, mapping, Site, terminals, SIM, …): HappyIce staff + driver.
                 ['superadmin', 'admin', 'supervisor', 'technician', 'driver'],
+            ],
+
+            [
+                // 2026-12-10 (Brian): an operator's LIMITED edit on Setting/Edit, for its own machines only
+                // (App\Support\MachineSettingsAccess): Begin Date to Modem IMEI view only, everything below it
+                // (label, mapping, Site, server price, stock qty, View Screen, Sync APK Settings, the everyday freezer
+                // controls in FreezerControlService::OPERATOR_OPS) theirs to change. Anyone with `update
+                // machine-settings` can do all of this already. Code-side addition — add this row to the Google Sheet.
+                'machine-settings',
+                ['operator-update'],
+                ['operator_admin', 'operator_supervisor'],
             ],
 
             [

@@ -678,10 +678,10 @@
 					</TableData>
 					<TableData :currentIndex="vendIndex" :totalLength="vends.length" inputClass="text-left">
 						<div class="flex flex-col space-y-1 max-w-[150px]">
-							<Link :href="'/settings/vend/' + vend.vend_id + '/update'" :class="[vend.is_active || vend.is_testing ? 'text-blue-600' : 'text-gray-400']" class="text-left hover:underline" v-if="permissions.includes('admin-access vend-customers') || permissions.includes('update machine-settings')" v-tooltip="$t('Open this machine\'s settings')">
+							<Link :href="'/settings/vend/' + vend.vend_id + '/update'" :class="[vend.is_active || vend.is_testing ? 'text-blue-600' : 'text-gray-400']" class="text-left hover:underline" v-if="permissions.includes('admin-access vend-customers') || permissions.includes('read machine-settings')" v-tooltip="$t('Open this machine\'s settings')">
 								{{ vendCodeLabel(vend) }}
 							</Link>
-							<span v-if="!(permissions.includes('admin-access vend-customers') || permissions.includes('update machine-settings'))">
+							<span v-if="!(permissions.includes('admin-access vend-customers') || permissions.includes('read machine-settings'))">
 								{{ vendCodeLabel(vend) }}
 							</span>
 							<div class="text-left text-gray-800" v-if="vend.vend_config_name">

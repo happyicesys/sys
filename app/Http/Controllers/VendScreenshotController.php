@@ -53,9 +53,9 @@ use Illuminate\Support\Facades\Storage;
  * pictures deep. History images are served only by historyImage(), with the same
  * permission check as the live one.
  *
- * Permission is enforced by `can:update machine-settings` on the web routes
- * (the house pattern - see the rest of routes/web.php), so it ships without a
- * seeder run. A dedicated `view machine-screen` would be tighter, since screens
+ * Permission is enforced on the web routes by `update machine-settings` or, for an
+ * operator on its own machines (2026-12-10), `operator-update machine-settings`
+ * (MachineSettingsAccess::OPERATE_MIDDLEWARE). A dedicated `view machine-screen` would be tighter, since screens
  * carry customer-visible data, but needs RolePermissionSyncSeeder + db:seed.
  *
  * CACHE_DRIVER is `file`, so a ~40 KB JPEG is a ~55 KB base64 blob in

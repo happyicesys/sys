@@ -248,10 +248,22 @@ class VendController extends Controller
         //    (Vend/ChannelOverview + Vend/Form are not imported anywhere); gated
         //    with the same pair so the dead routes are not open doors.
         $this->middleware(['permission:update machine-settings|update vends'])
-            ->only(['update', 'unbindCustomer', 'editProducts', 'uploadAttachment']);
-        // Setting/Edit only (route /settings/vend/{id}/update is staff-only).
-        $this->middleware(['permission:update machine-settings'])
-            ->only(['unbindCustomerDeactivate', 'syncApkSettings', 'replaceProductMapping', 'promoteUpcomingProductMapping', 'resetFanDetection']);
+            ->only(['editProducts', 'uploadAttachment']);
+        // Setting/Edit Save and Unbind Machine & Site: an operator too (Brian, 2026-12-10), on its own machine
+        // (Vend::findOrFail is scoped), with the machine's record above the mapping kept as it is
+        // (MachineSettingsAccess::keepLockedFields).
+        $this->middleware(['permission:update machine-settings|update vends|'.\App\Support\MachineSettingsAccess::OPERATOR])
+            ->only(['update', 'unbindCustomer']);
+        // Unbind Machine & Deactivate Site: the SITE goes inactive (a Site field, operators hold `update customers`).
+        $this->middleware(['permission:update machine-settings|'.\App\Support\MachineSettingsAccess::OPERATOR])
+            ->only(['unbindCustomerDeactivate']);
+        // Setting/Edit only: the machine's own form (HappyIce staff + driver).
+        // The mapping and fan rows sit below the view-only block: an operator's too (Brian, 2026-12-10).
+        $this->middleware([\App\Support\MachineSettingsAccess::OPERATE_MIDDLEWARE])
+            ->only(['replaceProductMapping', 'promoteUpcomingProductMapping', 'resetFanDetection']);
+        // Setting/Edit "Sync APK Settings": the machine re-reads its settings, changes nothing. An operator may
+        // press it on its own machine too (2026-12-10, App\Support\MachineSettingsAccess; Vend::findOrFail scopes it).
+        $this->middleware([\App\Support\MachineSettingsAccess::OPERATE_MIDDLEWARE])->only('syncApkSettings');
         // Remote controls. Rendered UNGATED on Vend/Edit (Advance Control), which
         // is reached from Machine View (`read machine-view`) and from the Ops
         // Dashboard's machine link (`admin-access vend-customers`), and gated on
@@ -2427,14 +2439,14 @@ class VendController extends Controller
     /**
      * Operator column thumbnail: the machine's newest View Screen picture (auto 07:00 / 17:00 or a
      * click). Only for a viewer who may open View Screen — the image route is gated on
-     * `update machine-settings`, so anyone else would get a broken image. One query per page.
+     * MachineSettingsAccess::OPERATE_MIDDLEWARE, so anyone else would get a broken image. One query per page.
      */
     protected function attachLatestScreenshot($rows)
     {
         foreach ($rows as $row) {
             $row->latest_screenshot = null;
         }
-        if (! auth()->user()?->can('update machine-settings')) {
+        if (! \App\Support\MachineSettingsAccess::canOperate(auth()->user())) {
             return;
         }
 
@@ -5906,6 +5918,26 @@ class VendController extends Controller
 
     public function update(Request $request, $vendID)
     {
+        // An operator views the machine's record (Begin Date to Modem IMEI) and changes the rest (Brian, 2026-12-10).
+        if (\App\Support\MachineSettingsAccess::isLimited($request->user())) {
+            $lockedVend = Vend::findOrFail($vendID);
+            // Moving the machine (and its Site) to another operator is refused out loud, not just ignored.
+            if ($request->filled('operator_id') && (int) $request->input('operator_id') !== (int) $lockedVend->operator_id) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'operator_id' => 'You can only keep this machine under your own operator.',
+                ]);
+            }
+            \App\Support\MachineSettingsAccess::keepLockedFields($request, $lockedVend);
+            foreach (['product_mapping_id', 'upcoming_product_mapping_id'] as $mappingKey) {
+                if ($request->input($mappingKey) != $lockedVend->$mappingKey
+                    && ! \App\Support\MachineSettingsAccess::mappingAllowed($request->user(), $request->input($mappingKey), $lockedVend)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        $mappingKey => __('This mapping belongs to another operator.'),
+                    ]);
+                }
+            }
+        }
+
         $isProductMappingChanged = false;
         // status assignment
         if ($request->status) {
@@ -6835,6 +6867,12 @@ class VendController extends Controller
         ]);
 
         $vend = Vend::findOrFail($id);
+
+        if (! \App\Support\MachineSettingsAccess::mappingAllowed($request->user(), $validated['upcoming_product_mapping_id'], $vend)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'upcoming_product_mapping_id' => __('This mapping belongs to another operator.'),
+            ]);
+        }
 
         // Machine-type ↔ mapping guard — this endpoint takes a raw mapping id, so it must
         // pass the same gate as the Setting/Edit bind.

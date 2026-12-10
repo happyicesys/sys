@@ -121,7 +121,7 @@ skipped and deletes do nothing (both happened until 2026-10-09).
   schedule, goes through `VendScreenshotRequester`. "View Screen" opens on the newest
   kept picture; "Capture again" asks the machine. The Operation Dashboard's Operator
   column shows the newest one as a thumbnail (`VendController::attachLatestScreenshot`,
-  only for `update machine-settings`, the image route's gate). Regression coverage:
+  only for `MachineSettingsAccess::canOperate`, the image route's gate). Regression coverage:
   `tests/Feature/VendScreenshotTest.php`, `tests/Feature/OpsDashboardLatestScreenshotTest.php`.
 - **Local on purpose:** `storage/app/ota-cache` (the verified APK copy MQTT OTA
   serves), the customer-summary state JSON, logs and temp files.
@@ -801,6 +801,36 @@ same RP's price before it (2026-10-12). `ProductController::update` writes both 
 page's "Show price history" is read from `user_logs` by the same class (a delete + re-add of an RP =
 one change). A new writer of `selling_prices` must set both columns the same way. Regression coverage:
 `tests/Feature/SellingPriceHistoryTest.php`.
+
+## Machine Settings for operators: the record above the mapping is view-only, the rest is theirs
+
+Brian, 2026-12-10 (EATZ, freezer 50002: an operator runs its freezer from Setting/Edit; second message on the same page:
+"at top … Operator only can view, can not change; the rest at below, Operator can change and update").
+`App\Support\MachineSettingsAccess` is the one reader. Three permissions:
+- `read machine-settings` opens the page (operator_admin and operator_supervisor too). `SettingController::edit` loads
+  the machine unscoped for staff, so for a limited user it first checks the SCOPED query (`Vend::query()->whereKey`):
+  another operator's machine is a 404.
+- `update machine-settings` = everything, HappyIce staff and driver.
+- `operator-update machine-settings` (operator_admin, operator_supervisor): **Begin Date to Modem IMEI is view only**
+  (a disabled fieldset with a note on the page; `LOCKED_FIELDS` / `LOCKED_KEYS` server-side: `VendController::update`
+  calls `keepLockedFields()`, which puts the machine's current values back and drops status, stickers, card terminal and
+  CityBox serial, so a crafted post moves nothing there). **Everything below it they change**: Label, mapping +
+  upcoming mapping (only their operator's or shared ones, `mappingAllowed()`, on Save and promote), Replace Mapping,
+  server price, fan reset, Site bind (their own unbound Sites; a raw NOT EXISTS, never `doesntHave`) / unbind / unbind
+  & deactivate Site, stock qty, View Screen, Sync APK Settings, freezer controls and the setpoint schedule
+  (`OPERATE_MIDDLEWARE` or the controller's `|operator-update` gate). Every route reaches the machine through a scoped
+  lookup (`{vend}` binding or `Vend::findOrFail`), never `withoutGlobalScopes`.
+- **Freezer controls are a short list**: `FreezerControlService::OPERATOR_OPS` (status, setpoint, fans, demist,
+  light, volume, costume, photo, selfcheck, beep, restart). `FreezerControlController::store` refuses any other op
+  403 for a limited user; `show` sends the list as `allowed_ops` (null = staff) and the panel hides the rest
+  (compressor, compressor mode, delta, provider AI, logs, diagnostics, reboot, raw SDK). Door lock / unlock and the
+  passcode button keep their own permissions.
+- **Fleet-wide option lists are trimmed** for a limited user to the machine's own pick (terminals, keys, modems,
+  operators, SIMs, contracts, serial numbers): they name every operator's hardware. A new option list on the page that
+  names another operator's data gets the same `$ownOnly`.
+- `update vends` (operator_admin) also reaches `VendController::update` from the Machine View form; the same locked
+  fields apply there.
+Regression coverage: `tests/Feature/OperatorMachineSettingsTest.php`.
 
 ## Per-field attribution on Machine Settings: every editable field carries one
 

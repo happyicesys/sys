@@ -103,7 +103,7 @@
                 five pictures are kept privately as history (older ones deleted) and
                 served through a permission-checked endpoint, never a public URL.
               -->
-              <div class="mt-2" v-if="(isVendingMachine || isSmartFreezer) && vend && vend.code && permissions.includes('update machine-settings')">
+              <div class="mt-2" v-if="(isVendingMachine || isSmartFreezer) && vend && vend.code && canOperate">
                 <!--
                   Tooltip sits on the wrapper, not the button: a disabled native
                   <button> swallows mouse events, so a tooltip bound to it would
@@ -166,16 +166,27 @@
               </div>
             </div>
 
+            <!-- The machine's own record (Brian, 2026-12-10: Begin Date to Modem IMEI): an operator
+                 (operator-update machine-settings) only views it. Everything below it is the operator's to
+                 change; VendController::update keeps these values for them whatever is posted. -->
+            <fieldset
+              :disabled="!canEditMachine"
+              class="sm:col-span-6 grid grid-cols-1 gap-3 sm:grid-cols-6 min-w-0"
+              :class="{ '[&_.custom-multiselect]:pointer-events-none [&_.dp__main]:pointer-events-none': !canEditMachine }"
+            >
+            <div v-if="!canEditMachine" class="sm:col-span-6 rounded border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+              {{ $t('Machine details are read-only. Ask HappyIce to change them.') }}
+            </div>
             <div class="sm:col-span-2">
               <DatePicker v-model="form.begin_date" :error="form.errors.begin_date" @input="onDateFromChanged()"
-              v-if="permissions.includes('update machine-settings')">
+              v-if="canOperate">
                 {{ $t('Begin Date') }}
               </DatePicker>
                 <FieldAudit :entry="fieldAudit.begin_date" />
             </div>
             <div class="sm:col-span-2">
               <DatePicker v-model="form.termination_date" :error="form.errors.termination_date" :minDate="form.begin_date"
-              v-if="permissions.includes('update machine-settings')">
+              v-if="canOperate">
                 {{ $t('Retired Date') }}
               </DatePicker>
                 <FieldAudit :entry="fieldAudit.termination_date" />
@@ -650,6 +661,7 @@
                   {{ form.errors.modem_unit_id }}
                 </div>
             </div>
+            </fieldset>
             <div v-if="isVendingMachine" class="sm:col-span-3">
                 <label for="text" class="flex justify-start text-sm font-medium text-gray-700">
                   {{ $t('Menu Frame') }}
@@ -810,7 +822,7 @@
                   </span>
                   <span v-else class="inline-flex items-center rounded-md bg-gray-100 px-2 py-1 font-medium text-gray-700">{{ $t('Not detected') }}</span>
                   <button
-                    v-if="fanDetected && permissions.includes('update machine-settings')"
+                    v-if="fanDetected && canOperate"
                     type="button"
                     class="text-xs font-medium text-indigo-600 hover:underline disabled:text-gray-400"
                     :disabled="fanResetting"
@@ -1276,7 +1288,7 @@
                 <Button
                   type="button"
                   class="bg-blue-500 hover:bg-blue-600 text-white flex space-x-1"
-                  v-if="permissions.includes('update machine-settings') && form.upcoming_product_mapping_id"
+                  v-if="canOperate && form.upcoming_product_mapping_id"
                   @click.prevent="replaceProductMapping(vend.id)"
                 >
                   <ArrowPathIcon class="w-4 h-4"></ArrowPathIcon>
@@ -1296,7 +1308,7 @@
               <Button
                 type="button"
                 class="bg-green-500 hover:bg-green-600 text-white flex space-x-1"
-                v-if="permissions.includes('update machine-settings')"
+                v-if="canOperate"
                 @click.prevent="saveVend(vend.id)"
               >
                 <CheckCircleIcon class="w-4 h-4"></CheckCircleIcon>
@@ -2182,6 +2194,11 @@ const keyOptions = ref([])
 const isExisting = ref(1)
 const operatorOptions = ref([])
 const permissions = page.props.auth.permissions
+// HappyIce staff edit the whole machine. An operator (Brian, 2026-12-10) views the machine's own record
+// (Begin Date to Modem IMEI) and changes the rest: label, mapping, server price, Site, stock, View Screen,
+// everyday freezer controls. The server enforces both (App\Support\MachineSettingsAccess).
+const canEditMachine = permissions.includes('update machine-settings')
+const canOperate = canEditMachine || permissions.includes('operator-update machine-settings')
 const machineTypeOptions = ref([])
 const productMappingOptions = ref([])
 
@@ -3222,7 +3239,7 @@ const {
   load: loadStock,
 } = useStockQty(() => props.vend?.id)
 
-const canEditStock = computed(() => permissions.includes('update machine-settings') && !stockRefusal.value)
+const canEditStock = computed(() => canOperate && !stockRefusal.value)
 
 const freezerStockByCode = computed(() => {
   const map = {}

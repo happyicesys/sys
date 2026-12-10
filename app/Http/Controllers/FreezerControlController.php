@@ -10,6 +10,7 @@ use App\Models\Vend;
 use App\Services\Freezer\FreezerControlService;
 use App\Services\Freezer\FreezerPasscodes;
 use App\Services\Freezer\FreezerPhotoThumbnail;
+use App\Support\MachineSettingsAccess;
 use App\Support\SupplierName;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -86,7 +87,9 @@ class FreezerControlController extends Controller
             'status' => $status,
             'status_at' => $vend->freezer_control_status_at ? Carbon::parse($vend->freezer_control_status_at)->toIso8601String() : null,
             'periodic_status_at' => $periodic['status_at'] ?? null,
-            'can_control' => $request->user()->can('update machine-settings'),
+            'can_control' => MachineSettingsAccess::canOperate($request->user()),
+            // null = every control; an operator (MachineSettingsAccess) gets the list it may send, the page hides the rest.
+            'allowed_ops' => MachineSettingsAccess::canEditMachine($request->user()) ? null : FreezerControlService::OPERATOR_OPS,
             'can_door' => $request->user()->can(self::DOOR_PERMISSION),
             'can_sdk_raw' => $request->user()->can(self::SDK_RAW_PERMISSION),
             // The second batch of controls needs APK 14; the page greys them on an older build.
@@ -468,6 +471,9 @@ class FreezerControlController extends Controller
             'args' => ['nullable', 'array'],
         ]);
 
+        if (! MachineSettingsAccess::canEditMachine($request->user()) && ! in_array($data['op'], FreezerControlService::OPERATOR_OPS, true)) {
+            return response()->json(['message' => __('This control is for HappyIce staff.')], 403);
+        }
         if (in_array($data['op'], ['lock', 'unlock'], true) && ! $request->user()->can(self::DOOR_PERMISSION)) {
             return response()->json(['message' => __('You do not have permission to lock or unlock the door remotely.')], 403);
         }

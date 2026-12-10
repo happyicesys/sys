@@ -50,6 +50,17 @@ class FreezerControlService
         'zijiaai',
     ];
 
+    /**
+     * What an operator may send to its own freezer from Setting/Edit (Brian, 2026-12-10;
+     * App\Support\MachineSettingsAccess): running the cabinet day to day. Left to HappyIce staff: the door
+     * (lock / unlock, own permission), the service provider's AI switch, the compressor and its control mode, the
+     * thermostat delta, reboot, log pulls, diagnostics, clips and the raw SDK call.
+     */
+    public const OPERATOR_OPS = [
+        'status', 'setpoint', 'fan', 'fanmode', 'demistmode', 'light', 'volume', 'costume',
+        'photo', 'selfcheck', 'beep', 'restart',
+    ];
+
     /** Ops that end or restart the app / the box: confirmed in the UI, refused by the device mid-sale. */
     public const DISRUPTIVE_OPS = ['restart', 'reboot'];
 

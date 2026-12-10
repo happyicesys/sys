@@ -981,10 +981,12 @@ Route::middleware(['auth', 'cors'])->group(function () {
             ->middleware('can:read machine-settings');
         Route::get('/vend/create', [SettingController::class, 'create'])
             ->middleware('can:create machine-settings');
+        // Read is enough to open it (Brian, 2026-12-10): operators get a read-only form plus their limited
+        // controls (App\Support\MachineSettingsAccess); edit() keeps them to their own machines.
         Route::get('/vend/{id}/update', [SettingController::class, 'edit'])->name('settings.edit')
-            ->middleware('can:update machine-settings,read machine-settings');
+            ->middleware('can:read machine-settings');
         Route::get('/vend/{id}/parameter', [SettingController::class, 'parameter'])->name('settings.parameter')
-            ->middleware('can:update machine-settings,read machine-settings');
+            ->middleware('can:update machine-settings');
         Route::post('/vend/{id}/parameter', [SettingController::class, 'updateParameter'])
             ->middleware('can:update machine-settings');
         Route::post('/vend/store', [SettingController::class, 'store'])
@@ -1219,16 +1221,16 @@ Route::middleware(['auth', 'cors'])->group(function () {
             ->middleware('can:read machine-settings');
         Route::post('/{vend}/freezer-controls', [FreezerControlController::class, 'store'])
             ->name('vends.freezer-controls.store')
-            ->middleware('can:update machine-settings');
+            ->middleware(\App\Support\MachineSettingsAccess::OPERATE_MIDDLEWARE);
         Route::post('/{vend}/freezer-controls/schedules', [FreezerControlController::class, 'storeSchedule'])
             ->name('vends.freezer-controls.schedules.store')
-            ->middleware('can:update machine-settings');
+            ->middleware(\App\Support\MachineSettingsAccess::OPERATE_MIDDLEWARE);
         Route::patch('/{vend}/freezer-controls/schedules/{schedule}', [FreezerControlController::class, 'updateSchedule'])
             ->name('vends.freezer-controls.schedules.update')
-            ->middleware('can:update machine-settings');
+            ->middleware(\App\Support\MachineSettingsAccess::OPERATE_MIDDLEWARE);
         Route::delete('/{vend}/freezer-controls/schedules/{schedule}', [FreezerControlController::class, 'destroySchedule'])
             ->name('vends.freezer-controls.schedules.destroy')
-            ->middleware('can:update machine-settings');
+            ->middleware(\App\Support\MachineSettingsAccess::OPERATE_MIDDLEWARE);
         Route::get('/{vend}/freezer-controls/{command}/excerpt', [FreezerControlController::class, 'excerpt'])
             ->name('vends.freezer-controls.excerpt')
             ->middleware('can:read machine-settings');
@@ -1249,21 +1251,21 @@ Route::middleware(['auth', 'cors'])->group(function () {
         // payment or member details.
         Route::post('/{vend}/screenshot', [VendScreenshotController::class, 'request'])
             ->name('vends.screenshot.request')
-            ->middleware('can:update machine-settings');
+            ->middleware(\App\Support\MachineSettingsAccess::OPERATE_MIDDLEWARE);
         Route::get('/{vend}/screenshot', [VendScreenshotController::class, 'latest'])
             ->name('vends.screenshot.latest')
-            ->middleware('can:update machine-settings');
+            ->middleware(\App\Support\MachineSettingsAccess::OPERATE_MIDDLEWARE);
         // Gated on every fetch, not just once - this is why the image is served
         // here instead of from a public Spaces URL.
         Route::get('/{vend}/screenshot/image', [VendScreenshotController::class, 'image'])
             ->name('vends.screenshot.image')
-            ->middleware('can:update machine-settings');
+            ->middleware(\App\Support\MachineSettingsAccess::OPERATE_MIDDLEWARE);
         Route::get('/{vend}/screenshots', [VendScreenshotController::class, 'history'])
             ->name('vends.screenshot.history')
-            ->middleware('can:update machine-settings');
+            ->middleware(\App\Support\MachineSettingsAccess::OPERATE_MIDDLEWARE);
         Route::get('/{vend}/screenshots/{screenshot}', [VendScreenshotController::class, 'historyImage'])
             ->name('vends.screenshot.history.image')
-            ->middleware('can:update machine-settings');
+            ->middleware(\App\Support\MachineSettingsAccess::OPERATE_MIDDLEWARE);
         // Operations > Dashboard (Lite) — glance view of the same Operation
         // Dashboard rows for retail operators: identity, temperatures,
         // inventory status and rolling Sales(qty) only. Shares
@@ -1352,7 +1354,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::get('/{id}/stock-qty', [\App\Http\Controllers\VendStockQtyController::class, 'index'])
             ->middleware('can:read machine-settings');
         Route::post('/{id}/stock-qty/{channelId}', [\App\Http\Controllers\VendStockQtyController::class, 'update'])
-            ->middleware('can:update machine-settings');
+            ->middleware(\App\Support\MachineSettingsAccess::OPERATE_MIDDLEWARE);
         Route::post('/{id}/restart-apk', [VendController::class, 'restartAPK']);
         // A freezer's Restart APK on Advance Control: the freezer app's own `restart` op, JSON so the
         // page can show the machine's answer. Same audience as the vending Restart APK above

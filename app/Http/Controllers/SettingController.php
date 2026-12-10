@@ -54,6 +54,7 @@ use App\Models\VendSticker;
 use App\Services\CardSettlement\CardTerminalBindingService;
 use App\Services\Grab\GrabStoreChangeRequests;
 use App\Services\VendParameterService;
+use App\Support\MachineSettingsAccess;
 use App\Support\ScreenshotEligibility;
 use App\Support\VendCode;
 use App\Traits\HasFilter;
@@ -305,6 +306,13 @@ class SettingController extends Controller
 
     public function edit(Request $request, $id)
     {
+        // An operator (MachineSettingsAccess, 2026-12-10) opens only machines its own scopes show it: the lookups
+        // below are unscoped (staff open any machine by id), so the boundary is applied here first.
+        $limited = MachineSettingsAccess::isLimited($request->user());
+        if ($limited) {
+            abort_unless(Vend::query()->whereKey($id)->exists(), 404);
+        }
+
         $vendInit = Vend::withoutGlobalScopes()
             ->where('id', $id)
             ->first();
@@ -429,7 +437,9 @@ class SettingController extends Controller
 
         // Only a machine with no Site can bind one, and this list is every unbound Site (1.4 MB).
         // A bound machine renders the Site as read-only text, so it never needs the picker.
-        $customers = $vendInit && $vendInit->customer_id ? collect() : Customer::query()
+        // An operator binds its own Sites (Brian, 2026-12-10): the Customer scope keeps the list to them, and
+        // "unbound" is a raw NOT EXISTS for it — doesntHave() would read a Site on another operator's machine as free.
+        $customers = ($vendInit && $vendInit->customer_id) ? collect() : Customer::query()
             ->select(
                 'id',
                 'code',
@@ -441,7 +451,11 @@ class SettingController extends Controller
                 'virtual_customer_prefix',
                 'operator_id'
             )
-            ->doesntHave('vend')
+            ->when(
+                $limited,
+                fn ($q) => $q->whereNotExists(fn ($e) => $e->selectRaw('1')->from('vends')->whereColumn('vends.customer_id', 'customers.id')),
+                fn ($q) => $q->doesntHave('vend'),
+            )
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -502,6 +516,45 @@ class SettingController extends Controller
             }
         }
 
+        // Current binding for this machine, so the form opens on what is
+        // actually fitted rather than on an empty picker.
+        $cardTerminalBinding = (function () use ($vend) {
+            $binding = app(CardTerminalBindingService::class)->currentBindingFor($vend);
+
+            // The last three terminals this machine carried, newest first —
+            // the hover behind the "bound … by …" line. bound_at is when the
+            // row was RECORDED; bound_from is the date it covers, and the two
+            // differ whenever a binding is back-dated.
+            $history = CardTerminalBinding::query()
+                ->where('vend_id', $vend->id)
+                ->with('creator:id,name')
+                ->orderByDesc('id')
+                ->limit(3)
+                ->get()
+                ->map(fn (CardTerminalBinding $row) => [
+                    'terminal_id' => $row->terminal_id,
+                    // To the minute since 2026-09-25 (bindings are time-ranged).
+                    'bound_from' => $row->from_at?->format('Y-m-d H:i'),
+                    'bound_until' => $row->until_at?->format('Y-m-d H:i'),
+                    'bound_at' => $row->created_at?->toIso8601String(),
+                    'bound_by' => $row->boundByLabel(),
+                ]);
+
+            return [
+                'card_terminal_unit_id' => $binding
+                    ? CardTerminalUnit::where('terminal_id', $binding->terminal_id)->value('id')
+                    : null,
+                'bound_from' => $binding?->from_at?->format('Y-m-d H:i'),
+                'bound_at' => $binding?->created_at?->toIso8601String(),
+                'bound_by' => $binding?->boundByLabel(),
+                'history' => $history,
+            ];
+        })();
+
+        // An operator sees this machine's own pick in each fleet-wide list (terminals, SIMs, modems, …) and
+        // nothing else: its form is read-only, and the full lists name every other operator's hardware.
+        $ownOnly = fn ($query, ...$ids) => $query->when($limited, fn ($q) => $q->whereKey(array_values(array_filter($ids))));
+
         // NOTE: every option list below is loaded for every machine kind, chillers
         // included. Edit.vue hides the vending-machine pickers for a chiller but
         // still resolves the vend's stored ids against these lists (and posts them
@@ -540,42 +593,9 @@ class SettingController extends Controller
             // is the ONLY place a terminal is put on a machine — the standalone
             // Card Terminal Bindings page was removed 2026-09-05.
             'cardTerminalUnitOptions' => CardTerminalUnitResource::collection(
-                CardTerminalUnit::with('company')->orderBy('terminal_id')->get()
+                $ownOnly(CardTerminalUnit::with('company'), $cardTerminalBinding['card_terminal_unit_id'])->orderBy('terminal_id')->get()
             ),
-            // Current binding for this machine, so the form opens on what is
-            // actually fitted rather than on an empty picker.
-            'cardTerminalBinding' => (function () use ($vend) {
-                $binding = app(CardTerminalBindingService::class)->currentBindingFor($vend);
-
-                // The last three terminals this machine carried, newest first —
-                // the hover behind the "bound … by …" line. bound_at is when the
-                // row was RECORDED; bound_from is the date it covers, and the two
-                // differ whenever a binding is back-dated.
-                $history = CardTerminalBinding::query()
-                    ->where('vend_id', $vend->id)
-                    ->with('creator:id,name')
-                    ->orderByDesc('id')
-                    ->limit(3)
-                    ->get()
-                    ->map(fn (CardTerminalBinding $row) => [
-                        'terminal_id' => $row->terminal_id,
-                        // To the minute since 2026-09-25 (bindings are time-ranged).
-                        'bound_from' => $row->from_at?->format('Y-m-d H:i'),
-                        'bound_until' => $row->until_at?->format('Y-m-d H:i'),
-                        'bound_at' => $row->created_at?->toIso8601String(),
-                        'bound_by' => $row->boundByLabel(),
-                    ]);
-
-                return [
-                    'card_terminal_unit_id' => $binding
-                        ? CardTerminalUnit::where('terminal_id', $binding->terminal_id)->value('id')
-                        : null,
-                    'bound_from' => $binding?->from_at?->format('Y-m-d H:i'),
-                    'bound_at' => $binding?->created_at?->toIso8601String(),
-                    'bound_by' => $binding?->boundByLabel(),
-                    'history' => $history,
-                ];
-            })(),
+            'cardTerminalBinding' => $cardTerminalBinding,
             'cashlessTerminalOptions' => CashlessTerminalResource::collection(
                 CashlessTerminal::orderBy('code')->get()
             ),
@@ -588,7 +608,7 @@ class SettingController extends Controller
                     ->get()
             ),
             'keyOptions' => KeyResource::collection(
-                Key::orderBy('name')->get()
+                $ownOnly(Key::query(), $vend->key_id)->orderBy('name')->get()
             ),
             'lcdMonitorOptions' => Vend::LCD_MONITOR_MAPPINGS,
             'ledMatrixPanelOptions' => Vend::LED_MATRIX_PANEL_MAPPINGS,
@@ -596,7 +616,7 @@ class SettingController extends Controller
                 ModemType::orderBy('id')->get()
             ),
             'modemUnitOptions' => ModemUnitResource::collection(
-                ModemUnit::query()
+                $ownOnly(ModemUnit::query(), $vend->modem_unit_id)
                     ->where(function ($query) use ($vend) {
                         $query->doesntHave('vend')
                             ->orWhereHas('vend', function ($q) use ($vend) {
@@ -609,7 +629,7 @@ class SettingController extends Controller
             'machineTypeOptions' => Vend::MACHINE_TYPE_MAPPINGS,
             'menuFrameOptions' => Vend::MENU_FRAME_MAPPINGS,
             'operatorOptions' => OperatorResource::collection(
-                Operator::orderBy('name')->get()
+                $ownOnly(Operator::query(), $vend->operator_id)->orderBy('name')->get()
             ),
             'productMappingOptions' => ProductMappingResource::collection(
                 ProductMapping::withoutGlobalScopes()
@@ -645,7 +665,7 @@ class SettingController extends Controller
             ),
             // A SIM inside a card terminal is not free for a machine.
             'simcardOptions' => SimcardResource::collection(
-                Simcard::with('telco')->doesntHave('cardTerminalUnit')->orderBy('code')->get()
+                $ownOnly(Simcard::with('telco'), $vend->simcard_id)->doesntHave('cardTerminalUnit')->orderBy('code')->get()
             ),
             'adminCustomerOptions' => CustomerResource::collection(
                 $customers
@@ -665,7 +685,7 @@ class SettingController extends Controller
                 VendConfig::orderBy('name')->get()
             ),
             'vendContractOptions' => VendContractResource::collection(
-                VendContract::orderBy('name')->get()
+                $ownOnly(VendContract::query(), $vend->vend_contract_id)->orderBy('name')->get()
             ),
             'vendModelOptions' => VendModelResource::collection(
                 VendModel::orderBy('name')->get()
@@ -684,7 +704,7 @@ class SettingController extends Controller
                     ->get()
             ),
             'vendSerialNumberOptions' => VendSerialNumberResource::collection(
-                VendSerialNumber::query()
+                $ownOnly(VendSerialNumber::query(), $vend->vend_serial_number_id)
                     ->whereDoesntHave('vend', function ($query) use ($vend) {
                         $query->where('vends.id', '!=', $vend->id);
                     })

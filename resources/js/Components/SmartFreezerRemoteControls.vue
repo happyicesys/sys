@@ -189,7 +189,7 @@
                 Who decides the charge (app 64+, Brian 2026-11-29): On = Zijia's AI, as always; Off = our own HappyIce AI
                 decides, Zijia only as the backup. The freezer holds it; its Freezer care panel switches the same one.
               -->
-              <ControlRow v-if="data.supported_provider_ai" :label="$t('Service provider AI recognition')" :busy="busyOp === 'providerai'" :state="onOff(status.providerAi)"
+              <ControlRow v-if="data.supported_provider_ai && allowed('providerai')" :label="$t('Service provider AI recognition')" :busy="busyOp === 'providerai'" :state="onOff(status.providerAi)"
                           :tone="status.providerAi === false ? 'warn' : boolTone(status.providerAi)"
                           :note="status.providerAi === false ? $t('HappyIce AI decides the charge, the service provider only as backup') : $t('The service provider\'s AI decides the charge')"
                           :reason="data.can_door ? blockedReason : $t('Admins only')">
@@ -261,7 +261,7 @@
               </div>
 
               <!-- Delta (C0): the compressor stops at the setpoint and restarts at setpoint + delta. -->
-              <div class="rounded-lg border border-gray-200 bg-white p-3">
+              <div v-if="allowed('delta')" class="rounded-lg border border-gray-200 bg-white p-3">
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="text-sm font-medium text-gray-800">{{ $t('Delta (C0)') }}</span>
                   <StateChip v-if="status.delta !== null" :value="fmtC(status.delta)" tone="ok" :note="$t('controller reads')" />
@@ -322,7 +322,7 @@
                 </div>
               </div>
 
-              <ControlRow :label="$t('Compressor control')" :busy="busyOp === 'comprmode'" :state="modeText(status.compressorRemote)" :tone="modeTone(status.compressorRemote)"
+              <ControlRow v-if="allowed('comprmode')" :label="$t('Compressor control')" :busy="busyOp === 'comprmode'" :state="modeText(status.compressorRemote)" :tone="modeTone(status.compressorRemote)"
                           :note="data.supported_thermostat_modes ? '' : $t('needs app v20')" :reason="thermostatModeBlocked">
                 <ControlButton :disabled="!canSendThermostatMode" :active="status.compressorRemote === false"
                                @click="ask('comprmode', { on: false }, $t('Give the compressor back to the controller?'), $t('The controller then runs it from its own setpoint and differential, and remote on/off stops working.'))">{{ $t('Controller') }}</ControlButton>
@@ -335,7 +335,7 @@
                 it off for that long instead of its 30-minute remote limit, then gives it back to the controller,
                 which starts it from the setpoint. On, or Compressor control → Controller, ends it sooner.
               -->
-              <ControlRow :label="$t('Compressor')" :busy="busyOp === 'compressor'" :state="onOff(status.compressorOn)" :tone="boolTone(status.compressorOn)"
+              <ControlRow v-if="allowed('compressor')" :label="$t('Compressor')" :busy="busyOp === 'compressor'" :state="onOff(status.compressorOn)" :tone="boolTone(status.compressorOn)"
                           :note="offUntilNote" :reason="compressorRowReason">
                 <ControlButton :disabled="!!compressorBlocked" :active="status.compressorOn === true"
                                @click="ask('compressor', { on: true }, $t('Switch the compressor on?'), offUntil ? $t('Overrides the controller until it switches again. This also ends the timed Off.') : $t('Overrides the controller until it switches again.'))">{{ $t('On') }}</ControlButton>
@@ -392,7 +392,7 @@
                 </div>
               </div>
 
-              <div class="rounded-lg border border-gray-200 bg-white p-3 md:col-span-2">
+              <div v-if="allowed('logs')" class="rounded-lg border border-gray-200 bg-white p-3 md:col-span-2">
                 <div class="text-sm font-medium text-gray-800">{{ $t('Machine log') }}</div>
                 <p class="mt-0.5 text-xs text-gray-500">
                   {{ $t('Kept on the machine for about a day; the host\'s own lines are included when READ_LOGS was granted at install.') }}
@@ -432,7 +432,7 @@
                   <ControlButton tone="primary" class="rounded-md" :disabled="!canSendBatch2" @click="send('selfcheck')">
                     <ArrowPathIcon v-if="busyOp === 'selfcheck'" class="mr-1 h-4 w-4 animate-spin" /> {{ $t('Self-check') }}
                   </ControlButton>
-                  <span class="isolate inline-flex -space-x-px shadow-sm">
+                  <span v-if="allowed('diag')" class="isolate inline-flex -space-x-px shadow-sm">
                     <select v-model="diagProbe" class="rounded-l-md border-gray-300 py-1.5 text-xs" :disabled="!canSendBatch2">
                       <option v-for="(label, key) in data.diag_probes || {}" :key="key" :value="key">{{ label }}</option>
                     </select>
@@ -452,12 +452,12 @@
                                  @click="ask('restart', {}, $t('Restart the kiosk app?'), $t('The app relaunches in a few seconds and reports a boot event when it is back. The machine refuses while a sale is in progress.'))">
                     <ArrowPathIcon v-if="busyOp === 'restart'" class="mr-1 h-4 w-4 animate-spin" /> {{ $t('Restart app') }}
                   </ControlButton>
-                  <ControlButton tone="danger" :disabled="!canSendBatch2"
+                  <ControlButton v-if="allowed('reboot')" tone="danger" :disabled="!canSendBatch2"
                                  @click="ask('reboot', {}, $t('Reboot the whole box?'), $t('Android restarts; the kiosk is back in about a minute and reports a boot event. The machine refuses while a sale is in progress.'), true)">
                     <ArrowPathIcon v-if="busyOp === 'reboot'" class="mr-1 h-4 w-4 animate-spin" /> {{ $t('Reboot Android') }}
                   </ControlButton>
                 </div>
-                <div v-if="data.can_sdk_raw" class="mt-3 border-t border-dashed border-gray-200 pt-2">
+                <div v-if="data.can_sdk_raw && allowed('sdkcall')" class="mt-3 border-t border-dashed border-gray-200 pt-2">
                   <div class="text-xs font-medium text-gray-700">{{ $t('Raw SDK call') }} <span class="font-normal text-gray-500">{{ $t('— superadmin · what the host\'s plugin answers to an action name; e.g.') }} <code>thermostatControl</code> {{ $t('with') }} <code>{"key":"fanMode","value":1}</code></span></div>
                   <div class="mt-1 flex flex-wrap items-center gap-2" v-tooltip="batch2Blocked">
                     <input v-model.trim="sdkCall.action" type="text" maxlength="40" :placeholder="$t('action')" pattern="[A-Za-z][A-Za-z0-9_]{2,39}"
@@ -555,6 +555,9 @@ const { data, status, loaded, busyOp, canSend, canSync, blockedReason, statusSta
   useFreezerControls(props.vendId)
 
 const confirm = ref(null)
+// An operator (2026-12-10) gets the everyday controls only; the server names them in `allowed_ops`
+// (null = HappyIce staff, every control) and refuses the rest.
+const allowed = (op) => !data.value.allowed_ops || data.value.allowed_ops.includes(op)
 const setpoint = ref(-18)
 const delta = ref(3)
 const logPull = ref({ minutes: 60, lines: 5000, grep: '' })
