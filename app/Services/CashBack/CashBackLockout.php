@@ -7,8 +7,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Brian 2026-12-08 (decision 5, "keep code, lock only"): a code is the machine code + its sale second, so someone who
- * watched a sale can try the seconds around it. After `wrong_codes_to_lock` codes that match nothing on one machine,
+ * Brian 2026-12-08 (decision 5, "keep code, lock only"): a code is its sale minute + the machine's number (2026-12-10), so someone who
+ * watched a sale can try the minutes around it. After `wrong_codes_to_lock` codes that match nothing on one machine,
  * that machine's Cash Back field is locked for `lock_minutes`. Normal voucher codes never pass through here.
  */
 final class CashBackLockout

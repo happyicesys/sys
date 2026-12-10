@@ -151,6 +151,11 @@ day. Nothing open.
    **5 wrong Cash Back codes on a machine lock the code field there for 10 minutes** (normal voucher codes untouched),
    on top of the per-machine and per-address lookup limit (12 a minute) and one use per code. (Option (a), two random
    digits in place of the year, was turned down.)
+   **Changed 2026-12-10 (Brian: "voucher code 12 code enough (make sure is unique)", "still need to include the
+   timestamp"):** the code is 12 digits, the sale's MMddHHmm + the machine's 4-digit number (its mark1 id, `machine_no`
+   in the board's settings), shown "1210 1613 0812". No year and no seconds: the board moves a second sale in one minute
+   to the next free minute, so (machine, minute) is unique; `code` repeats a year later and is no longer a unique key
+   (migration `2026_12_10_120000`). The lock and the limits above are unchanged.
 
 ## 7. As built (2026-12-08), where it differs from the plan above
 

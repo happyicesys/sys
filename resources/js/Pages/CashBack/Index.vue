@@ -146,7 +146,7 @@
         <div class="flex flex-wrap items-end gap-3">
           <div>
             <label class="block text-sm font-medium text-gray-700">{{ $t('Code') }}</label>
-            <input type="text" v-model="search.code" :class="inputClass" :placeholder="$t('e.g. 2031 261208 094532')" @keyup.enter="applySearch()" />
+            <input type="text" v-model="search.code" :class="inputClass" :placeholder="$t('e.g. 1210 1613 0812')" @keyup.enter="applySearch()" />
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700">{{ $t('Status') }}</label>
@@ -187,7 +187,7 @@
                     {{ $t('Order ID') }} <a :href="saleUrl(c.order_id, c.order_date)" target="_blank" class="font-mono text-blue-600 hover:underline">{{ c.order_id }}</a>
                   </div>
                 </td>
-                <td class="px-2 py-1 whitespace-nowrap font-mono">{{ c.code }}</td>
+                <td class="px-2 py-1 whitespace-nowrap font-mono">{{ groupedCode(c.code) }}</td>
                 <td class="px-2 py-1 whitespace-nowrap text-right">
                   <div class="font-semibold">{{ money(c.amount_cents) }}</div>
                   <div v-if="c.balance_cents !== c.amount_cents && c.status !== 'redeemed'" class="text-xs text-gray-500">{{ $t(':amount left', { amount: money(c.balance_cents) }) }}</div>
@@ -321,6 +321,9 @@ const expiryHint = computed(() => {
     ? t('Earned today: usable until the end of tomorrow.')
     : t('Earned today: usable until the end of the day :days days from now.', { days })
 })
+
+/** "1210 1613 0812": date, time, machine number, as the board prints it (Brian 2026-12-10). */
+const groupedCode = (code) => (/^[0-9]{12}$/.test(code ?? '') ? `${code.slice(0, 4)} ${code.slice(4, 8)} ${code.slice(8)}` : code)
 
 const search = ref({ code: props.filters.code ?? '', status: props.filters.status ?? '' })
 

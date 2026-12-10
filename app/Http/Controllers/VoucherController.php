@@ -442,7 +442,7 @@ class VoucherController extends Controller
             ], ['code.not_regex' => __('Codes of 13 to 18 digits are kept for Cash Back. Use letters, or fewer digits.')]);
         } else {
             $validatedRequest = $request->validate([
-                // 13-18 digits is a Cash Back code's shape: the board's one code field routes by it (2026-12-08).
+                // 12 digits is a Cash Back code's shape: the board's one code field routes by it (2026-12-10).
                 'code' => ['required', 'string', 'max:255', 'unique:App\Models\Voucher,code', 'not_regex:'.\App\Services\CashBack\CashBackCode::SHAPE],
                 'date_from' => 'required|date',
                 'date_to' => 'required|date',

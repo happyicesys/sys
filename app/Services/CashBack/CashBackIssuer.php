@@ -17,9 +17,9 @@ use Illuminate\Support\Facades\Log;
  * - QR or card only (cash earns nothing), never on an order that itself spent Cash Back (decision 4: no chains).
  * - The amount: mark1 recomputes it from the saved settings. What the customer was shown stands while it is no more
  *   than half of what was paid and not over the cap (decision 2); anything else is cut to mark1's figure and logged.
- * - The code must be this machine's digits + a real sale time. A time in the future (more than the allowed skew) or
+ * - The code must be a real sale time + this machine's Cash Back number (its id). A time in the future (more than the allowed skew) or
  *   older than any code can live is a board clock gone wrong: written voided, so staff can still find it.
- * - Once per (machine, order) and once per (machine, sale second): a TRADE delivered twice writes nothing new.
+ * - Once per (machine, order) and once per (machine, sale minute): a TRADE delivered twice writes nothing new.
  */
 final class CashBackIssuer
 {
@@ -60,7 +60,7 @@ final class CashBackIssuer
         $code = CashBackCode::clean(isset($cb['code']) ? (string) $cb['code'] : '');
         $tz = $this->program->timezone($vend);
         $parsed = CashBackCode::parse($code, $tz);
-        if ($parsed === null || $parsed['machine'] !== CashBackCode::machineDigits((string) $vend->code)) {
+        if ($parsed === null || $parsed['machine'] !== (int) $vend->id) {
             Log::warning('cash back: TRADE carries a code that is not this machine\'s', $context + ['code' => $code]);
 
             return null;
@@ -92,8 +92,14 @@ final class CashBackIssuer
                 'void_reason' => ($tooNew || $tooOld) ? 'Machine clock wrong: code time '.$earnedAt->toDateTimeString() : null,
             ]);
         } catch (UniqueConstraintViolationException) {
-            // The same TRADE again (outbox replay), or a second order in the same second on this machine.
-            return CashBack::query()->where('vend_id', $vend->id)->where('order_id', substr((string) $sale->order_id, 0, 64))->first();
+            // The same TRADE again (outbox replay), or a second order in the same minute on this machine (the board
+            // moves such a code to the next free minute, so this one is a board fault).
+            $same = CashBack::query()->where('vend_id', $vend->id)->where('order_id', substr((string) $sale->order_id, 0, 64))->first();
+            if (! $same) {
+                Log::warning('cash back: code already taken by another order on this machine', $context + ['code' => $code]);
+            }
+
+            return $same;
         }
         if ($tooNew || $tooOld) {
             Log::warning('cash back: code written voided, machine clock wrong', $context + ['code' => $code]);

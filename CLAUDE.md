@@ -1290,10 +1290,15 @@ superadmin, admin). `App\Services\CashBack\CashBackProgram` is the one rule for 
 one per operator (an HIPL row covers the group), `cash_backs` one code per earning order. Rules that are not obvious:
 - **One program per operator**: Cash Back and the Next-visit Voucher are never both active (`CashBackProgram::conflict`,
   checked on BOTH saves). Turning one off leaves its issued codes / vouchers working.
-- **The code is the machine code + the sale's yyMMddHHmmss** (no random part, Brian's decision 5), unique. Guessing is
-  stopped by the signed, rate-limited machine API (`throttle:cash-back`) and `CashBackLockout`: 5 wrong codes lock that
-  machine's field for 10 minutes (429). A normal voucher code of 13–18 digits is refused (`CashBackCode::SHAPE`), because
-  the board's one code field routes by that shape.
+- **The code is 12 digits: the sale's MMddHHmm + the machine's 4-digit number** (Brian 2026-12-10: "12 is enough, make
+  it unique, keep the timestamp"; was machine code + yyMMddHHmmss). The number is the machine's id, sent to the board as
+  `machine_no` in its Cash Back settings (a machine id over 9999 earns nothing). The board never prints one minute twice
+  (a second sale in a minute takes the next free minute), so `cash_backs` unique (vend_id, earned_at) is one code; `code`
+  is NOT unique: it has no year and repeats a year later. `CashBackCode::parse` reads it as the latest date not after now
+  + the clock skew, and every search stays inside max_expiry_days. No random part (decision 5): guessing is stopped by
+  the signed, rate-limited machine API (`throttle:cash-back`) and `CashBackLockout`: 5 wrong codes lock that machine's
+  field for 10 minutes (429). A normal voucher code of 12 digits is refused (`CashBackCode::SHAPE`), because the board's
+  one code field routes by that shape (no all-digit voucher code existed in SG, LSH or IDN on 2026-12-10).
 - **Earned from the TRADE's `CB`** {code, cents, cfg} (`CashBackSales::fromTrade`, after the Buy1More hook, never throws,
   returns at once without the key). QR (a gateway method) or card terminal only; never on an order that spent Cash Back
   (`CBR`). mark1 keeps the amount the screen showed when it is > 0, ≤ half of what was paid and ≤ the cap, else its own

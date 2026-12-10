@@ -136,8 +136,11 @@ final class CashBackProgram
     {
         $campaign = $this->campaignFor($vend);
 
+        $machineNo = CashBackCode::machineNo((int) $vend->id);
+
         return [
-            'earn' => $campaign !== null && $this->earns($vend, $campaign),
+            // A machine whose id does not fit the code's 4 digits earns nothing (redeeming still works).
+            'earn' => $campaign !== null && $machineNo !== null && $this->earns($vend, $campaign),
             'redeem' => $campaign !== null && $this->redeems($vend, $campaign),
             'reward_type' => $campaign?->reward_type ?? CashBackCampaign::TYPE_PERCENT,
             'percent' => (int) ($campaign?->percent ?? 0),
@@ -147,6 +150,8 @@ final class CashBackProgram
             'expiry_days' => (int) ($campaign?->expiry_days ?? 0),
             'wait_minutes' => (int) ($campaign?->wait_minutes ?? 0),
             'cfg' => $campaign?->updated_at?->format('YmdHis'),
+            // The board prints MMddHHmm + this (Brian 2026-12-10), CashBackCode.
+            'machine_no' => $machineNo,
         ];
     }
 }
