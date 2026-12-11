@@ -132,6 +132,8 @@ class SmartFreezerCatalogPush
         foreach ($vends as $vend) {
             if ($this->pushToVend($vend)) {
                 $pushed++;
+                // A picture of the new shop page for Setting/Edit, a minute after the last push (app 70+).
+                app(\App\Services\Screenshot\FreezerMenuScreenshots::class)->scheduleAfterMenuChange($vend);
             }
         }
 
@@ -139,18 +141,18 @@ class SmartFreezerCatalogPush
     }
 
     /**
-     * Queues one nudge for one machine: "re-pull your menu" unless another content-free type is named
-     * (FreezerPasscodes sends its own).
+     * Queues one nudge for one machine: "re-pull your menu" unless another type is named (FreezerPasscodes sends its
+     * own, FreezerMenuScreenshots its `MENUSHOT` with the picture size in $fields).
      *
      * Never throws: a failure here must not roll back or 500 a save that has
      * already been committed.
      *
      * @return bool true when the job was queued
      */
-    public function pushToVend(Vend $vend, string $type = self::FRAME_TYPE): bool
+    public function pushToVend(Vend $vend, string $type = self::FRAME_TYPE, array $fields = []): bool
     {
         try {
-            PublishMqtt::dispatch('CM'.$vend->code, $this->frameFor($vend, $type))->onQueue('high');
+            PublishMqtt::dispatch('CM'.$vend->code, $this->frameFor($vend, $type, $fields))->onQueue('high');
 
             return true;
         } catch (\Throwable $e) {
@@ -170,14 +172,14 @@ class SmartFreezerCatalogPush
      * Byte-for-byte the same construction as VendController::syncVendChannels() so
      * the device cannot tell an automatic nudge from a manual one.
      */
-    private function frameFor(Vend $vend, string $type): string
+    private function frameFor(Vend $vend, string $type, array $fields = []): string
     {
         $content = base64_encode(json_encode([
             'Type' => $type,
             'time' => Carbon::now()->timestamp,
             'action' => '',
             'mid' => $vend->code,
-        ]));
+        ] + $fields));
         $contentLength = strlen($content);
         $key = $vend->private_key ?: self::FALLBACK_FRAME_KEY;
         $md5 = md5(self::FRAME_ID.','.$contentLength.','.$content.$key);

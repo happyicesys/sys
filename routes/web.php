@@ -1243,6 +1243,15 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::get('/{vend}/freezer-passcode', [FreezerControlController::class, 'passcode'])
             ->name('vends.freezer-passcode')->middleware('can:update machine-settings');
 
+        // Setting/Edit "Menu on the freezer": the freezer's own picture of its shop page (FreezerMenuScreenshots).
+        Route::get('/{vend}/menu-screenshot', [\App\Http\Controllers\FreezerMenuScreenshotController::class, 'show'])
+            ->name('vends.menu-screenshot')->middleware('can:read machine-settings');
+        Route::get('/{vend}/menu-screenshot/image', [\App\Http\Controllers\FreezerMenuScreenshotController::class, 'image'])
+            ->name('vends.menu-screenshot.image')->middleware('can:read machine-settings');
+        Route::post('/{vend}/menu-screenshot', [\App\Http\Controllers\FreezerMenuScreenshotController::class, 'request'])
+            ->name('vends.menu-screenshot.request')
+            ->middleware(\App\Support\MachineSettingsAccess::OPERATE_MIDDLEWARE);
+
         // Remote screen capture — Setting > Edit > "View Screen". ONE frame per
         // deliberate click; the newest five per machine are kept privately as
         // history (see VendScreenshotController).

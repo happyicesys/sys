@@ -140,6 +140,11 @@ class PushMappingMenuSync implements ShouldQueue
                 ->pluck('id');
             if ($vendIds->isNotEmpty()) {
                 app(MachineNudgePacer::class)->schedule($vendIds, MachineNudgePacer::MENU_AUTO, self::DEBOUNCE_SECONDS);
+                // The shop page changed (price, name, photo): a new picture of it for Setting/Edit (app 70+).
+                $shots = app(\App\Services\Screenshot\FreezerMenuScreenshots::class);
+                Vend::withoutGlobalScopes()->whereIn('id', $vendIds->all())
+                    ->get(['id', 'code', 'machine_type', 'apk_version_code', 'is_active'])
+                    ->each(fn (Vend $vend) => $shots->scheduleAfterMenuChange($vend));
             }
         } catch (\Throwable $e) {
             Log::warning('PushMappingMenuSync freezer nudge failed', ['error' => $e->getMessage()]);

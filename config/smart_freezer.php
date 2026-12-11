@@ -459,4 +459,13 @@ return [
         // debounced per freezer; the app also takes its own paid units off at once.
         'nudge_delay_seconds' => (int) env('FREEZER_STOCK_NUDGE_SECONDS', 15),
     ],
+    // A picture of each freezer's shop page on Setting/Edit (Brian, 2026-12-11; FreezerMenuScreenshots). After a
+    // mapping push the freezer (app `min_app`+) draws its shop page off screen and uploads it; nothing is sent to an
+    // older app. `enabled` false stops the automatic requests ("Take again" still works).
+    'menu_screenshot' => [
+        'enabled' => (bool) env('FREEZER_MENU_SCREENSHOT', true),
+        'min_app' => (int) env('FREEZER_MENU_SCREENSHOT_MIN_APP', 70),
+        'max_edge' => 1280,
+        'quality' => 70,
+    ],
 ];

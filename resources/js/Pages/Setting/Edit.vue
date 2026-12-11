@@ -1111,6 +1111,13 @@
               </SmartFreezerPlanogramGrid>
             </div>
 
+            <!-- The freezer's own picture of its shop page, taken after each mapping push (app 70+). -->
+            <FreezerMenuScreenshot
+              v-if="isSmartFreezer && vend && vend.id"
+              :vend-id="vend.id"
+              :can-request="canOperate"
+            />
+
             <!-- Vend Channels Section -->
               <div v-if="!isSmartFreezer" class="flex flex-col sm:col-span-5">
                 <!-- A chiller's on-hand qty sits in its own columns of this table and is overwritten
@@ -2024,6 +2031,7 @@ import MultiSelect from '@/Components/MultiSelect.vue';
 import SearchAddressInput from '@/Components/SearchAddressInput.vue';
 import FreezerPasscodeButton from '@/Components/FreezerPasscodeButton.vue';
 import SmartFreezerPlanogramGrid from '@/Components/SmartFreezerPlanogramGrid.vue';
+import FreezerMenuScreenshot from '@/Components/SmartFreezer/FreezerMenuScreenshot.vue';
 import SmartFreezerRemoteControls from '@/Components/SmartFreezerRemoteControls.vue';
 import RemoteCardTerminalPanel from '@/Components/RemoteCardTerminalPanel.vue';
 import { ArrowPathIcon, ArrowUpTrayIcon, ArrowTopRightOnSquareIcon, ArrowUturnLeftIcon, CheckCircleIcon, MinusCircleIcon, CheckIcon, LockClosedIcon, LockOpenIcon, ExclamationCircleIcon, ExclamationTriangleIcon, PaperClipIcon, XCircleIcon, XMarkIcon } from '@heroicons/vue/20/solid';

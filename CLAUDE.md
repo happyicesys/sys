@@ -1407,6 +1407,27 @@ current, `code` encrypted AND hidden) and `freezer_passcode_states` (which versi
 - Too easy (four equal digits, a straight run) is refused. Limit: freezers still share one signing key (no `private_key`), so
   whoever has it can ask for a code. Regression coverage: `tests/Feature/FreezerPasscodeTest.php`.
 
+## Freezer menu picture: the shop page, drawn by the freezer after each mapping push
+
+Brian, 2026-12-11 ("take a screenshot of the Smart Freezer menu page whenever you have pushed the product mapping").
+Setting/Edit shows, under the basket planogram and above Site, the freezer's own picture of its shop page
+(`Components/SmartFreezer/FreezerMenuScreenshot.vue`, "Menu on the freezer"). `App\Services\Screenshot\FreezerMenuScreenshots`
+is the one rule and the only writer of `freezer_menu_screenshots` (one row per freezer, replaced with its file).
+- **Not View Screen.** The glass nearly always shows the welcome page, so nothing is copied off it: on a signed
+  `MENUSHOT` frame (`maxEdge` 1280, `quality` 70) freezer app 70+ re-reads `/menu`, waits until nobody uses it (up to
+  10 min), draws its shop page OFF SCREEN with an empty cart (the customer's screen never changes; the toolbar bear is
+  left out) and posts the JPEG to `POST /api/v1/vends/{code}/menu-screenshot` (`device.signed`, raw body).
+- **When**: 60 s after the LAST planogram push (`SmartFreezerCatalogPush::pushQuery`) or product change
+  (`PushMappingMenuSync::nudgeFreezersOn`) to that freezer (`RequestFreezerMenuScreenshot`, debounced on a cache due
+  time), and on "Take again" (`OPERATE_MIDDLEWARE`, 20 s cooldown). Never the stock re-reads after a sale.
+- **Only when asked**: the upload is refused (409) unless a request is open (30 min), and must be a JPEG/PNG under
+  2 MB. No customer data (empty cart), so it is kept apart from the five-picture View Screen history; still private and
+  served only through `vends.menu-screenshot.image` (operator-scoped `{vend}`, `read machine-settings`).
+- **Inert below app 70** (`smart_freezer.menu_screenshot.min_app`, `FREEZER_MENU_SCREENSHOT_MIN_APP`); the card says
+  which app the freezer runs. `FREEZER_MENU_SCREENSHOT=false` stops the automatic requests. Freezers still share one
+  signing key, so the key's holder could replace a picture while a request is open — staff-only display, accepted.
+Regression coverage: `tests/Feature/FreezerMenuScreenshotTest.php`.
+
 ## Look-alike groups: packs a freezer camera cannot tell apart
 
 Brian, 2026-11-29 (Zijia's modelling team: Kit Kat / Pistachio Kunafa eclair, Citron Yuzu / White Chocolate Velvet look

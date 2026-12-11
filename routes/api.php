@@ -58,6 +58,11 @@ Route::prefix('v1')->group(function () {
         ->where(['sessionRef' => 'SF-[0-9]+-[0-9]+-[0-9]+', 'camera' => '[0-9]'])
         ->middleware(['throttle:device-card', 'device.signed']);
 
+    // Device -> mark1: a smart freezer's picture of its own shop page (app 70+), answering a MENUSHOT frame. Signed by
+    // the machine (the signature covers the JPEG body); accepted only while mark1 has asked (FreezerMenuScreenshots).
+    Route::post('/vends/{code}/menu-screenshot', \App\Http\Controllers\Api\V1\FreezerMenuScreenshotController::class)
+        ->middleware(['throttle:device-card', 'device.signed']);
+
     // Device -> mark1: which technician-pad code the freezer holds, answered with the one it should hold (app 64+).
     // Signed by the machine, held version in the body (the signature covers the body, not a query string).
     Route::post('/vends/{code}/passcode', \App\Http\Controllers\Api\V1\FreezerPasscodeController::class)
