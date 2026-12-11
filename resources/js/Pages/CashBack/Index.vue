@@ -162,7 +162,7 @@
         <div class="flex flex-wrap items-end gap-3">
           <div>
             <label class="block text-sm font-medium text-gray-700">{{ $t('Code') }}</label>
-            <input type="text" v-model="search.code" :class="inputClass" :placeholder="$t('e.g. KKK R5Q')" @keyup.enter="applySearch()" />
+            <input type="text" v-model="search.code" :class="inputClass" :placeholder="$t('e.g. KKKR5Q')" @keyup.enter="applySearch()" />
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700">{{ $t('Status') }}</label>
@@ -360,7 +360,8 @@ const expiryHint = computed(() => {
 })
 
 /** "kkk r5q": the six characters in two threes, as the board shows them (Brian 2026-12-11). */
-const groupedCode = (code) => (/^[0-9a-z]{6}$/.test(code ?? '') ? `${code.slice(0, 3)} ${code.slice(3)}` : code)
+// Capitals, no space, like every voucher code (Brian 2026-12-11); the server already sends it that way.
+const groupedCode = (code) => (/^[0-9a-z]{6}$/i.test(code ?? '') ? code.toUpperCase() : code)
 
 const search = ref({ code: props.filters.code ?? '', status: props.filters.status ?? '' })
 

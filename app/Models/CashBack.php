@@ -119,11 +119,11 @@ class CashBack extends Model
     }
 
     /**
-     * "KKK R5Q": the six characters in two threes, in capitals like every voucher code, as the board shows them
-     * (Brian 2026-12-11). Stored lowercase and searched case-blind; older, longer codes as they are.
+     * "KKKR5Q": in capitals like every voucher code and with no space, as the board shows them (Brian 2026-12-11: a
+     * space in the middle would be keyed in too). Stored lowercase and searched case-blind; older codes as they are.
      */
     public static function grouped(string $code): string
     {
-        return strlen($code) === 6 ? strtoupper(substr($code, 0, 3).' '.substr($code, 3)) : $code;
+        return strlen($code) === 6 ? strtoupper($code) : $code;
     }
 }

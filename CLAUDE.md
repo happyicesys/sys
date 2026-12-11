@@ -1305,7 +1305,7 @@ one per operator (an HIPL row covers the group), `cash_backs` one code per earni
 - **One program per operator**: Cash Back and the Next-visit Voucher are never both active (`CashBackProgram::conflict`,
   checked on BOTH saves). Turning one off leaves its issued codes / vouchers working.
 - **The code is 6 characters, 0-9 and lowercase letters without i, l, o, u** (Brian 2026-12-11: "6 number-alphabet,
-  no need capital, unique, never clash with our vouchers"; stored lowercase, SHOWN in capitals "KKK R5Q" on the board and the staff list like every voucher code, Brian 2026-12-11; typed case-blind, i / l read as 1, o as 0).
+  no need capital, unique, never clash with our vouchers"; stored lowercase, SHOWN in capitals with no space "KKKR5Q" on the board and the staff list like every voucher code (a space would be keyed in too), Brian 2026-12-11; typed case-blind, i / l read as 1, o as 0).
   `CashBackCode::for` = a keyed 4-round Feistel shuffle (HMAC-SHA256, `code_key` = `CASH_BACK_CODE_KEY` or derived from
   APP_KEY, sent to the board) of the machine's id (`machine_no`, 13 bits: an id over 8191 earns nothing) and the sale
   minute of the board's wall clock (17 bits, a 91-day cycle). One-to-one, and the board never prints one minute twice,
