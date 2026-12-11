@@ -158,6 +158,19 @@
                   <DropzoneFileInput :endpoint="'/product-mappings/' + productMapping.data.id + '/upload-attachments'"></DropzoneFileInput>
                 </div>
 
+                <!-- Mock menu screen (Brian, 2026-12-11): how a machine on this mapping would draw its menu, from the SAVED
+                     mapping at RP2 unless another RP is picked; redrawn after every save. Not for chillers: no app of ours
+                     draws their menu. -->
+                <div class="sm:col-span-6 pt-2 md:pt-5" v-if="form.id && !isSmartChiller">
+                  <MenuScreenPreview
+                    :items="productMapping.data.productMappingItems || []"
+                    :isSmart="!!productMapping.data.is_smart"
+                    :basketLayout="productMapping.data.basket_layout_json || []"
+                    :preview="menuPreview"
+                    :priceTypeOptions="props.priceTypeOptions"
+                  />
+                </div>
+
                 <div class="sm:col-span-6 pt-2 pb-1 md:pt-5 md:pb-3" v-if="form.id">
                   <div class="relative">
                     <div class="absolute inset-0 flex items-center" aria-hidden="true">
@@ -621,6 +634,7 @@ import FormInput from '@/Components/FormInput.vue';
 import FormTextarea from '@/Components/FormTextarea.vue';
 import MultiSelect from '@/Components/MultiSelect.vue';
 import ImagePreviewModal from '@/Components/ImagePreviewModal.vue';
+import MenuScreenPreview from '@/Components/ProductMapping/MenuScreenPreview.vue';
 import SmartFreezerLayout from '@/Pages/ProductMapping/SmartFreezerLayout.vue';
 import { aiTrainingChipClass, aiTrainingInfo, aiTrainingUrl } from '@/utils/freezerAiTraining';
 import TableHeadSort from '@/Components/TableHeadSort.vue';
@@ -640,6 +654,7 @@ const props = defineProps({
   lookalikeGroups: { type: Array, default: () => [] },
   // MissingSellingPrices::forMapping: { price_types: ['RP2'], items: [{ product_id, code, name, channel_codes, missing, has_any_price }] }
   missingPrices: { type: Object, default: () => ({ price_types: [], items: [] }) },
+  menuPreview: { type: Object, default: () => ({ default_type: 2, prices: {}, site_types: [] }) },
   // FreezerAiTrainingStatus::forMapping: { items: [{ product_id, code, name, channel_codes, state }], states: { [productId]: state } }
   aiTraining: { type: Object, default: () => ({ items: [], states: {} }) },
 })
@@ -875,7 +890,7 @@ function onSequenceChanged(changedItem) {
     });
     // Reload the page to get fresh data
     router.reload({
-      only: ['productMapping', 'missingPrices', 'aiTraining'],
+      only: ['productMapping', 'missingPrices', 'aiTraining', 'menuPreview'],
       replace: true,
       preserveState: true,
       preserveScroll: true,
@@ -895,7 +910,7 @@ function onSequenceChanged(changedItem) {
       : []
 
       router.reload({
-        only: ['productMappingItems', 'missingPrices', 'aiTraining'],
+        only: ['productMappingItems', 'missingPrices', 'aiTraining', 'menuPreview'],
         replace: true,
         preserveState: true,
       })
@@ -1005,7 +1020,7 @@ function bindProductMappingItem() {
 
       // Reload to ensure fresh data with proper IDs
       router.reload({
-        only: ['productMapping', 'missingPrices', 'aiTraining'],
+        only: ['productMapping', 'missingPrices', 'aiTraining', 'menuPreview'],
         replace: true,
         preserveState: true,
         preserveScroll: true,
@@ -1051,7 +1066,7 @@ function onSearchFilterUpdated() {
 
 function onSellingPriceChanged() {
   router.reload({
-    only: ['productMapping', 'missingPrices', 'aiTraining'],
+    only: ['productMapping', 'missingPrices', 'aiTraining', 'menuPreview'],
     data: {
       selling_price_type: form.value.selling_price_type?.id,
     },

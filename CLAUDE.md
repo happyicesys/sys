@@ -770,6 +770,20 @@ freezer cell / vending row. `App\Services\ProductMapping\MissingSellingPrices` i
 mappings skipped: their portal prices them). A warning, never a block. A price added on Product → Edit now reaches a
 freezer at once (`PushMappingMenuSync::nudgeFreezersOn`). Regression coverage: `tests/Feature/ProductMappingMissingPriceTest.php`.
 
+## Product Mapping draws a mock of the machine's menu screen
+
+Brian, 2026-12-11 ("virtual generate the menu screen view … RP2 as reference … auto update after every save"). Between
+Attachment(s) and the basket / channel editor, `Components/ProductMapping/MenuScreenPreview.vue` draws the menu a machine
+on this mapping would show: vending = the big board's 3 × 3 pages (Display Sequence, then channel; or Product No), freezer =
+the landscape shop page (baskets 1-2-3 left, 4-5-6 right, shared divisions up/down or left/right from `utils/freezerSlots.js`).
+Prices at **RP2 by default** (`MenuPreviewPrices::DEFAULT_TYPE`), any RP pickable, chips for the RPs the bound machines'
+Sites really sell at. It draws only the SAVED mapping (`productMapping` + the `menuPreview` closure prop, both in every
+`only: [...]` reload), so it changes after a save, never while typing. Under it, a list of what to fix: no price at the
+picked RP (freezer: "Unavailable"; vending: sells at the VMC price), no photo, inactive product, empty divisions. Happy
+Hour, NEW and Sold out are not drawn (they depend on the machine and the hour). Chiller mappings get none: CityBox draws
+their menu. Mock only: the freezer's real shop page is Setting/Edit's "Menu on the freezer". Words drawn INSIDE the mock
+screen are the machine's own English and stay unwrapped. Regression coverage: `tests/Feature/ProductMappingMenuPreviewTest.php`.
+
 ## Product filters: active products only, 11 px
 
 Brian, 2026-12-08: every product FILTER dropdown (Dashboard, Dashboard Lite, Stock Count, Stock Count Dashboard, Movements

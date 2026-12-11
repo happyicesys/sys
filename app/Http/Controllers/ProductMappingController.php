@@ -1219,6 +1219,9 @@ class ProductMappingController extends Controller
             // Mapped products with no selling price for the RP the bound Sites sell at (a freezer tile reads
             // "Unavailable"); a closure so the page's partial reloads can ask for it again.
             'missingPrices' => fn () => app(\App\Services\ProductMapping\MissingSellingPrices::class)->forMapping($productMapping),
+            // The mock menu screen (Brian, 2026-12-11): each mapped product's price on every RP, and the RPs the bound
+            // machines' Sites sell at. A closure, so every save's partial reload draws the mock again.
+            'menuPreview' => fn () => app(\App\Services\ProductMapping\MenuPreviewPrices::class)->forMapping($productMapping),
             // Smart freezer: mapped products the AI cannot recognise yet (not trained by the service provider, photos
             // never sent, waiting for approval …) and the same state for each picker option (FreezerAiTrainingStatus).
             'aiTraining' => fn () => app(\App\Services\ProductMapping\FreezerAiTrainingStatus::class)
