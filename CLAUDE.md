@@ -1290,16 +1290,30 @@ superadmin, admin). `App\Services\CashBack\CashBackProgram` is the one rule for 
 one per operator (an HIPL row covers the group), `cash_backs` one code per earning order. Rules that are not obvious:
 - **One program per operator**: Cash Back and the Next-visit Voucher are never both active (`CashBackProgram::conflict`,
   checked on BOTH saves). Turning one off leaves its issued codes / vouchers working.
-- **The code is 12 digits: the sale's MMddHHmm + the machine's 4-digit number** (Brian 2026-12-10: "12 is enough, make
-  it unique, keep the timestamp"; was machine code + yyMMddHHmmss). The number is the machine's id, sent to the board as
-  `machine_no` in its Cash Back settings (a machine id over 9999 earns nothing). The board never prints one minute twice
-  (a second sale in a minute takes the next free minute), so `cash_backs` unique (vend_id, earned_at) is one code; `code`
-  is NOT unique: it has no year and repeats a year later. `CashBackCode::parse` reads it as the latest date not after now
-  + the clock skew, and every search stays inside max_expiry_days. No random part (decision 5): guessing is stopped by
-  the signed, rate-limited machine API (`throttle:cash-back`) and `CashBackLockout`: 5 wrong codes lock that machine's
-  field for 10 minutes (429). A normal voucher code of 12 digits is refused (`CashBackCode::SHAPE`), because the board's
-  one code field routes by that shape (no all-digit voucher code existed in SG, LSH or IDN on 2026-12-10).
-- **Earned from the TRADE's `CB`** {code, cents, cfg} (`CashBackSales::fromTrade`, after the Buy1More hook, never throws,
+- **The code is 6 characters, 0-9 and lowercase letters without i, l, o, u** (Brian 2026-12-11: "6 number-alphabet,
+  no need capital, unique, never clash with our vouchers"; shown "kkk r5q"; typed case-blind, i / l read as 1, o as 0).
+  `CashBackCode::for` = a keyed 4-round Feistel shuffle (HMAC-SHA256, `code_key` = `CASH_BACK_CODE_KEY` or derived from
+  APP_KEY, sent to the board) of the machine's id (`machine_no`, 13 bits: an id over 8191 earns nothing) and the sale
+  minute of the board's wall clock (17 bits, a 91-day cycle). One-to-one, and the board never prints one minute twice,
+  so `cash_backs` unique (vend_id, earned_at) is one code; it repeats only after 91 days, longer than any code lives
+  (max_expiry_days 60). The TRADE carries the minute as `CB.t` (yyyyMMddHHmm) and mark1 makes the code again; one
+  that differs earns nothing. The key keeps neighbouring minutes from giving neighbouring codes; guessing is stopped
+  by the signed, rate-limited machine API (`throttle:cash-back`) and `CashBackLockout`: 5 wrong codes lock that
+  machine's field for 10 minutes (429).
+- **Never the same as a voucher.** The board's one code box ("CashBack or Voucher") asks Cash Back first. A NEW voucher
+  code of 6 letters or digits is refused (`CashBackCode::isVoucherClash`, VoucherController), batch voucher items are 8
+  characters (`VoucherService::getVoucherRunningNumber`, 6 until 2026-12-11), and the live vouchers / batch items that
+  already had that shape (SG 11, IDN 50 on 2026-12-11) go to the board as `blocked_codes` (`CashBackProgram::blockedCodes`,
+  cached 10 min): the board skips such a code like a used minute. A lookup that matches no Cash Back but a voucher
+  answers `voucher` (no wrong-code strike, also while the box is locked) and the board goes on with it as a voucher.
+- **Two levels** (Brian 2026-12-11: "we give more for those who really use it earlier"): level 1 = `percent` /
+  `fixed_cents` for `expiry_days`; level 2 = `percent_2` / `fixed_cents_2` until `expiry_days_2` (0 = one level; must
+  be longer than level 1 and give less, both checked on save). A code keeps both amounts (`balance_cents`,
+  `balance2_cents`) and the end of level 1 (`tier1_until`); `CashBack::valueAt()` is what it takes off now. The board
+  shows both as dollar amounts with their use-by dates, the current one big; the lookup answers `tier`, `tier1_cents`,
+  `tier1_until`, `tier2_cents`. A hold keeps the amount shown (`reserved_cents`), so a TRADE after midnight settles at
+  it. A code given back after a part-failed basket holds the failed share at both levels.
+- **Earned from the TRADE's `CB`** {code, t, cents, cents2, cfg} (`CashBackSales::fromTrade`, after the Buy1More hook, never throws,
   returns at once without the key). QR (a gateway method) or card terminal only; never on an order that spent Cash Back
   (`CBR`). mark1 keeps the amount the screen showed when it is > 0, ≤ half of what was paid and ≤ the cap, else its own
   `rewardFor`. A code over 24 h ahead or 60 days old is written voided (board clock). Expiry = end of the local day N

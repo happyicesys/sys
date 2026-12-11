@@ -17,15 +17,17 @@ use Illuminate\Support\Facades\Log;
  * - QR or card only (cash earns nothing), never on an order that itself spent Cash Back (decision 4: no chains).
  * - The amount: mark1 recomputes it from the saved settings. What the customer was shown stands while it is no more
  *   than half of what was paid and not over the cap (decision 2); anything else is cut to mark1's figure and logged.
- * - The code must be a real sale time + this machine's Cash Back number (its id). A time in the future (more than the allowed skew) or
- *   older than any code can live is a board clock gone wrong: written voided, so staff can still find it.
+ * - The code must be the one CashBackCode gives for this machine and the sale minute the TRADE names (`t`). A time in
+ *   the future (more than the allowed skew) or older than any code can live is a board clock gone wrong: written
+ *   voided, so staff can still find it.
+ * - Level 2 (Brian, 2026-12-11): `cents2`, kept while above 0 and not over level 1, else mark1's own figure.
  * - Once per (machine, order) and once per (machine, sale minute): a TRADE delivered twice writes nothing new.
  */
 final class CashBackIssuer
 {
     public function __construct(private readonly CashBackProgram $program) {}
 
-    /** @param  array{code?: mixed, cents?: mixed, cfg?: mixed}  $cb */
+    /** @param  array{code?: mixed, t?: mixed, cents?: mixed, cents2?: mixed, cfg?: mixed}  $cb */
     public function earn(Vend $vend, VendTransaction $sale, array $cb, bool $orderSpentCashBack): ?CashBack
     {
         $campaign = $this->program->campaignFor($vend);
@@ -56,21 +58,34 @@ final class CashBackIssuer
         if ($amount <= 0) {
             return null;
         }
+        // Level 2 (Brian, 2026-12-11): what the screen showed stands while it is above 0 and no more than level 1.
+        $amount2 = null;
+        if ($campaign->hasLevel2()) {
+            $shown2 = (int) ($cb['cents2'] ?? 0);
+            $amount2 = ($shown2 > 0 && $shown2 <= $amount) ? $shown2 : min($amount, $campaign->reward2For($paid));
+            if ($amount2 !== $shown2) {
+                Log::warning('cash back: the board showed another level-2 amount than mark1 allows', $context + ['shown' => $shown2, 'kept' => $amount2]);
+            }
+            $amount2 = $amount2 > 0 ? $amount2 : null;
+        }
 
+        // The code is the board's sale minute + this machine, shuffled (CashBackCode): mark1 works it out again.
         $code = CashBackCode::clean(isset($cb['code']) ? (string) $cb['code'] : '');
         $tz = $this->program->timezone($vend);
-        $parsed = CashBackCode::parse($code, $tz);
-        if ($parsed === null || $parsed['machine'] !== (int) $vend->id) {
-            Log::warning('cash back: TRADE carries a code that is not this machine\'s', $context + ['code' => $code]);
+        $saleLocal = CashBackCode::saleTime($cb['t'] ?? null, $tz);
+        if ($saleLocal === null || CashBackCode::machineNo((int) $vend->id) === null
+            || ! hash_equals(CashBackCode::for((int) $vend->id, $saleLocal), $code)) {
+            Log::warning('cash back: TRADE carries a code that is not this machine\'s', $context + ['code' => $code, 't' => $cb['t'] ?? null]);
 
             return null;
         }
-        $earnedAt = $parsed['earned_at'];
+        $earnedAt = $saleLocal->copy()->setTimezone((string) config('app.timezone'));
         $now = Carbon::now();
         $skewHours = max(1, (int) config('cash_back.max_clock_skew_hours', 24));
         $tooNew = $earnedAt->gt($now->copy()->addHours($skewHours));
         $tooOld = $earnedAt->lt($now->copy()->subDays((int) config('cash_back.max_expiry_days', 60)));
-        $expiresAt = CashBackProgram::expiresAt($earnedAt, (int) $campaign->expiry_days, $tz);
+        $tier1Until = CashBackProgram::expiresAt($earnedAt, (int) $campaign->expiry_days, $tz);
+        $expiresAt = $amount2 !== null ? CashBackProgram::expiresAt($earnedAt, (int) $campaign->expiry_days_2, $tz) : $tier1Until;
 
         try {
             $row = CashBack::query()->create([
@@ -82,10 +97,13 @@ final class CashBackIssuer
                 'code' => $code,
                 'amount_cents' => $amount,
                 'balance_cents' => $amount,
+                'amount2_cents' => $amount2,
+                'balance2_cents' => $amount2,
                 'paid_cents' => $paid,
                 'pay_rail' => $rail,
                 'earned_at' => $earnedAt,
                 'usable_from' => $earnedAt->copy()->addMinutes(max(0, (int) $campaign->wait_minutes)),
+                'tier1_until' => $amount2 !== null ? $tier1Until : null,
                 'expires_at' => $expiresAt,
                 'status' => ($tooNew || $tooOld) ? CashBack::STATUS_VOIDED : CashBack::STATUS_ACTIVE,
                 'voided_at' => ($tooNew || $tooOld) ? $now : null,

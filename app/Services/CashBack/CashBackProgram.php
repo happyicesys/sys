@@ -148,10 +148,37 @@ final class CashBackProgram
             'max_cents' => $campaign?->max_cents,
             'min_spend_cents' => $campaign?->min_spend_cents,
             'expiry_days' => (int) ($campaign?->expiry_days ?? 0),
+            // Level 2 (Brian, 2026-12-11): a smaller amount for longer. expiry_days_2 0 = none.
+            'percent_2' => (int) ($campaign?->percent_2 ?? 0),
+            'fixed_cents_2' => (int) ($campaign?->fixed_cents_2 ?? 0),
+            'expiry_days_2' => $campaign?->hasLevel2() ? (int) $campaign->expiry_days_2 : 0,
             'wait_minutes' => (int) ($campaign?->wait_minutes ?? 0),
             'cfg' => $campaign?->updated_at?->format('YmdHis'),
-            // The board prints MMddHHmm + this (Brian 2026-12-10), CashBackCode.
+            // The board makes the 6-character code from this, its sale minute and code_key (CashBackCode).
             'machine_no' => $machineNo,
+            'code_key' => CashBackCode::key(),
+            // Live voucher codes a Cash Back code could equal: the board skips them like a used minute.
+            'blocked_codes' => self::blockedCodes(),
         ];
+    }
+
+    /**
+     * Every live voucher or batch voucher code that reads as a Cash Back code once cleaned, cleaned (SG had 11 and
+     * IDN 50 on 2026-12-11, all from before the rule; VoucherController refuses new ones). Cached 10 minutes.
+     *
+     * @return list<string>
+     */
+    public static function blockedCodes(): array
+    {
+        return \Illuminate\Support\Facades\Cache::remember('cash-back:blocked-codes', 600, function () {
+            $today = Carbon::now()->toDateString();
+            $live = fn ($q) => $q->whereNull('vouchers.date_to')->orWhere('vouchers.date_to', '>=', $today);
+            $codes = \Illuminate\Support\Facades\DB::table('vouchers')->where($live)->whereRaw('CHAR_LENGTH(code) = 6')->pluck('code')
+                ->merge(\Illuminate\Support\Facades\DB::table('voucher_items')->join('vouchers', 'vouchers.id', '=', 'voucher_items.voucher_id')
+                    ->where($live)->whereRaw('CHAR_LENGTH(voucher_items.code) = 6')->pluck('voucher_items.code'));
+
+            return $codes->filter(fn ($c) => CashBackCode::isVoucherClash((string) $c))
+                ->map(fn ($c) => CashBackCode::clean((string) $c))->unique()->sort()->values()->all();
+        });
     }
 }

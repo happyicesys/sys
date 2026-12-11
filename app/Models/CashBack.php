@@ -28,8 +28,8 @@ class CashBack extends Model
 
     protected $fillable = [
         'operator_id', 'cash_back_campaign_id', 'vend_id', 'order_id', 'vend_transaction_id', 'code', 'amount_cents',
-        'balance_cents', 'paid_cents', 'pay_rail', 'earned_at', 'usable_from', 'expires_at', 'status',
-        'reserved_vend_id', 'reserved_token', 'reserved_until', 'redeemed_at', 'redeemed_vend_id', 'redeemed_order_id',
+        'balance_cents', 'amount2_cents', 'balance2_cents', 'paid_cents', 'pay_rail', 'earned_at', 'usable_from',
+        'tier1_until', 'expires_at', 'status', 'reserved_vend_id', 'reserved_token', 'reserved_until', 'reserved_cents', 'redeemed_at', 'redeemed_vend_id', 'redeemed_order_id',
         'redeemed_vend_transaction_id', 'used_cents', 'forfeited_cents', 'last_failed_order_id', 'restored_at',
         'voided_at', 'voided_by', 'void_reason',
     ];
@@ -37,6 +37,7 @@ class CashBack extends Model
     protected $casts = [
         'earned_at' => 'datetime',
         'usable_from' => 'datetime',
+        'tier1_until' => 'datetime',
         'expires_at' => 'datetime',
         'reserved_until' => 'datetime',
         'redeemed_at' => 'datetime',
@@ -44,6 +45,9 @@ class CashBack extends Model
         'voided_at' => 'datetime',
         'amount_cents' => 'integer',
         'balance_cents' => 'integer',
+        'amount2_cents' => 'integer',
+        'balance2_cents' => 'integer',
+        'reserved_cents' => 'integer',
         'paid_cents' => 'integer',
         'used_cents' => 'integer',
         'forfeited_cents' => 'integer',
@@ -76,6 +80,18 @@ class CashBack extends Model
             && $this->expires_at->lte($now ?? Carbon::now());
     }
 
+    /** Level 1 still runs at `$now` (a code without level 2 is level 1 until it expires). */
+    public function inLevel1(?CarbonInterface $now = null): bool
+    {
+        return $this->tier1_until === null || $this->tier1_until->gt($now ?? Carbon::now());
+    }
+
+    /** What the code takes off an order at `$now`: level 1's amount, then level 2's (Brian, 2026-12-11). */
+    public function valueAt(?CarbonInterface $now = null): int
+    {
+        return $this->inLevel1($now) ? (int) $this->balance_cents : (int) ($this->balance2_cents ?? 0);
+    }
+
     public function isHeld(?CarbonInterface $now = null): bool
     {
         return $this->status === self::STATUS_RESERVED && $this->reserved_until && $this->reserved_until->gt($now ?? Carbon::now());
@@ -87,7 +103,6 @@ class CashBack extends Model
         return $this->isExpired($now) ? 'expired' : $this->status;
     }
 
-    /** "2031 261208 094532": machine, date, time, as the board prints it. */
     /** Every time the Cash Back page shows (Brian, 2026-12-08): yymmdd hh:ii a, e.g. "261208 05:14 PM". */
     public const SHOWN_AT = 'ymd h:i A';
 
@@ -103,10 +118,9 @@ class CashBack extends Model
         return $at ? \Illuminate\Support\Carbon::instance($at)->setTimezone((string) config('app.timezone'))->format('Y-m-d') : null;
     }
 
+    /** "kkk r5q": the six characters in two threes, as the board shows them (older, longer codes as they are). */
     public static function grouped(string $code): string
     {
-        $t = strlen($code) - 12;
-
-        return $t <= 0 ? $code : substr($code, 0, $t).' '.substr($code, $t, 6).' '.substr($code, $t + 6);
+        return strlen($code) === 6 ? substr($code, 0, 3).' '.substr($code, 3) : $code;
     }
 }

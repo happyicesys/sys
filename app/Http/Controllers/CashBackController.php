@@ -14,6 +14,7 @@ use App\Support\OperatorScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -57,10 +58,30 @@ class CashBackController extends Controller
             'max_cents' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'min_spend_cents' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'expiry_days' => ['required', 'integer', 'min:1', 'max:'.(int) config('cash_back.max_expiry_days', 60)],
+            // Level 2 (Brian, 2026-12-11): less, for longer. 0 days = no level 2.
+            'expiry_days_2' => ['nullable', 'integer', 'min:0', 'max:'.(int) config('cash_back.max_expiry_days', 60)],
+            'percent_2' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'fixed_cents_2' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'wait_minutes' => ['required', 'integer', 'min:0', 'max:1440'],
             'excluded_vend_ids' => ['array'],
             'excluded_vend_ids.*' => ['integer'],
         ]);
+        $days2 = (int) ($data['expiry_days_2'] ?? 0);
+        if ($days2 > 0) {
+            $errors = [];
+            if ($days2 <= (int) $data['expiry_days']) {
+                $errors['expiry_days_2'] = __('Level 2 must run longer than level 1.');
+            }
+            if ($data['reward_type'] === 'percent' && ! (($data['percent_2'] ?? 0) > 0 && $data['percent_2'] < ($data['percent'] ?? 0))) {
+                $errors['percent_2'] = __('Level 2 must give less than level 1.');
+            }
+            if ($data['reward_type'] === 'fixed' && ! (($data['fixed_cents_2'] ?? 0) > 0 && $data['fixed_cents_2'] < ($data['fixed_cents'] ?? 0))) {
+                $errors['fixed_cents_2'] = __('Level 2 must give less than level 1.');
+            }
+            if ($errors !== []) {
+                throw ValidationException::withMessages($errors);
+            }
+        }
         $ownerId = $this->ownerOperatorId();
         if ($data['is_active'] && ($why = CashBackProgram::conflict($ownerId, 'cash_back'))) {
             throw ValidationException::withMessages(['is_active' => $why]);
@@ -71,6 +92,9 @@ class CashBackController extends Controller
             ...$data,
             'percent' => (int) ($data['percent'] ?? $campaign->percent ?? 8),
             'fixed_cents' => (int) ($data['fixed_cents'] ?? $campaign->fixed_cents ?? 100),
+            'expiry_days_2' => $days2,
+            'percent_2' => $data['percent_2'] ?? $campaign->percent_2,
+            'fixed_cents_2' => $data['fixed_cents_2'] ?? $campaign->fixed_cents_2,
             'excluded_vend_ids' => array_values(array_unique(array_map('intval', $data['excluded_vend_ids'] ?? []))),
             'updated_by' => auth()->id(),
         ]);
@@ -173,15 +197,26 @@ class CashBackController extends Controller
 
         return [
             'issued_30d_count' => $base()->where('earned_at', '>=', $since)->count(),
+            // Level 1's amount: the most a code can be worth.
             'issued_30d_cents' => (int) $base()->where('earned_at', '>=', $since)->sum('amount_cents'),
             'used_30d_count' => $base()->where('redeemed_at', '>=', $since)->where('used_cents', '>', 0)->count(),
             'used_30d_cents' => (int) $base()->where('redeemed_at', '>=', $since)->sum('used_cents'),
             'lost_30d_cents' => (int) $base()->where('redeemed_at', '>=', $since)->sum('forfeited_cents')
+                // An expired code had dropped to level 2 by then, when it had one.
                 + (int) $base()->whereIn('status', [CashBack::STATUS_ACTIVE, CashBack::STATUS_RESERVED])
-                    ->whereBetween('expires_at', [$since, $now])->sum('balance_cents'),
+                    ->whereBetween('expires_at', [$since, $now])->sum(DB::raw('CASE WHEN tier1_until IS NULL THEN balance_cents ELSE COALESCE(balance2_cents, 0) END')),
             'outstanding_count' => (clone $open)->count(),
-            'outstanding_cents' => (int) (clone $open)->sum('balance_cents'),
+            // What the open codes take off today: level 1's amount, or level 2's once level 1 has ended.
+            'outstanding_cents' => (int) (clone $open)->sum(DB::raw($this->valueNowSql($now))),
         ];
+    }
+
+    /** CashBack::valueAt() in SQL, for sums. */
+    private function valueNowSql(Carbon $now): string
+    {
+        $at = DB::getPdo()->quote($now->copy()->setTimezone((string) config('app.timezone'))->format('Y-m-d H:i:s'));
+
+        return "CASE WHEN tier1_until IS NULL OR tier1_until > {$at} THEN balance_cents ELSE COALESCE(balance2_cents, 0) END";
     }
 
     private function campaignPayload(CashBackCampaign $c): array
@@ -197,6 +232,9 @@ class CashBackController extends Controller
             'max_cents' => $c->max_cents,
             'min_spend_cents' => $c->min_spend_cents,
             'expiry_days' => $c->expiry_days,
+            'percent_2' => $c->percent_2,
+            'fixed_cents_2' => $c->fixed_cents_2,
+            'expiry_days_2' => (int) $c->expiry_days_2,
             'wait_minutes' => $c->wait_minutes,
             'excluded_vend_ids' => $c->excludedVendIds(),
             'updated_at' => CashBack::shownAt($c->updated_at),

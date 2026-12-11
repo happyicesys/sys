@@ -45,12 +45,12 @@
           </div>
 
           <div v-if="form.reward_type === 'percent'">
-            <label class="block text-sm font-medium text-gray-700">{{ $t('Percent') }}</label>
+            <label class="block text-sm font-medium text-gray-700">{{ $t('Level 1 percent') }}</label>
             <input type="number" min="1" max="50" v-model.number="form.percent" :class="inputClass" :disabled="!canEdit" />
             <p v-if="form.errors.percent" class="text-red-600 text-xs mt-1">{{ form.errors.percent }}</p>
           </div>
           <div v-else>
-            <label class="block text-sm font-medium text-gray-700">{{ $t('Amount per paid order') }}</label>
+            <label class="block text-sm font-medium text-gray-700">{{ $t('Level 1 amount') }}</label>
             <input type="number" min="0" step="0.01" v-model.number="money_.fixed" :class="inputClass" :disabled="!canEdit" />
             <p v-if="form.errors.fixed_cents" class="text-red-600 text-xs mt-1">{{ form.errors.fixed_cents }}</p>
           </div>
@@ -65,10 +65,26 @@
             <input type="number" min="0" step="0.01" v-model="money_.minSpend" :class="inputClass" :placeholder="$t('Any amount')" :disabled="!canEdit" />
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700">{{ $t('Valid for (days)') }}</label>
+            <label class="block text-sm font-medium text-gray-700">{{ $t('Level 1 valid for (days)') }}</label>
             <input type="number" min="1" :max="60" v-model.number="form.expiry_days" :class="inputClass" :disabled="!canEdit" />
             <p class="text-xs text-gray-500 mt-1">{{ expiryHint }}</p>
             <p v-if="form.errors.expiry_days" class="text-red-600 text-xs mt-1">{{ form.errors.expiry_days }}</p>
+          </div>
+          <div v-if="form.reward_type === 'percent'">
+            <label class="block text-sm font-medium text-gray-700">{{ $t('Level 2 percent') }}</label>
+            <input type="number" min="1" max="50" v-model.number="form.percent_2" :class="inputClass" :placeholder="$t('None')" :disabled="!canEdit" />
+            <p v-if="form.errors.percent_2" class="text-red-600 text-xs mt-1">{{ form.errors.percent_2 }}</p>
+          </div>
+          <div v-else>
+            <label class="block text-sm font-medium text-gray-700">{{ $t('Level 2 amount') }}</label>
+            <input type="number" min="0" step="0.01" v-model="money_.fixed2" :class="inputClass" :placeholder="$t('None')" :disabled="!canEdit" />
+            <p v-if="form.errors.fixed_cents_2" class="text-red-600 text-xs mt-1">{{ form.errors.fixed_cents_2 }}</p>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700">{{ $t('Level 2 valid for (days)') }}</label>
+            <input type="number" min="0" :max="60" v-model.number="form.expiry_days_2" :class="inputClass" :disabled="!canEdit" />
+            <p class="text-xs text-gray-500 mt-1">{{ $t('0 = one level only. Less Cash Back, for longer: used early gets more.') }}</p>
+            <p v-if="form.errors.expiry_days_2" class="text-red-600 text-xs mt-1">{{ form.errors.expiry_days_2 }}</p>
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700">{{ $t('Usable after (minutes)') }}</label>
@@ -146,7 +162,7 @@
         <div class="flex flex-wrap items-end gap-3">
           <div>
             <label class="block text-sm font-medium text-gray-700">{{ $t('Code') }}</label>
-            <input type="text" v-model="search.code" :class="inputClass" :placeholder="$t('e.g. 1210 1613 0812')" @keyup.enter="applySearch()" />
+            <input type="text" v-model="search.code" :class="inputClass" :placeholder="$t('e.g. kkk r5q')" @keyup.enter="applySearch()" />
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700">{{ $t('Status') }}</label>
@@ -189,10 +205,11 @@
                 </td>
                 <td class="px-2 py-1 whitespace-nowrap font-mono">{{ groupedCode(c.code) }}</td>
                 <td class="px-2 py-1 whitespace-nowrap text-right">
-                  <div class="font-semibold">{{ money(c.amount_cents) }}</div>
+                  <div class="font-semibold">{{ money(c.amount_cents) }}<span v-if="c.amount2_cents !== null" class="font-normal text-gray-500"> → {{ money(c.amount2_cents) }}</span></div>
                   <div v-if="c.balance_cents !== c.amount_cents && c.status !== 'redeemed'" class="text-xs text-gray-500">{{ $t(':amount left', { amount: money(c.balance_cents) }) }}</div>
                 </td>
                 <td class="px-2 py-1 whitespace-nowrap">
+                  <div v-if="c.tier1_until" class="text-xs text-gray-500">{{ $t('Level 1 until :time', { time: c.tier1_until }) }}</div>
                   <div>{{ c.expires_at }}</div>
                   <div class="text-xs text-gray-500">{{ $t('from :time', { time: c.usable_from }) }}</div>
                 </td>
@@ -283,6 +300,9 @@ const form = useForm({
   max_cents: c?.max_cents ?? null,
   min_spend_cents: c?.min_spend_cents ?? null,
   expiry_days: c?.expiry_days ?? 5,
+  percent_2: c?.percent_2 ?? null,
+  fixed_cents_2: c?.fixed_cents_2 ?? null,
+  expiry_days_2: c?.expiry_days_2 ?? 0,
   wait_minutes: c?.wait_minutes ?? 10,
   excluded_vend_ids: c?.excluded_vend_ids ?? [],
 })
@@ -291,6 +311,7 @@ const toMajor = (cents) => (cents === null || cents === undefined ? '' : cents /
 const toCents = (major) => (major === '' || major === null || major === undefined ? null : Math.round(Number(major) * 100))
 const money_ = reactive({
   fixed: toMajor(form.fixed_cents),
+  fixed2: toMajor(form.fixed_cents_2),
   max: toMajor(form.max_cents),
   minSpend: toMajor(form.min_spend_cents),
 })
@@ -307,12 +328,27 @@ function rewardFor(paid) {
   if (cap !== null) r = Math.min(r, cap)
   return Math.min(paid, Math.max(0, r))
 }
+// The same rule as CashBackCampaign::reward2For: level 2, capped the same way, never above level 1.
+function reward2For(paid) {
+  const one = rewardFor(paid)
+  if (one <= 0 || !((Number(form.expiry_days_2) || 0) > (Number(form.expiry_days) || 0))) return 0
+  let r = form.reward_type === 'fixed'
+    ? Math.max(0, toCents(money_.fixed2) ?? 0)
+    : Math.floor((paid * (Number(form.percent_2) || 0) + 50) / 100)
+  const cap = form.reward_type === 'fixed' ? null : toCents(money_.max)
+  if (cap !== null) r = Math.min(r, cap)
+  return Math.min(one, Math.max(0, r))
+}
 const example = computed(() => {
   const paid = props.currency.hidden ? 2000000 : 2000
   const earned = rewardFor(paid)
-  return earned > 0
-    ? t('A :paid purchase earns :earned.', { paid: money(paid), earned: money(earned) })
-    : t('A :paid purchase earns nothing (under the minimum).', { paid: money(paid) })
+  const earned2 = reward2For(paid)
+  if (earned <= 0) return t('A :paid purchase earns nothing (under the minimum).', { paid: money(paid) })
+  return earned2 > 0
+    ? t('A :paid purchase earns :earned if used within :days days, or :earned2 within :days2 days.', {
+      paid: money(paid), earned: money(earned), days: form.expiry_days, earned2: money(earned2), days2: form.expiry_days_2,
+    })
+    : t('A :paid purchase earns :earned.', { paid: money(paid), earned: money(earned) })
 })
 
 const expiryHint = computed(() => {
@@ -322,13 +358,15 @@ const expiryHint = computed(() => {
     : t('Earned today: usable until the end of the day :days days from now.', { days })
 })
 
-/** "1210 1613 0812": date, time, machine number, as the board prints it (Brian 2026-12-10). */
-const groupedCode = (code) => (/^[0-9]{12}$/.test(code ?? '') ? `${code.slice(0, 4)} ${code.slice(4, 8)} ${code.slice(8)}` : code)
+/** "kkk r5q": the six characters in two threes, as the board shows them (Brian 2026-12-11). */
+const groupedCode = (code) => (/^[0-9a-z]{6}$/.test(code ?? '') ? `${code.slice(0, 3)} ${code.slice(3)}` : code)
 
 const search = ref({ code: props.filters.code ?? '', status: props.filters.status ?? '' })
 
 function save() {
   form.fixed_cents = toCents(money_.fixed) ?? 0
+  form.fixed_cents_2 = toCents(money_.fixed2)
+  form.percent_2 = form.percent_2 === '' ? null : form.percent_2
   form.max_cents = toCents(money_.max)
   form.min_spend_cents = toCents(money_.minSpend)
   form.excluded_vend_ids = selectedExcludedVends.value.map(m => m.id ?? m)

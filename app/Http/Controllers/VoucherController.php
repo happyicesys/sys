@@ -5,10 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Resources\OperatorResource;
 use App\Http\Resources\ProductResource;
 use App\Http\Resources\VendResource;
-use App\Http\Resources\VoucherResource;
-use App\Http\Resources\VoucherApiResource;
 use App\Http\Resources\VoucherCheckingApiResource;
-use App\Http\Resources\VoucherItemApiResource;
+use App\Http\Resources\VoucherResource;
 use App\Models\Operator;
 use App\Models\Product;
 use App\Models\Vend;
@@ -29,7 +27,7 @@ class VoucherController extends Controller
 
     public function __construct()
     {
-        $this->voucherService = new VoucherService();
+        $this->voucherService = new VoucherService;
     }
 
     public function index(Request $request)
@@ -92,7 +90,7 @@ class VoucherController extends Controller
     {
         $voucher = Voucher::find($id);
 
-        if (!$voucher) {
+        if (! $voucher) {
             return response([
                 'status_code' => 404,
                 'message' => __('Voucher not found'),
@@ -187,7 +185,7 @@ class VoucherController extends Controller
         $dcvendUserID = $request->dcvend_user_id ?? null;
         $vendCode = $request->vend_code;
 
-        if (!$codes) {
+        if (! $codes) {
             return [];
         }
 
@@ -222,7 +220,7 @@ class VoucherController extends Controller
         $vendCode = $request->vend_code;
         $vend = Vend::bareCode($vendCode)->first();
 
-        if (!$code || !$vend) {
+        if (! $code || ! $vend) {
             return response([
                 'status_code' => 400,
                 'message' => 'Parameters missing or invalid machine',
@@ -250,7 +248,7 @@ class VoucherController extends Controller
                         'max_promo_value' => null,
                         'qty' => 1,
                         'value' => null,
-                        'matrix' => []
+                        'matrix' => [],
                     ],
                 ], 200);
             }
@@ -266,7 +264,7 @@ class VoucherController extends Controller
                 ->whereIn('code', $codeArr)
                 ->first();
 
-            if (!$voucher) {
+            if (! $voucher) {
                 $voucher = VoucherItem::with(['voucher.vends', 'voucher'])
                     ->whereIn('code', $codeArr)
                     ->first();
@@ -275,7 +273,7 @@ class VoucherController extends Controller
                 $isSameCode = true;
             }
 
-            if (!$voucher) {
+            if (! $voucher) {
                 return response([
                     'status_code' => 400,
                     'message' => 'Voucher not found',
@@ -302,7 +300,7 @@ class VoucherController extends Controller
                     return $allowedVend->id == $vend->id;
                 });
 
-                if (!$isAllowedVend) {
+                if (! $isAllowedVend) {
                     return response([
                         'status_code' => 400,
                         'message' => 'Voucher not valid for this machine (machine mismatch)',
@@ -417,7 +415,12 @@ class VoucherController extends Controller
 
         if ($request->is_batch_code) {
             $validatedRequest = $request->validate([
-                'code' => ['nullable', 'string', 'max:255', 'not_regex:'.\App\Services\CashBack\CashBackCode::SHAPE],
+                'code' => ['nullable', 'string', 'max:255', function ($attribute, $value, $fail) {
+                    // 6 letters or digits can read as a Cash Back code (CashBackCode, Brian 2026-12-11): the board asks Cash Back first.
+                    if (\App\Services\CashBack\CashBackCode::isVoucherClash((string) $value)) {
+                        $fail(__('6 letters or digits are kept for Cash Back codes. Use 5, or 7 or more.'));
+                    }
+                }],
                 'date_from' => 'required|date',
                 'date_to' => 'required|date',
                 'dcvend_member_type' => 'nullable|string|max:255',
@@ -439,11 +442,15 @@ class VoucherController extends Controller
                 'valid_unit' => 'nullable|string|max:255',
                 'value' => 'nullable|numeric|min:0',
                 'vends' => 'nullable|array',
-            ], ['code.not_regex' => __('Codes of 13 to 18 digits are kept for Cash Back. Use letters, or fewer digits.')]);
+            ]);
         } else {
             $validatedRequest = $request->validate([
-                // 12 digits is a Cash Back code's shape: the board's one code field routes by it (2026-12-10).
-                'code' => ['required', 'string', 'max:255', 'unique:App\Models\Voucher,code', 'not_regex:'.\App\Services\CashBack\CashBackCode::SHAPE],
+                'code' => ['required', 'string', 'max:255', 'unique:App\Models\Voucher,code', function ($attribute, $value, $fail) {
+                    // 6 letters or digits can read as a Cash Back code (CashBackCode, Brian 2026-12-11): the board asks Cash Back first.
+                    if (\App\Services\CashBack\CashBackCode::isVoucherClash((string) $value)) {
+                        $fail(__('6 letters or digits are kept for Cash Back codes. Use 5, or 7 or more.'));
+                    }
+                }],
                 'date_from' => 'required|date',
                 'date_to' => 'required|date',
                 'dcvend_member_type' => 'nullable|string|max:255',
@@ -466,7 +473,7 @@ class VoucherController extends Controller
                 'valid_unit' => 'nullable|string|max:255',
                 'value' => 'nullable|numeric|min:0',
                 'vends' => 'nullable|array',
-            ], ['code.not_regex' => __('Codes of 13 to 18 digits are kept for Cash Back. Use letters, or fewer digits.')]);
+            ]);
         }
 
         // dd($validatedRequest, $request->all());
@@ -490,7 +497,7 @@ class VoucherController extends Controller
     {
         $voucher = Voucher::find($id);
 
-        if (!$voucher) {
+        if (! $voucher) {
             return response([
                 'status_code' => 404,
                 'message' => __('Voucher not found'),
@@ -513,13 +520,10 @@ class VoucherController extends Controller
             'response_json' => 'nullable|json',
         ]);
 
-
         $voucher->update($validatedRequest);
 
         // $this->voucherService->syncVoucherItems($voucher);
 
         return redirect()->route('vouchers.edit', ['id' => $voucher->id])->with('success', __('Voucher updated successfully'));
     }
-
-
 }

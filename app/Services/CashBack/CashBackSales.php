@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Log;
  * Where a TRADE meets the Cash Back ledger. The big board (app `cash_back.min_vending_apk_version`+) adds top-level
  * blocks to a touchscreen order's TRADE:
  *
- *   earned: "CB":  {"code":"2031261208094532","cents":160,"cfg":"20261208093000"}
+ *   earned: "CB":  {"code":"kkkr5q","t":"202612111513","cents":300,"cents2":120,"cfg":"20261208093000"}
  *   spent:  "CBR": {"id":<cash back id>,"token":"…","used":<cents taken off>,"lost":<cents left unused>}
  *
  * Money: the sale row already holds what was paid after Cash Back (`amount`), so sales and GP need nothing here.

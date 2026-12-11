@@ -27,6 +27,11 @@ class CashBackResource extends JsonResource
             'paid_cents' => $this->paid_cents,
             'amount_cents' => $this->amount_cents,
             'balance_cents' => $this->balance_cents,
+            // Level 2 (Brian, 2026-12-11): the smaller amount after level 1 ends; null = one level.
+            'amount2_cents' => $this->amount2_cents,
+            'balance2_cents' => $this->balance2_cents,
+            'tier1_until' => CashBack::shownAt($this->tier1_until),
+            'value_now_cents' => $this->valueAt(),
             'used_cents' => $this->used_cents,
             'forfeited_cents' => $this->forfeited_cents,
             'usable_from' => CashBack::shownAt($this->usable_from),

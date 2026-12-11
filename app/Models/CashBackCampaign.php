@@ -17,8 +17,9 @@ class CashBackCampaign extends Model
     public const TYPE_FIXED = 'fixed';
 
     protected $fillable = [
-        'name', 'operator_id', 'is_active', 'is_redeem_enabled', 'reward_type', 'percent', 'fixed_cents', 'max_cents',
-        'min_spend_cents', 'expiry_days', 'wait_minutes', 'excluded_vend_ids', 'created_by', 'updated_by',
+        'name', 'operator_id', 'is_active', 'is_redeem_enabled', 'reward_type', 'percent', 'fixed_cents', 'percent_2',
+        'fixed_cents_2', 'max_cents', 'min_spend_cents', 'expiry_days', 'expiry_days_2', 'wait_minutes',
+        'excluded_vend_ids', 'created_by', 'updated_by',
     ];
 
     protected $casts = [
@@ -26,9 +27,12 @@ class CashBackCampaign extends Model
         'is_redeem_enabled' => 'boolean',
         'percent' => 'integer',
         'fixed_cents' => 'integer',
+        'percent_2' => 'integer',
+        'fixed_cents_2' => 'integer',
         'max_cents' => 'integer',
         'min_spend_cents' => 'integer',
         'expiry_days' => 'integer',
+        'expiry_days_2' => 'integer',
         'wait_minutes' => 'integer',
         'excluded_vend_ids' => 'array',
     ];
@@ -62,5 +66,33 @@ class CashBackCampaign extends Model
         }
 
         return min($paidCents, max(0, $reward));
+    }
+
+    /** Level 2 is on: a smaller reward for a longer time (Brian, 2026-12-11). */
+    public function hasLevel2(): bool
+    {
+        return (int) $this->expiry_days_2 > (int) $this->expiry_days;
+    }
+
+    /**
+     * What the same order is worth after level 1 has ended: the level-2 percent or amount, capped the same way and
+     * never above level 1. 0 = no level 2.
+     */
+    public function reward2For(int $paidCents): int
+    {
+        $level1 = $this->rewardFor($paidCents);
+        if (! $this->hasLevel2() || $level1 <= 0) {
+            return 0;
+        }
+        if ($this->reward_type === self::TYPE_FIXED) {
+            $reward = max(0, (int) $this->fixed_cents_2);
+        } else {
+            $reward = intdiv($paidCents * max(0, (int) $this->percent_2) + 50, 100);
+            if ($this->max_cents !== null) {
+                $reward = min($reward, (int) $this->max_cents);
+            }
+        }
+
+        return min($level1, max(0, $reward));
     }
 }

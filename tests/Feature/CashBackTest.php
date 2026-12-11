@@ -26,6 +26,7 @@ use App\Services\VendTransactionService;
 use Database\Seeders\RolePermissionSyncSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
@@ -121,10 +122,12 @@ class CashBackTest extends TestCase
         return VendTransaction::withoutGlobalScopes()->where('order_id', $orderId)->first();
     }
 
-    /** The code a board prints for a sale at MMddHHmm on `$vend` (Brian 2026-12-10). */
-    private function cb(Vend $vend, string $mdHi): string
+    /** The code and sale minute a board puts in the TRADE's CB for a sale at MMddHHmm 2026 on `$vend` (Brian 2026-12-11). */
+    private function cb(Vend $vend, string $mdHi): array
     {
-        return $mdHi.str_pad((string) $vend->id, 4, '0', STR_PAD_LEFT);
+        $t = '2026'.$mdHi;
+
+        return ['code' => CashBackCode::for($vend->id, Carbon::createFromFormat('YmdHi', $t, 'Asia/Singapore')), 't' => $t];
     }
 
     private function signed(string $method, string $path, array $body = [])
@@ -174,26 +177,40 @@ class CashBackTest extends TestCase
         $this->assertSame(100, $issuer->settle(150, 100, 2000, 100)); // over the cap
         $this->assertSame(160, $issuer->settle(0, 160, 2000, null));
 
-        // 12 digits: MMddHHmm + the machine's 4-digit number (its id), Brian 2026-12-10.
-        $this->assertSame('120813300812', CashBackCode::for(812, Carbon::parse('2026-12-08 13:30:59', 'Asia/Singapore')));
-        $this->assertSame('0812', CashBackCode::machineNo(812));
-        $this->assertNull(CashBackCode::machineNo(10000));
-        $parsed = CashBackCode::parse('120813300812', 'Asia/Singapore');
-        $this->assertSame(812, $parsed['machine']);
-        $this->assertSame('2026-12-08 13:30:00', $parsed['earned_at']->copy()->setTimezone('Asia/Singapore')->format('Y-m-d H:i:s'));
-        // No year in the code: the latest date not after now + a day. 9 Dec is tomorrow (this year), 10 Dec last year.
-        $this->assertSame('2026-12-09', CashBackCode::parse('120910000812', 'Asia/Singapore')['earned_at']->copy()->setTimezone('Asia/Singapore')->format('Y-m-d'));
-        $this->assertSame('2025-12-10', CashBackCode::parse('121010000812', 'Asia/Singapore')['earned_at']->copy()->setTimezone('Asia/Singapore')->format('Y-m-d'));
-        // New Year: a code from 31 Dec read on 2 Jan is last year's.
-        $this->assertSame('2026-12-31 23:59', CashBackCode::parse('123123590812', 'Asia/Singapore', Carbon::parse('2027-01-02 09:00', 'Asia/Singapore'))['earned_at']->copy()->setTimezone('Asia/Singapore')->format('Y-m-d H:i'));
-        // 29 Feb only in a leap year: read in 2028 it is 2028's.
-        $this->assertSame('2028-02-29', CashBackCode::parse('022912000812', 'Asia/Singapore', Carbon::parse('2028-03-01 09:00', 'Asia/Singapore'))['earned_at']->copy()->setTimezone('Asia/Singapore')->format('Y-m-d'));
-        $this->assertNull(CashBackCode::parse('130813300812', 'Asia/Singapore')); // month 13
-        $this->assertNull(CashBackCode::parse('120813600812', 'Asia/Singapore')); // minute 60
-        $this->assertNull(CashBackCode::parse('120813300000', 'Asia/Singapore')); // no machine 0
-        $this->assertNull(CashBackCode::parse('2245261208133000', 'Asia/Singapore')); // the old 16-digit code
-        $this->assertNull(CashBackCode::parse('ABC813300812', 'Asia/Singapore'));
-        $this->assertSame('120813300812', CashBackCode::clean('1208 1330-0812'));
+        // 6 characters (Brian 2026-12-11): a keyed shuffle of the machine and its sale minute. The same vector as the
+        // board's Java test, so the two sides make the same code.
+        $key = '000102030405060708090a0b0c0d0e0f';
+        $this->assertSame('kkkr5q', CashBackCode::for(1357, Carbon::parse('2026-12-11 15:13:40', 'Asia/Singapore'), $key));
+        $this->assertSame('1g3e4y', CashBackCode::for(1357, Carbon::parse('2026-12-11 15:14', 'Asia/Singapore'), $key));
+        $this->assertSame('gcyefx', CashBackCode::for(1358, Carbon::parse('2026-12-11 15:13', 'Asia/Singapore'), $key));
+        // 91 days later the same minute of the cycle comes round: the same code, long after the first one expired.
+        $this->assertSame('kkkr5q', CashBackCode::for(1357, Carbon::parse('2026-12-11 15:13', 'Asia/Singapore')->addMinutes(131072), $key));
+        $this->assertSame(1357, CashBackCode::machineNo(1357));
+        $this->assertNull(CashBackCode::machineNo(8192));
+        // One-to-one: a day of every minute on two machines gives no code twice.
+        $seen = [];
+        foreach ([1, 8191] as $machine) {
+            for ($m = 0; $m < 1440; $m++) {
+                $seen[CashBackCode::for($machine, Carbon::parse('2026-12-11 00:00', 'UTC')->addMinutes($m), $key)] = true;
+            }
+        }
+        $this->assertCount(2880, $seen);
+        // What the customer types: case-blind, spaces gone, i / l read as 1, o as 0.
+        $this->assertSame('kkkr5q', CashBackCode::clean('KKK R5Q'));
+        $this->assertSame('1100ab', CashBackCode::clean('Il-O0ab'));
+        $this->assertTrue(CashBackCode::isShape('kkkr5q'));
+        $this->assertFalse(CashBackCode::isShape('kkkr5u')); // u is never used
+        $this->assertFalse(CashBackCode::isShape('kkkr5'));
+        // A voucher code that could pass for one is a clash; 5 or 7+ characters, or a u, is not.
+        $this->assertTrue(CashBackCode::isVoucherClash('HAPPY8'));
+        $this->assertTrue(CashBackCode::isVoucherClash('DJGIFT')); // i reads as 1
+        $this->assertFalse(CashBackCode::isVoucherClash('HAPPYU'));
+        $this->assertFalse(CashBackCode::isVoucherClash('XMAS2026'));
+        $this->assertFalse(CashBackCode::isVoucherClash('SAVE5'));
+        $this->assertFalse(CashBackCode::isVoucherClash('AB-123'));
+        $this->assertSame('2026-12-11 15:13', CashBackCode::saleTime('202612111513', 'Asia/Singapore')->format('Y-m-d H:i'));
+        $this->assertNull(CashBackCode::saleTime('202613111513', 'Asia/Singapore'));
+        $this->assertNull(CashBackCode::saleTime('1210151313', 'Asia/Singapore'));
     }
 
     public function test_a_card_trade_earns_one_code_once(): void
@@ -202,7 +219,7 @@ class CashBackTest extends TestCase
         $vend = $this->vending(2245);
         $this->campaign();
 
-        $cb = ['code' => $this->cb($vend, '12081330'), 'cents' => 160, 'cfg' => '20261208093000'];
+        $cb = [...$this->cb($vend, '12081330'), 'cents' => 160, 'cfg' => '20261208093000'];
         $sale = $this->trade($vend, 'E1', ['CB' => $cb]);
         $this->trade($vend, 'E1', ['CB' => $cb]); // the outbox delivering it again
 
@@ -227,27 +244,27 @@ class CashBackTest extends TestCase
         $this->campaign();
 
         // Cash earns nothing.
-        $this->trade($vend, 'C1', ['PAY_TYPE' => 3, 'CB' => ['code' => $this->cb($vend, '12081330'), 'cents' => 160]]);
+        $this->trade($vend, 'C1', ['PAY_TYPE' => 3, 'CB' => [...$this->cb($vend, '12081330'), 'cents' => 160]]);
         // A code that is not this machine's.
-        $this->trade($vend, 'C2', ['CB' => ['code' => '120813319999', 'cents' => 160]]);
+        $this->trade($vend, 'C2', ['CB' => ['code' => 'zzzzzz', 't' => '202612081331', 'cents' => 160]]);
         $this->assertSame(0, CashBack::count());
 
         // Shown more than half of what was paid: cut to mark1's 8%.
-        $this->trade($vend, 'C3', ['CB' => ['code' => $this->cb($vend, '12081332'), 'cents' => 1500]]);
+        $this->trade($vend, 'C3', ['CB' => [...$this->cb($vend, '12081332'), 'cents' => 1500]]);
         $this->assertSame(160, CashBack::where('order_id', 'C3')->value('amount_cents'));
 
         // A board clock two days ahead (read as last year), or months back: written voided so staff can still find it.
-        $this->trade($vend, 'C4', ['CB' => ['code' => $this->cb($vend, '12101330'), 'cents' => 160]]);
-        $this->trade($vend, 'C5', ['CB' => ['code' => $this->cb($vend, '09011330'), 'cents' => 160]]);
+        $this->trade($vend, 'C4', ['CB' => [...$this->cb($vend, '12101330'), 'cents' => 160]]);
+        $this->trade($vend, 'C5', ['CB' => [...$this->cb($vend, '09011330'), 'cents' => 160]]);
         $this->assertSame('voided', CashBack::where('order_id', 'C4')->value('status'));
         $this->assertSame('voided', CashBack::where('order_id', 'C5')->value('status'));
 
         // Two orders, one code: the board moves a second sale in a minute to the next free minute, so a clash is a
         // board fault: the first order keeps the code, the second earns nothing.
-        $this->trade($vend, 'C6', ['CB' => ['code' => $this->cb($vend, '12081340'), 'cents' => 160]]);
-        $this->trade($vend, 'C7', ['CB' => ['code' => $this->cb($vend, '12081340'), 'cents' => 160]]);
-        $this->assertSame(1, CashBack::where('code', $this->cb($vend, '12081340'))->count());
-        $this->assertSame('C6', CashBack::where('code', $this->cb($vend, '12081340'))->value('order_id'));
+        $this->trade($vend, 'C6', ['CB' => [...$this->cb($vend, '12081340'), 'cents' => 160]]);
+        $this->trade($vend, 'C7', ['CB' => [...$this->cb($vend, '12081340'), 'cents' => 160]]);
+        $this->assertSame(1, CashBack::where('code', $this->cb($vend, '12081340')['code'])->count());
+        $this->assertSame('C6', CashBack::where('code', $this->cb($vend, '12081340')['code'])->value('order_id'));
     }
 
     public function test_lookup_answers_and_five_wrong_codes_lock_the_machine(): void
@@ -276,9 +293,9 @@ class CashBackTest extends TestCase
 
         // Four wrong guesses answer not found; the fifth locks the field for 10 minutes, good codes included.
         foreach (range(1, 4) as $i) {
-            $this->signed('POST', $path, ['code' => sprintf('12081330%04d', 9000 + $i)])->assertStatus(422)->assertJsonPath('error', 'not_found');
+            $this->signed('POST', $path, ['code' => 'zzzzz'.$i])->assertStatus(422)->assertJsonPath('error', 'not_found');
         }
-        $this->signed('POST', $path, ['code' => '120813309009'])->assertStatus(429)->assertJsonPath('error', 'locked');
+        $this->signed('POST', $path, ['code' => 'zzzzz9'])->assertStatus(429)->assertJsonPath('error', 'locked');
         $this->signed('POST', $path, ['code' => $ok->code])->assertStatus(429)->assertJsonPath('error', 'locked');
         // Another machine is not locked.
         $this->signed('POST', '/api/v1/vends/2246/cash-backs/lookup', ['code' => $ok->code])->assertOk();
@@ -297,9 +314,10 @@ class CashBackTest extends TestCase
         $this->signed('GET', '/api/v1/vends/2245/cash-back')->assertOk()
             ->assertJsonPath('earn', true)->assertJsonPath('redeem', true)->assertJsonPath('percent', 8)
             ->assertJsonPath('expiry_days', 5)->assertJsonPath('wait_minutes', 10)
-            ->assertJsonPath('machine_no', str_pad((string) Vend::where('code', '2245')->value('id'), 4, '0', STR_PAD_LEFT));
+            ->assertJsonPath('machine_no', (int) Vend::where('code', '2245')->value('id'))
+            ->assertJsonPath('expiry_days_2', 0)->assertJsonPath('code_key', CashBackCode::key());
         $this->signed('GET', '/api/v1/vends/2301/cash-back')->assertOk()->assertJsonPath('earn', false)->assertJsonPath('redeem', false);
-        $this->signed('POST', '/api/v1/vends/2301/cash-backs/lookup', ['code' => '120813300001'])->assertStatus(422)->assertJsonPath('error', 'not_available');
+        $this->signed('POST', '/api/v1/vends/2301/cash-backs/lookup', ['code' => 'abcdef'])->assertStatus(422)->assertJsonPath('error', 'not_available');
 
         // Earning off keeps redeeming on (issued codes still work).
         $campaign->update(['is_active' => false]);
@@ -341,7 +359,7 @@ class CashBackTest extends TestCase
         $a = $this->code($vend, '2026-12-08 13:00:00', ['status' => 'reserved', 'reserved_vend_id' => $vend->id, 'reserved_token' => 'TA', 'reserved_until' => now()->addMinutes(10)]);
         $sale = $this->trade($vend, 'S1', ['PAY_TYPE' => 10, 'Price' => '0.00', 'transf_info' => [['SId' => 11, 'SErr' => 0, 'Price' => 0]],
             'CBR' => ['id' => $a->id, 'token' => 'TA', 'used' => 100, 'lost' => 60],
-            'CB' => ['code' => $this->cb($vend, '12081359'), 'cents' => 8]]);
+            'CB' => [...$this->cb($vend, '12081359'), 'cents' => 8]]);
         $a->refresh();
         $this->assertSame('redeemed', $a->status);
         $this->assertSame(100, $a->used_cents);
@@ -432,7 +450,7 @@ class CashBackTest extends TestCase
         ])->assertSessionHasErrors('is_active');
 
         // A normal voucher code of the Cash Back shape is refused; letters are fine.
-        $this->post('/vouchers/store', ['code' => '120813300001', 'date_from' => '2026-12-08', 'date_to' => '2026-12-31'])
+        $this->post('/vouchers/store', ['code' => 'HAPPY9', 'date_from' => '2026-12-08', 'date_to' => '2026-12-31'])
             ->assertSessionHasErrors('code');
         $this->post('/vouchers/store', ['code' => 'XMAS2026', 'date_from' => '2026-12-08', 'date_to' => '2026-12-31'])
             ->assertSessionDoesntHaveErrors('code');
@@ -443,8 +461,8 @@ class CashBackTest extends TestCase
         $this->operator(1, 'HIPL');
         $vend = $this->vending(2245);
         $this->campaign();
-        $saleA = $this->trade($vend, 'R1', ['CB' => ['code' => $this->cb($vend, '12081330'), 'cents' => 160]]);
-        $saleB = $this->trade($vend, 'R2', ['CB' => ['code' => $this->cb($vend, '12081331'), 'cents' => 160]]);
+        $saleA = $this->trade($vend, 'R1', ['CB' => [...$this->cb($vend, '12081330'), 'cents' => 160]]);
+        $saleB = $this->trade($vend, 'R2', ['CB' => [...$this->cb($vend, '12081331'), 'cents' => 160]]);
         CashBack::where('order_id', 'R2')->update(['used_cents' => 100, 'balance_cents' => 60]);
 
         app(CashBackSales::class)->voidForRefundedSale($saleA, 'omise_manual');
@@ -506,5 +524,108 @@ class CashBackTest extends TestCase
         $tech = User::factory()->create(['operator_id' => 1]);
         $tech->assignRole('technician');
         $this->actingAs($tech)->get('/cash-backs')->assertForbidden();
+    }
+
+    public function test_two_levels_more_if_used_early_less_until_the_end(): void
+    {
+        $this->operator(1, 'HIPL');
+        $vend = $this->vending(2245);
+        $this->campaign(1, ['percent' => 15, 'expiry_days' => 3, 'percent_2' => 6, 'expiry_days_2' => 7]);
+
+        // The settings the board reads carry both levels.
+        $this->signed('GET', '/api/v1/vends/2245/cash-back')->assertOk()
+            ->assertJsonPath('percent', 15)->assertJsonPath('expiry_days', 3)
+            ->assertJsonPath('percent_2', 6)->assertJsonPath('expiry_days_2', 7);
+
+        // $20.00 paid on 8 Dec: $3.00 until the end of 11 Dec, then $1.20 until the end of 15 Dec.
+        $this->trade($vend, 'L1', ['CB' => [...$this->cb($vend, '12081330'), 'cents' => 300, 'cents2' => 120]]);
+        $row = CashBack::where('order_id', 'L1')->firstOrFail();
+        $this->assertSame([300, 300, 120, 120], [$row->amount_cents, $row->balance_cents, $row->amount2_cents, $row->balance2_cents]);
+        $this->assertSame('2026-12-11 23:59:59', $row->tier1_until->copy()->setTimezone('Asia/Singapore')->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-15 23:59:59', $row->expires_at->copy()->setTimezone('Asia/Singapore')->format('Y-m-d H:i:s'));
+
+        // A level-2 amount above level 1 is cut to mark1's own 6%.
+        $this->trade($vend, 'L2', ['CB' => [...$this->cb($vend, '12081331'), 'cents' => 300, 'cents2' => 500]]);
+        $this->assertSame(120, CashBack::where('order_id', 'L2')->value('amount2_cents'));
+
+        $path = '/api/v1/vends/2245/cash-backs/lookup';
+        $this->signed('POST', $path, ['code' => strtoupper($row->code)])->assertOk()
+            ->assertJsonPath('cash_back.amount_cents', 300)->assertJsonPath('cash_back.tier', 1)
+            ->assertJsonPath('cash_back.tier1_cents', 300)->assertJsonPath('cash_back.tier2_cents', 120)
+            ->assertJsonPath('cash_back.tier1_until', '2026-12-11 23:59:59')
+            ->assertJsonPath('cash_back.expires_at', '2026-12-15 23:59:59');
+
+        // Held at 23:50 on 11 Dec (level 1): the TRADE after midnight still settles at the $3.00 the customer saw.
+        Carbon::setTestNow(Carbon::parse('2026-12-11 23:50:00', 'Asia/Singapore'));
+        $token = $this->signed('POST', "/api/v1/vends/2245/cash-backs/{$row->id}/reserve", ['code' => $row->code])->assertOk()->json('token');
+        $this->assertSame(300, $row->fresh()->reserved_cents);
+        Carbon::setTestNow(Carbon::parse('2026-12-12 00:05:00', 'Asia/Singapore'));
+        $this->trade($vend, 'L3', ['PAY_TYPE' => 10, 'Price' => '0.00', 'transf_info' => [['SId' => 11, 'SErr' => 0, 'Price' => 0]],
+            'CBR' => ['id' => $row->id, 'token' => $token, 'used' => 300, 'lost' => 0]]);
+        $this->assertSame(['redeemed', 300, 0, 0], [$row->fresh()->status, $row->fresh()->used_cents, $row->fresh()->balance_cents, $row->fresh()->balance2_cents]);
+
+        // The other code, looked up on 12 Dec: level 2, $1.20.
+        $other = CashBack::where('order_id', 'L2')->firstOrFail();
+        $this->signed('POST', $path, ['code' => $other->code])->assertOk()
+            ->assertJsonPath('cash_back.amount_cents', 120)->assertJsonPath('cash_back.tier', 2);
+        // After 15 Dec it is gone.
+        Carbon::setTestNow(Carbon::parse('2026-12-16 09:00:00', 'Asia/Singapore'));
+        $this->signed('POST', $path, ['code' => $other->code])->assertStatus(422)->assertJsonPath('error', 'expired');
+    }
+
+    public function test_level_two_settings_must_give_less_for_longer(): void
+    {
+        $this->operator(1, 'HIPL');
+        $this->seed(RolePermissionSyncSeeder::class);
+        $user = User::factory()->create(['operator_id' => 1]);
+        $user->assignRole('admin');
+        $this->actingAs($user);
+        $settings = ['name' => 'Cash Back', 'is_active' => false, 'is_redeem_enabled' => true, 'reward_type' => 'percent',
+            'percent' => 15, 'expiry_days' => 3, 'wait_minutes' => 10, 'excluded_vend_ids' => []];
+
+        $this->post('/cash-backs/settings', $settings + ['percent_2' => 6, 'expiry_days_2' => 3])->assertSessionHasErrors('expiry_days_2');
+        $this->post('/cash-backs/settings', $settings + ['percent_2' => 20, 'expiry_days_2' => 7])->assertSessionHasErrors('percent_2');
+        $this->post('/cash-backs/settings', $settings + ['percent_2' => 6, 'expiry_days_2' => 7])->assertSessionHasNoErrors();
+        $c = CashBackCampaign::where('operator_id', 1)->firstOrFail();
+        $this->assertSame([6, 7], [$c->percent_2, $c->expiry_days_2]);
+        $this->assertSame(300, $c->rewardFor(2000));
+        $this->assertSame(120, $c->reward2For(2000));
+        // 0 days = one level, as before.
+        $this->post('/cash-backs/settings', $settings + ['expiry_days_2' => 0])->assertSessionHasNoErrors();
+        $this->assertSame(0, CashBackCampaign::where('operator_id', 1)->value('expiry_days_2'));
+        $this->assertSame(0, CashBackCampaign::where('operator_id', 1)->firstOrFail()->reward2For(2000));
+    }
+
+    public function test_cash_back_and_vouchers_never_clash(): void
+    {
+        $this->operator(1, 'HIPL');
+        $vend = $this->vending(2245);
+        $this->campaign();
+        $voucher = fn (string $code, $to) => \App\Models\Voucher::create(['code' => $code, 'name' => $code, 'qty' => 1,
+            'type' => \App\Models\Voucher::TYPE_ITEM, 'date_from' => now()->subDay(), 'date_to' => $to,
+            'status' => \App\Models\Voucher::STATUS_ACTIVE, 'is_batch_code' => false]);
+        $live = $voucher('HAPPY8', now()->addMonth());
+        $voucher('OLDIE1', now()->subDays(2)); // ended: no Cash Back code can reach it any more
+        $voucher('XMAS2026', now()->addMonth()); // 8 characters: never a Cash Back code
+        \App\Models\VoucherItem::create(['voucher_id' => $live->id, 'code' => 'K7M2QX']);
+
+        // The board skips any code a live voucher already has (it takes the next free minute).
+        Cache::forget('cash-back:blocked-codes');
+        $this->signed('GET', '/api/v1/vends/2245/cash-back')->assertOk()->assertJsonPath('blocked_codes', ['happy8', 'k7m2qx']);
+
+        // A voucher keyed into the one code box: no wrong-code strike, the board goes on with it as a voucher.
+        $path = '/api/v1/vends/2245/cash-backs/lookup';
+        foreach (range(1, 6) as $i) {
+            $this->signed('POST', $path, ['code' => 'happy8'])->assertStatus(422)->assertJsonPath('error', 'voucher');
+        }
+        $this->signed('POST', $path, ['code' => 'K7M 2QX'])->assertStatus(422)->assertJsonPath('error', 'voucher');
+        $this->signed('POST', $path, ['code' => 'XMAS2026'])->assertStatus(422)->assertJsonPath('error', 'voucher');
+        $ok = $this->code($vend);
+        $this->signed('POST', $path, ['code' => $ok->code])->assertOk();
+
+        // New batch voucher codes are 8 characters, never the Cash Back shape.
+        $code = app(\App\Services\VoucherService::class)->getVoucherRunningNumber();
+        $this->assertSame(8, strlen($code));
+        $this->assertFalse(CashBackCode::isVoucherClash($code));
     }
 }
