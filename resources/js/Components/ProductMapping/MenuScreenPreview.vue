@@ -96,7 +96,7 @@
                       <img v-if="tile.photo" :src="tile.photo" alt="" loading="lazy" class="h-full w-full object-contain" />
                       <span v-else class="text-[9px] text-gray-400">{{ $t('No photo') }}</span>
                     </div>
-                    <div class="vm-name">{{ tile.name }}</div>
+                    <div class="vm-name" :title="tile.name">{{ tile.name }}</div>
                     <div class="flex items-center justify-between">
                       <span v-if="tile.price !== null" class="vm-price">{{ money(tile.price) }}</span>
                       <span v-else class="vm-noprice">{{ $t('No :rp price, sells at the VMC price', { rp: typeLabel }) }}</span>
@@ -136,7 +136,7 @@
             </span>
           </div>
           <div class="sf-head">
-            <span class="text-[22px] font-bold text-slate-800">Choose your items</span>
+            <span class="text-[18px] font-bold text-slate-800">Choose your items</span>
             <span class="flex items-center gap-4">
               <span class="text-[13px] font-semibold text-slate-600">✕ Cancel</span>
               <span class="sf-cart">🛒 Choose an item</span>
@@ -155,7 +155,7 @@
                           <img v-if="freezerTile(code).photo" :src="freezerTile(code).photo" alt="" loading="lazy" class="h-full w-full object-contain" />
                           <span v-else class="text-[9px] text-gray-400">{{ $t('No photo') }}</span>
                         </div>
-                        <div class="sf-name">{{ freezerTile(code).name }}</div>
+                        <div class="sf-name" :title="freezerTile(code).name">{{ freezerTile(code).name }}</div>
                         <div v-if="freezerTile(code).price !== null" class="sf-price">{{ money(freezerTile(code).price) }}</div>
                         <div v-else class="sf-unavailable">Unavailable</div>
                       </template>
@@ -166,7 +166,7 @@
                       <span class="sf-chip">{{ code }}</span>
                       <template v-if="freezerTile(code)">
                         <div class="sf-half-text">
-                          <div class="sf-name">{{ freezerTile(code).name }}</div>
+                          <div class="sf-name" :title="freezerTile(code).name">{{ freezerTile(code).name }}</div>
                           <div v-if="freezerTile(code).price !== null" class="sf-price">{{ money(freezerTile(code).price) }}</div>
                           <div v-else class="sf-unavailable">Unavailable</div>
                         </div>
@@ -369,15 +369,15 @@ const problems = computed(() => {
 /* Big board touch menu: portrait 9:16, 3 × 3 tiles (fragment_carousel_withrecyclerview). */
 .vm-screen { width: 300px; height: 534px; display: flex; flex-direction: column; background: #f3f4f6; border: 6px solid #111827; border-radius: 14px; overflow: hidden; }
 .vm-status { flex: none; display: flex; justify-content: space-between; background: #000; padding: 2px 6px; font-size: 8px; }
-.vm-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 8px; }
+.vm-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 5px; }
 .vm-cell { min-height: 0; }
-.vm-tile { position: relative; height: 100%; overflow: hidden; display: flex; flex-direction: column; background: #fff; border-radius: 8px; padding: 4px; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
-.vm-chip { position: absolute; top: 4px; left: 4px; z-index: 1; background: #1f2937; color: #fff; font-size: 9px; font-weight: 700; line-height: 1; padding: 2px 4px; border-radius: 4px; }
-.vm-photo { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #f9fafb; border-radius: 6px; overflow: hidden; }
-.vm-name { margin-top: 3px; font-size: 9px; line-height: 1.15; color: #111827; height: 2.3em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.vm-noprice { min-width: 0; font-size: 8px; font-weight: 600; line-height: 1.15; color: #b45309; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.vm-price { font-size: 12px; font-weight: 800; color: #dc2626; }
-.vm-plus { flex: none; width: 16px; height: 16px; border-radius: 9999px; background: #16a34a; color: #fff; font-size: 12px; line-height: 16px; text-align: center; font-weight: 700; }
+.vm-tile { position: relative; height: 100%; overflow: hidden; display: flex; flex-direction: column; background: #fff; border-radius: 7px; padding: 2px 2px 3px; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.vm-chip { position: absolute; top: 3px; left: 3px; z-index: 1; background: rgba(31, 41, 55, .8); color: #fff; font-size: 7px; font-weight: 700; line-height: 1; padding: 1px 3px; border-radius: 3px; }
+.vm-photo { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; border-radius: 5px; overflow: hidden; }
+.vm-name { flex: none; margin-top: 1px; padding: 0 1px; font-size: 7px; line-height: 1.2; color: #111827; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vm-noprice { min-width: 0; font-size: 7px; font-weight: 600; line-height: 1.15; color: #b45309; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.vm-price { font-size: 10px; font-weight: 800; color: #dc2626; line-height: 1.2; }
+.vm-plus { flex: none; width: 13px; height: 13px; border-radius: 9999px; background: #16a34a; color: #fff; font-size: 10px; line-height: 13px; text-align: center; font-weight: 700; }
 .vm-tools { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 2px 8px 6px; }
 .vm-pill { background: #fff; border-radius: 9999px; padding: 2px 8px; font-size: 9px; font-weight: 600; color: #374151; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
 .vm-sort { background: #f59e0b; color: #fff; font-size: 7px; font-weight: 700; padding: 3px 5px; border-radius: 3px; }
@@ -387,30 +387,30 @@ const problems = computed(() => {
 .vm-buy { background: #15803d; color: #fff; border-radius: 6px; padding: 0 12px; font-size: 13px; font-weight: 800; line-height: 26px; }
 
 /* Smart Freezer shop page: landscape 16:9, baskets 1-2-3 left and 4-5-6 right (BrowseScreen). */
-.sf-screen { width: 960px; height: 540px; display: flex; flex-direction: column; background: #f4f7f5; border: 6px solid #111827; border-radius: 14px; overflow: hidden; }
-.sf-status { display: flex; align-items: center; justify-content: space-between; padding: 4px 10px; }
+.sf-screen { width: 1152px; height: 648px; display: flex; flex-direction: column; background: #f4f7f5; border: 6px solid #111827; border-radius: 14px; overflow: hidden; }
+.sf-status { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 3px 10px; }
 .sf-id { background: #fff; border-radius: 9999px; padding: 2px 10px; font-size: 11px; color: #334155; box-shadow: 0 0 0 1px #e2e8f0; }
 .sf-badge { border-radius: 9999px; padding: 2px 8px; font-size: 10px; font-weight: 700; box-shadow: 0 0 0 1px #e2e8f0; }
-.sf-head { display: flex; align-items: center; justify-content: space-between; background: #fff; padding: 6px 14px; }
-.sf-cart { background: #e2e8f0; color: #475569; border-radius: 9999px; padding: 6px 14px; font-size: 13px; font-weight: 700; }
-.sf-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px; padding: 6px; border: 1px solid #cbd5e1; border-radius: 12px; background: #eef4f1; }
-.sf-column { display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 6px; min-height: 0; }
-.sf-basket { display: grid; gap: 4px; min-height: 0; padding: 4px; border: 2px solid #115e59; border-radius: 10px; background: #f8fafc; }
+.sf-head { flex: none; display: flex; align-items: center; justify-content: space-between; background: #fff; padding: 3px 14px; }
+.sf-cart { background: #e2e8f0; color: #475569; border-radius: 9999px; padding: 4px 12px; font-size: 12px; font-weight: 700; }
+.sf-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 6px 6px; padding: 4px; border: 1px solid #cbd5e1; border-radius: 12px; background: #eef4f1; }
+.sf-column { display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 4px; min-height: 0; }
+.sf-basket { display: grid; gap: 3px; min-height: 0; padding: 3px; border: 2px solid #115e59; border-radius: 10px; background: #f8fafc; }
 .sf-slot { min-width: 0; min-height: 0; }
-.sf-tile { position: relative; height: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: stretch; background: #fff; border-radius: 8px; padding: 3px; box-shadow: 0 0 0 1px #e2e8f0; }
-.sf-pair { display: flex; gap: 4px; height: 100%; }
+.sf-tile { position: relative; height: 100%; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: stretch; background: #fff; border-radius: 7px; padding: 2px; box-shadow: 0 0 0 1px #e2e8f0; }
+.sf-pair { display: flex; gap: 3px; height: 100%; }
 .sf-pair-ud { flex-direction: column; }
 .sf-half { flex: 1 1 0; min-width: 0; min-height: 0; }
 .sf-half-ud { flex-direction: row; align-items: center; gap: 2px; }
-.sf-half-ud .sf-half-text { flex: 1; min-width: 0; padding: 10px 0 0 2px; }
+.sf-half-ud .sf-half-text { flex: 1; min-width: 0; padding: 8px 0 0 2px; }
 .sf-half-ud .sf-half-text .sf-name, .sf-half-ud .sf-half-text .sf-price, .sf-half-ud .sf-half-text .sf-unavailable { text-align: left; }
-.sf-half-ud .sf-photo { flex: none; width: 45%; height: 100%; }
+.sf-half-ud .sf-photo { flex: none; width: 60%; height: 100%; }
 .sf-half-lr .sf-photo { order: -1; }
-.sf-chip { position: absolute; top: 3px; left: 3px; z-index: 1; background: #334155; color: #fff; font-size: 8px; font-weight: 700; line-height: 1; padding: 2px 4px; border-radius: 9999px; }
+.sf-chip { position: absolute; top: 2px; left: 2px; z-index: 1; background: rgba(51, 65, 85, .8); color: #fff; font-size: 7px; font-weight: 700; line-height: 1; padding: 1px 3px; border-radius: 9999px; }
 .sf-photo { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; border-radius: 6px; overflow: hidden; }
-.sf-name { margin-top: 2px; text-align: center; font-size: 8.5px; line-height: 1.15; color: #1e293b; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.sf-price { text-align: center; font-size: 12px; font-weight: 800; color: #14532d; line-height: 1.2; }
-.sf-unavailable { text-align: center; font-size: 8px; color: #64748b; line-height: 1.4; }
+.sf-name { flex: none; margin-top: 1px; text-align: center; font-size: 7px; line-height: 1.2; color: #1e293b; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-price { flex: none; text-align: center; font-size: 10px; font-weight: 800; color: #14532d; line-height: 1.15; }
+.sf-unavailable { flex: none; text-align: center; font-size: 7px; color: #64748b; line-height: 1.3; }
 .sf-tile-off { opacity: .55; box-shadow: 0 0 0 2px #f59e0b; }
 .sf-tile-empty { background: transparent; box-shadow: none; border: 1.5px dashed #94a3b8; }
 .sf-empty { margin: auto; font-size: 9px; color: #64748b; }
