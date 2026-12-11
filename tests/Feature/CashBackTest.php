@@ -568,6 +568,11 @@ class CashBackTest extends TestCase
         $other = CashBack::where('order_id', 'L2')->firstOrFail();
         $this->signed('POST', $path, ['code' => $other->code])->assertOk()
             ->assertJsonPath('cash_back.amount_cents', 120)->assertJsonPath('cash_back.tier', 2);
+        // The staff list puts the amount in force in bold.
+        $this->assertSame([2, 120], [
+            (new \App\Http\Resources\CashBackResource($other->fresh()))->resolve()['level_now'],
+            (new \App\Http\Resources\CashBackResource($other->fresh()))->resolve()['value_now_cents'],
+        ]);
         // After 15 Dec it is gone.
         Carbon::setTestNow(Carbon::parse('2026-12-16 09:00:00', 'Asia/Singapore'));
         $this->signed('POST', $path, ['code' => $other->code])->assertStatus(422)->assertJsonPath('error', 'expired');

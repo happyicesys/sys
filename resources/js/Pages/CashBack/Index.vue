@@ -205,7 +205,8 @@
                 </td>
                 <td class="px-2 py-1 whitespace-nowrap font-mono">{{ groupedCode(c.code) }}</td>
                 <td class="px-2 py-1 whitespace-nowrap text-right">
-                  <div class="font-semibold">{{ money(c.amount_cents) }}<span v-if="c.amount2_cents !== null" class="font-normal text-gray-500"> → {{ money(c.amount2_cents) }}</span></div>
+                  <!-- The amount in force now is bold; the other level is grey. -->
+                  <div><span :class="c.level_now === 2 ? 'text-gray-400' : 'font-semibold'">{{ money(c.amount_cents) }}</span><span v-if="c.amount2_cents !== null" class="text-gray-400"> → </span><span v-if="c.amount2_cents !== null" :class="c.level_now === 2 ? 'font-semibold' : 'text-gray-500'">{{ money(c.amount2_cents) }}</span></div>
                   <div v-if="c.balance_cents !== c.amount_cents && c.status !== 'redeemed'" class="text-xs text-gray-500">{{ $t(':amount left', { amount: money(c.balance_cents) }) }}</div>
                 </td>
                 <td class="px-2 py-1 whitespace-nowrap">

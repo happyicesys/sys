@@ -32,6 +32,8 @@ class CashBackResource extends JsonResource
             'balance2_cents' => $this->balance2_cents,
             'tier1_until' => CashBack::shownAt($this->tier1_until),
             'value_now_cents' => $this->valueAt(),
+            // Which level is in force now (2 once level 1 has ended), so the page can put that amount in bold.
+            'level_now' => $this->tier1_until !== null && ! $this->inLevel1() ? 2 : 1,
             'used_cents' => $this->used_cents,
             'forfeited_cents' => $this->forfeited_cents,
             'usable_from' => CashBack::shownAt($this->usable_from),
