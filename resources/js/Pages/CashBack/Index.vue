@@ -162,7 +162,7 @@
         <div class="flex flex-wrap items-end gap-3">
           <div>
             <label class="block text-sm font-medium text-gray-700">{{ $t('Code') }}</label>
-            <input type="text" v-model="search.code" :class="inputClass" :placeholder="$t('e.g. kkk r5q')" @keyup.enter="applySearch()" />
+            <input type="text" v-model="search.code" :class="inputClass" :placeholder="$t('e.g. KKK R5Q')" @keyup.enter="applySearch()" />
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700">{{ $t('Status') }}</label>

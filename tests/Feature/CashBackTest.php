@@ -197,6 +197,7 @@ class CashBackTest extends TestCase
         $this->assertCount(2880, $seen);
         // What the customer types: case-blind, spaces gone, i / l read as 1, o as 0.
         $this->assertSame('kkkr5q', CashBackCode::clean('KKK R5Q'));
+        $this->assertSame('KKK R5Q', \App\Models\CashBack::grouped('kkkr5q')); // shown in capitals, like vouchers
         $this->assertSame('1100ab', CashBackCode::clean('Il-O0ab'));
         $this->assertTrue(CashBackCode::isShape('kkkr5q'));
         $this->assertFalse(CashBackCode::isShape('kkkr5u')); // u is never used

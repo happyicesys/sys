@@ -118,9 +118,12 @@ class CashBack extends Model
         return $at ? \Illuminate\Support\Carbon::instance($at)->setTimezone((string) config('app.timezone'))->format('Y-m-d') : null;
     }
 
-    /** "kkk r5q": the six characters in two threes, as the board shows them (older, longer codes as they are). */
+    /**
+     * "KKK R5Q": the six characters in two threes, in capitals like every voucher code, as the board shows them
+     * (Brian 2026-12-11). Stored lowercase and searched case-blind; older, longer codes as they are.
+     */
     public static function grouped(string $code): string
     {
-        return strlen($code) === 6 ? substr($code, 0, 3).' '.substr($code, 3) : $code;
+        return strlen($code) === 6 ? strtoupper(substr($code, 0, 3).' '.substr($code, 3)) : $code;
     }
 }
