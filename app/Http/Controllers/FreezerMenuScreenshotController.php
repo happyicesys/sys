@@ -19,7 +19,7 @@ class FreezerMenuScreenshotController extends Controller
         return response()->json($shots->summary($vend))->header('Cache-Control', 'no-store');
     }
 
-    /** "Take again": ask the freezer now. */
+    /** "Refresh": ask the freezer now. */
     public function request(Request $request, Vend $vend, FreezerMenuScreenshots $shots): JsonResponse
     {
         $result = $shots->request($vend, $request->user()?->id);
