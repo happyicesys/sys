@@ -81,9 +81,9 @@
             <p v-if="form.errors.fixed_cents_2" class="text-red-600 text-xs mt-1">{{ form.errors.fixed_cents_2 }}</p>
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700">{{ $t('Level 2 valid for (days)') }}</label>
-            <input type="number" min="0" :max="60" v-model.number="form.expiry_days_2" :class="inputClass" :disabled="!canEdit" />
-            <p class="text-xs text-gray-500 mt-1">{{ $t('0 = one level only. Less Cash Back, for longer: used early gets more.') }}</p>
+            <label class="block text-sm font-medium text-gray-700">{{ $t('Level 2 days after level 1') }}</label>
+            <input type="number" min="0" :max="Math.max(0, 60 - (Number(form.expiry_days) || 0))" v-model.number="level2Days" :class="inputClass" :disabled="!canEdit" />
+            <p class="text-xs text-gray-500 mt-1">{{ $t('Counted from the day level 1 ends. 0 = one level only. Used early gets more.') }}</p>
             <p v-if="form.errors.expiry_days_2" class="text-red-600 text-xs mt-1">{{ form.errors.expiry_days_2 }}</p>
           </div>
           <div>
@@ -329,10 +329,14 @@ function rewardFor(paid) {
   if (cap !== null) r = Math.min(r, cap)
   return Math.min(paid, Math.max(0, r))
 }
+// Level 2 is typed as the days AFTER level 1 (Brian 2026-12-11: "3 days" then "4 days", not "7"); the campaign
+// stores the end counted from the sale (expiry_days_2 = expiry_days + these), which the board and lookup read.
+const level2Days = ref((Number(c?.expiry_days_2) || 0) > (Number(c?.expiry_days) || 0)
+  ? Number(c.expiry_days_2) - Number(c.expiry_days) : 0)
 // The same rule as CashBackCampaign::reward2For: level 2, capped the same way, never above level 1.
 function reward2For(paid) {
   const one = rewardFor(paid)
-  if (one <= 0 || !((Number(form.expiry_days_2) || 0) > (Number(form.expiry_days) || 0))) return 0
+  if (one <= 0 || !((Number(level2Days.value) || 0) > 0)) return 0
   let r = form.reward_type === 'fixed'
     ? Math.max(0, toCents(money_.fixed2) ?? 0)
     : Math.floor((paid * (Number(form.percent_2) || 0) + 50) / 100)
@@ -346,8 +350,8 @@ const example = computed(() => {
   const earned2 = reward2For(paid)
   if (earned <= 0) return t('A :paid purchase earns nothing (under the minimum).', { paid: money(paid) })
   return earned2 > 0
-    ? t('A :paid purchase earns :earned if used within :days days, or :earned2 within :days2 days.', {
-      paid: money(paid), earned: money(earned), days: form.expiry_days, earned2: money(earned2), days2: form.expiry_days_2,
+    ? t('A :paid purchase earns :earned if used within :days days, or :earned2 in the :days2 days after.', {
+      paid: money(paid), earned: money(earned), days: form.expiry_days, earned2: money(earned2), days2: level2Days.value,
     })
     : t('A :paid purchase earns :earned.', { paid: money(paid), earned: money(earned) })
 })
@@ -372,6 +376,8 @@ function save() {
   form.max_cents = toCents(money_.max)
   form.min_spend_cents = toCents(money_.minSpend)
   form.excluded_vend_ids = selectedExcludedVends.value.map(m => m.id ?? m)
+  const extra = Number(level2Days.value) || 0
+  form.expiry_days_2 = extra > 0 ? (Number(form.expiry_days) || 0) + extra : 0
   form.post('/cash-backs/settings', { preserveScroll: true })
 }
 
