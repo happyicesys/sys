@@ -32,6 +32,12 @@ final class CashBackProgram
         return (int) config('cash_back.min_vending_apk_version', 999);
     }
 
+    /** @return list<string> the trial list (`CASH_BACK_ONLY_VENDS`): when not empty, no other machine runs Cash Back. */
+    public static function onlyVends(): array
+    {
+        return array_values(array_map('strval', (array) config('cash_back.only_vends', [])));
+    }
+
     /** Null when the board can run Cash Back; otherwise why not, in words for the page. */
     public static function boardReason(Vend $vend): ?string
     {
@@ -40,6 +46,10 @@ final class CashBackProgram
         }
         if ($vend->machine_type !== Vend::MACHINE_TYPE_VENDING_MACHINE) {
             return 'not a touchscreen vending machine';
+        }
+        $only = self::onlyVends();
+        if ($only !== [] && ! in_array((string) $vend->code, $only, true)) {
+            return 'not on the trial list ('.implode(', ', $only).')';
         }
         $reported = $vend->reportedApkVersionDetail();
         if ($reported->deviceType !== null

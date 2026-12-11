@@ -5,6 +5,11 @@ return [
     // PREPAID_VOUCHER_MIN_VENDING_APK): no machine offers or redeems it before then.
     'min_vending_apk_version' => (int) env('CASH_BACK_MIN_VENDING_APK', 999),
 
+    // Trial list (Brian 2026-12-12: "temporarily just allow 2031 and 2003"): machine codes, comma-separated. When set,
+    // ONLY these machines earn or redeem, whatever the app version and settings say. Empty = every machine that
+    // qualifies. Clear it once Cash Back is meant for the whole operator.
+    'only_vends' => array_values(array_filter(array_map('trim', explode(',', (string) env('CASH_BACK_ONLY_VENDS', ''))), 'strlen')),
+
     // A redemption holds its code this long; a TRADE that never comes lets it go back to active.
     'reserve_minutes' => (int) env('CASH_BACK_RESERVE_MINUTES', 15),
 

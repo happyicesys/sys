@@ -20,6 +20,7 @@ use App\Models\VendChannelError;
 use App\Models\VendTransaction;
 use App\Services\CashBack\CashBackCode;
 use App\Services\CashBack\CashBackIssuer;
+use App\Services\CashBack\CashBackProgram;
 use App\Services\CashBack\CashBackSales;
 use App\Services\Vend\MachineNudgePacer;
 use App\Services\VendTransactionService;
@@ -326,6 +327,23 @@ class CashBackTest extends TestCase
 
         // Unsigned is refused.
         $this->getJson('/api/v1/vends/2245/cash-back')->assertStatus(401);
+    }
+
+    public function test_the_trial_list_keeps_every_other_machine_out(): void
+    {
+        $this->operator(1, 'HIPL');
+        $this->vending(2245);
+        $this->vending(2246);
+        $this->campaign();
+        config(['cash_back.only_vends' => ['2246', '2031']]);
+
+        $this->signed('GET', '/api/v1/vends/2245/cash-back')->assertOk()->assertJsonPath('earn', false)->assertJsonPath('redeem', false);
+        $this->signed('POST', '/api/v1/vends/2245/cash-backs/lookup', ['code' => 'abcdef'])->assertStatus(422)->assertJsonPath('error', 'not_available');
+        $this->signed('GET', '/api/v1/vends/2246/cash-back')->assertOk()->assertJsonPath('earn', true)->assertJsonPath('redeem', true);
+        $this->assertStringContainsString('trial list', (string) CashBackProgram::boardReason(Vend::where('code', '2245')->first()));
+
+        config(['cash_back.only_vends' => []]);
+        $this->signed('GET', '/api/v1/vends/2245/cash-back')->assertJsonPath('earn', true);
     }
 
     public function test_reserve_and_release_hold_one_code_for_one_machine(): void
