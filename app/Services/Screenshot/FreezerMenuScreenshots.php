@@ -23,9 +23,10 @@ use Illuminate\Support\Str;
  * to shop", and uploads that picture to `POST /api/v1/vends/{code}/menu-screenshot`, signed by the machine
  * (`device.signed`). The customer's screen never changes.
  *
- *  - **When**: every planogram push to a freezer (SmartFreezerCatalogPush) and every product change that re-reads its
- *    menu (PushMappingMenuSync::nudgeFreezersOn) schedules one request DEBOUNCE_SECONDS later, so a burst of editor
- *    saves is one picture; "Take again" on Setting/Edit asks at once. Never the stock re-reads after each sale.
+ *  - **When**: every planogram push to a freezer (SmartFreezerCatalogPush), every switch of the freezer to another
+ *    mapping (Vend's `updated` hook: Setting/Edit, Stock In's Implement New Mapping, a scheduled switch) and every
+ *    product change that re-reads its menu (PushMappingMenuSync::nudgeFreezersOn) schedules one request DEBOUNCE_SECONDS later, so a burst of editor
+ *    saves is one picture; "Refresh" on Setting/Edit asks at once. Never the stock re-reads after each sale.
  *  - **Only when asked**: an upload is accepted only while a request is open (REQUEST_TTL_MINUTES; the freezer waits
  *    up to 10 min for an idle moment), so a freezer cannot fill the disk on its own.
  *  - **No customer data**: the page is drawn with an empty cart, so the picture is kept apart from the private View
@@ -52,7 +53,7 @@ class FreezerMenuScreenshots
     /** A planogram edit asks for the picture this long after its LAST push, so a run of editor saves is one picture. */
     public const DEBOUNCE_SECONDS = 60;
 
-    /** "Take again" pressed twice: the second is refused for this long. */
+    /** "Refresh" pressed twice: the second is refused for this long. */
     private const COOLDOWN_SECONDS = 20;
 
     /** How long the page remembers that a picture was asked for (to say "no answer"). */
@@ -114,6 +115,24 @@ class FreezerMenuScreenshots
         }
     }
 
+    /**
+     * The same, for a machine whose row may have been loaded with a few columns only (a model hook): read what the
+     * rule needs first. Never throws.
+     */
+    public function scheduleForVendId(int $vendId): void
+    {
+        try {
+            $vend = Vend::withoutGlobalScopes()
+                ->where('machine_type', Vend::MACHINE_TYPE_SMART_FREEZER)
+                ->find($vendId, ['id', 'code', 'machine_type', 'apk_version_code', 'is_active']);
+            if ($vend) {
+                $this->scheduleAfterMenuChange($vend);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Freezer menu picture not scheduled', ['vend_id' => $vendId, 'error' => $e->getMessage()]);
+        }
+    }
+
     /** Whether a scheduled request is due now (a later push has not moved it on). Clears the mark when it is. */
     public function takeDue(int $vendId): bool
     {
@@ -130,7 +149,7 @@ class FreezerMenuScreenshots
     }
 
     /**
-     * Send the `MENUSHOT` frame. $requestedBy = the user who pressed "Take again", null for the system.
+     * Send the `MENUSHOT` frame. $requestedBy = the user who pressed "Refresh", null for the system.
      *
      * @return string REQUESTED, COOLDOWN or UNSUPPORTED
      */

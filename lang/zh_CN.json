@@ -4422,7 +4422,6 @@
     "No photo from this camera yet. Press Take photo — the machine answers in a few seconds.": "此摄像头暂无照片。请按“拍照”— 机器会在几秒内回应。",
     "No photo yet": "暂无照片",
     "No photos were sent to the service provider for this product, so the freezer AI cannot recognise it. Submit them on Product → Edit → Smart Freezer AI Training.": "此商品的照片尚未发送给服务商，冰柜 AI 无法识别。请在 商品 → 编辑 → 智能冰柜 AI 训练 中提交。",
-    "No picture yet. One is taken after the next mapping change, or press Take again.": "还没有图片。下次映射更改后会自动拍摄，或按“重新拍摄”。",
     "No planogram — bind a product mapping in this machine's settings.": "无货道映射 — 请在此机器的设置中绑定货道映射。",
     "No price": "没有价格",
     "no price": "无价格",
@@ -6718,7 +6717,6 @@
     "Tags": "标签",
     "Take :code out of \":group\"?": "把 :code 移出“:group”？",
     "Take :code out? \":group\" has no other product, so the group is deleted.": "移出 :code？“:group”没有其他商品，分组将被删除。",
-    "Take again": "重新拍摄",
     "Take goods from Truck": "从货车取货",
     "Take it after the stock is in.": "补货入库后拍摄。",
     "Take it before opening — Open Door unlocks once it is in.": "开门前拍照 — 上传后“开门”即可使用。",
@@ -7973,5 +7971,6 @@
     "🔁 Re-match Order ID": "🔁 重新匹配订单 ID",
     "🔗 Auto-matched": "🔗 自动匹配",
     "🔗 Match Order ID": "🔗 匹配订单 ID",
-    "🗑 Delete ticket (permanent)": "🗑 删除申请（永久）"
+    "🗑 Delete ticket (permanent)": "🗑 删除申请（永久）",
+    "No picture yet. One is taken after the next mapping change, or press Refresh.": "还没有图片。下次更换映射后会自动拍一张，或按“刷新”。"
 }

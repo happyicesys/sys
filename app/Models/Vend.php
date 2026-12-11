@@ -423,6 +423,11 @@ class Vend extends Model
             if ($vend->wasChanged('product_mapping_id') && $vend->getOriginal('product_mapping_id')) {
                 \App\Services\ProductMapping\MappingRetirement::machinesLeft([$vend->getOriginal('product_mapping_id')]);
             }
+            // A freezer on a new mapping (Setting/Edit, Stock In's Implement New Mapping, a scheduled switch, an
+            // unbind): a fresh picture of its shop page for Setting/Edit (FreezerMenuScreenshots, app 70+).
+            if ($vend->wasChanged('product_mapping_id') && $vend->getAttribute('machine_type') !== self::MACHINE_TYPE_VENDING_MACHINE) {
+                app(\App\Services\Screenshot\FreezerMenuScreenshots::class)->scheduleForVendId((int) $vend->id);
+            }
         });
     }
 

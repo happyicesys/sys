@@ -208,6 +208,27 @@ class FreezerMenuScreenshotTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_switching_a_freezer_to_another_mapping_asks_for_a_picture_even_from_a_slim_row(): void
+    {
+        $old = ProductMapping::create(['name' => 'Old map', 'is_active' => true]);
+        $new = ProductMapping::create(['name' => 'New map', 'is_active' => true]);
+        $vend = $this->freezer(50001, 70, ['product_mapping_id' => $old->id]);
+        $this->freezer(50002, 69, ['product_mapping_id' => $old->id]);
+
+        // Stock In's Implement New Mapping loads the machine with a few columns only, then updates it.
+        Vend::withoutGlobalScopes()->select(['id', 'product_mapping_id'])->find($vend->id)
+            ->update(['product_mapping_id' => $new->id]);
+        Vend::withoutGlobalScopes()->where('code', 50002)->first()->update(['product_mapping_id' => $new->id]);
+        // An unrelated save asks for nothing.
+        Vend::withoutGlobalScopes()->find($vend->id)->update(['remarks' => 'x']);
+
+        Queue::assertPushed(RequestFreezerMenuScreenshot::class, 1);
+        Carbon::setTestNow(now()->addSeconds(61));
+        Queue::pushed(RequestFreezerMenuScreenshot::class)->first()->handle(app(FreezerMenuScreenshots::class));
+        $this->assertCount(1, $this->menuShotFrames());
+        Carbon::setTestNow();
+    }
+
     public function test_another_operators_freezer_is_not_reachable(): void
     {
         Operator::withoutGlobalScopes()->firstOrCreate(['id' => 1], ['code' => 'HIPL', 'name' => 'HIPL', 'is_active' => true]);

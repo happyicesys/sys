@@ -4422,7 +4422,6 @@
     "No photo from this camera yet. Press Take photo — the machine answers in a few seconds.": "Belum ada foto dari kamera ini. Tekan Ambil foto — mesin menjawab dalam beberapa detik.",
     "No photo yet": "Belum ada foto",
     "No photos were sent to the service provider for this product, so the freezer AI cannot recognise it. Submit them on Product → Edit → Smart Freezer AI Training.": "Belum ada foto produk ini yang dikirim ke penyedia layanan, sehingga AI freezer tidak dapat mengenalinya. Kirim di Produk → Edit → Pelatihan AI Smart Freezer.",
-    "No picture yet. One is taken after the next mapping change, or press Take again.": "Belum ada gambar. Gambar diambil setelah mapping berikutnya diubah, atau tekan Ambil lagi.",
     "No planogram — bind a product mapping in this machine's settings.": "Tidak ada planogram — ikat pemetaan produk di pengaturan mesin ini.",
     "No price": "Tanpa harga",
     "no price": "tanpa harga",
@@ -6718,7 +6717,6 @@
     "Tags": "Tag",
     "Take :code out of \":group\"?": "Keluarkan :code dari \":group\"?",
     "Take :code out? \":group\" has no other product, so the group is deleted.": "Keluarkan :code? \":group\" tidak punya produk lain, jadi grupnya dihapus.",
-    "Take again": "Ambil lagi",
     "Take goods from Truck": "Ambil barang dari truk",
     "Take it after the stock is in.": "Ambil setelah stok diisi.",
     "Take it before opening — Open Door unlocks once it is in.": "Ambil sebelum membuka — Buka Pintu aktif setelah foto masuk.",
@@ -7973,5 +7971,6 @@
     "🔁 Re-match Order ID": "🔁 Cocokkan Ulang Order ID",
     "🔗 Auto-matched": "🔗 Cocok otomatis",
     "🔗 Match Order ID": "🔗 Cocokkan Order ID",
-    "🗑 Delete ticket (permanent)": "🗑 Hapus tiket (permanen)"
+    "🗑 Delete ticket (permanent)": "🗑 Hapus tiket (permanen)",
+    "No picture yet. One is taken after the next mapping change, or press Refresh.": "Belum ada gambar. Gambar diambil setelah mapping berikutnya diubah, atau tekan Muat Ulang."
 }

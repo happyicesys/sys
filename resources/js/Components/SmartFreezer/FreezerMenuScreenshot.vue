@@ -1,7 +1,7 @@
 <template>
   <!--
     Setting/Edit > Smart Freezer > the freezer's own picture of its shop page (FreezerMenuScreenshots, Brian
-    2026-12-11). Freezer app 70+ draws the page off screen after every mapping push (or on "Take again") while
+    2026-12-11). Freezer app 70+ draws the page off screen after every mapping push (or on "Refresh") while
     nobody is using it, so the customer's screen never changes. One picture per freezer; the newest replaces it.
   -->
   <div class="sm:col-span-6">
@@ -19,7 +19,7 @@
                   :class="data.supported && !asking ? 'bg-sky-700 hover:bg-sky-800' : 'bg-gray-300 cursor-not-allowed'"
                   :disabled="!data.supported || asking" @click.prevent="takeAgain">
             <ArrowPathIcon class="mr-1 h-4 w-4" :class="data.state === 'waiting' ? 'animate-spin' : ''" />
-            {{ $t('Take again') }}
+            {{ $t('Refresh') }}
           </Button>
         </span>
       </header>
@@ -44,7 +44,7 @@
             <img :src="data.image_url" :alt="$t('Menu on the freezer')" loading="lazy" class="block h-auto w-full" />
           </a>
           <p v-else-if="data.supported && data.state !== 'waiting'" class="rounded-md border border-dashed border-gray-300 py-8 text-center text-sm text-gray-500">
-            {{ $t('No picture yet. One is taken after the next mapping change, or press Take again.') }}
+            {{ $t('No picture yet. One is taken after the next mapping change, or press Refresh.') }}
           </p>
           <p class="text-xs text-gray-500">
             {{ $t('Drawn by the freezer exactly as a customer sees it after Tap to shop, with an empty cart. The customer\'s screen does not change.') }}
