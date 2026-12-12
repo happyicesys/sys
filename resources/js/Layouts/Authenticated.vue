@@ -156,9 +156,9 @@ const navigation = computed(() => [
             // Happy Hour sits directly above UI Setting on purpose: it is the default, and a UI Setting
             // campaign bound to a machine overrides it (HappyHourPause) - the menu reads in that order.
             {name: tk('Happy Hour Campaign'), href: '/happy-hour-campaigns', permission: 'read happy-hour-campaigns'},
-            // Next-visit voucher (Brian, 2026-11-20): its own menu entry, not a tab on Happy Hour.
-            {name: tk('Next-visit Voucher'), href: '/prepaid-vouchers', permission: 'read prepaid-vouchers'},
-            // Cash Back (Brian, 2026-12-08): an operator runs it or the voucher, never both.
+            // Next-visit voucher (Buy1More on the screen) hidden (Brian, 2026-12-12: "no longer Buy1More, hide it all").
+            // Its page and data stay at /prepaid-vouchers; every campaign is paused and the 331 app shows none of it.
+            // Cash Back (Brian, 2026-12-08).
             {name: tk('Cash Back'), href: '/cash-backs', permission: 'read cash-backs'},
             {name: tk('UI Setting (Marketing & Campaign Remote Setting)'), href: '/apk-settings', permission: 'read apk-settings'},
             {name: tk('Setting Charts'), href: '/vend-configs', permission: 'read vend-configs'},

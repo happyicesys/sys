@@ -19,10 +19,6 @@
           {{ $t('After a customer pays by QR or card on the screen, the machine shows a Cash Back code worth the amount below. They key it in on a later visit (any machine of the group) and it comes off that order. A code works once; what a cheaper order leaves unused is lost. If the order it paid for fails to dispense, the code comes back as if it was never used. The customer only ever sees the amount, never the percent.') }}
         </p>
 
-        <div v-if="voucherActive" class="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          {{ $t('The Next-visit Voucher offer is on for this operator. Pause it first: an operator runs Cash Back or the voucher, never both.') }}
-        </div>
-
         <div class="mt-3 grid grid-cols-1 md:grid-cols-6 gap-3">
           <div class="md:col-span-2">
             <label class="block text-sm font-medium text-gray-700">{{ $t('Name') }}</label>
