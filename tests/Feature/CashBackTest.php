@@ -440,6 +440,45 @@ class CashBackTest extends TestCase
         $this->signed('GET', '/api/v1/vends/2245/cash-back')->assertJsonPath('earn', true);
     }
 
+    public function test_operators_left_out_of_hipls_cash_back_neither_give_nor_take_codes(): void
+    {
+        // Brian, 2026-12-12: "XO, HIESG, CB help exclude", and nobody outside the HIPL group runs it.
+        $this->operator(1, 'HIPL');
+        $this->operator(27, 'HIMD');
+        $this->operator(46, 'XO');
+        $this->operator(90, 'ARK');
+        $this->seed(RolePermissionSyncSeeder::class);
+        $this->vending(2245);
+        $this->vending(3001, 27);
+        $this->vending(3002, 46);
+        $this->vending(3003, 90);
+        $campaign = $this->campaign(1, ['excluded_operator_ids' => [46]]);
+
+        $this->signed('GET', '/api/v1/vends/2245/cash-back')->assertJsonPath('earn', true)->assertJsonPath('redeem', true);
+        $this->signed('GET', '/api/v1/vends/3001/cash-back')->assertJsonPath('earn', true)->assertJsonPath('redeem', true);
+        $this->signed('GET', '/api/v1/vends/3002/cash-back')->assertJsonPath('earn', false)->assertJsonPath('redeem', false);
+        $this->signed('POST', '/api/v1/vends/3002/cash-backs/lookup', ['code' => 'abcdef'])->assertStatus(422)->assertJsonPath('error', 'not_available');
+        $this->signed('GET', '/api/v1/vends/3003/cash-back')->assertJsonPath('earn', false)->assertJsonPath('redeem', false);
+        $this->assertSame([1, 27], app(CashBackProgram::class)->redeemableOperatorIds($campaign));
+
+        $user = User::factory()->create(['operator_id' => 1]);
+        $user->assignRole('admin');
+        $this->actingAs($user);
+        $this->get('/cash-backs')->assertInertia(fn ($page) => $page
+            ->where('campaign.excluded_operator_ids', [46])
+            ->where('groupOperators', fn ($ops) => collect($ops)->pluck('id')->sort()->values()->all() === [27, 46])
+            // A left-out operator's machines are not offered as machines to leave out.
+            ->where('machines', fn ($ms) => ! collect($ms)->contains('name', '3002')));
+
+        $settings = ['name' => 'Cash Back', 'is_active' => true, 'is_redeem_enabled' => true, 'reward_type' => 'percent', 'percent' => 8,
+            'expiry_days' => 5, 'wait_minutes' => 10, 'excluded_vend_ids' => []];
+        $this->post('/cash-backs/settings', [...$settings, 'excluded_operator_ids' => [90]])->assertSessionHasErrors('excluded_operator_ids.0');
+        $this->post('/cash-backs/settings', [...$settings, 'excluded_operator_ids' => [27, 46]])->assertSessionHasNoErrors();
+        $this->signed('GET', '/api/v1/vends/3001/cash-back')->assertJsonPath('earn', false);
+        $this->post('/cash-backs/settings', [...$settings, 'excluded_operator_ids' => []])->assertSessionHasNoErrors();
+        $this->signed('GET', '/api/v1/vends/3002/cash-back')->assertJsonPath('earn', true);
+    }
+
     public function test_reserve_and_release_hold_one_code_for_one_machine(): void
     {
         $this->operator(1, 'HIPL');

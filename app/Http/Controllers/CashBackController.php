@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Resources\CashBackResource;
 use App\Models\CashBack;
 use App\Models\CashBackCampaign;
+use App\Models\Operator;
 use App\Models\Scopes\OperatorVendFilterScope;
 use App\Models\Vend;
 use App\Services\CashBack\CashBackCode;
@@ -15,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -32,7 +34,8 @@ class CashBackController extends Controller
 
         return Inertia::render('CashBack/Index', [
             'campaign' => fn () => $campaign ? $this->campaignPayload($campaign) : null,
-            'machines' => fn () => $this->machineOptions($ownerId),
+            'machines' => fn () => $this->machineOptions($ownerId, $campaign),
+            'groupOperators' => fn () => $this->groupOperatorOptions($ownerId),
             'minVendingApkVersion' => CashBackProgram::minVendingApk(),
             'voucherActive' => fn () => CashBackProgram::conflict($ownerId, 'cash_back') !== null,
             'currency' => fn () => $this->currency($ownerId),
@@ -66,6 +69,9 @@ class CashBackController extends Controller
             'wait_minutes' => ['required', 'integer', 'min:0', 'max:1440'],
             'excluded_vend_ids' => ['array'],
             'excluded_vend_ids.*' => ['integer'],
+            // Only the HIPL row covers other operators, so only its group can be left out (Brian, 2026-12-12).
+            'excluded_operator_ids' => ['array'],
+            'excluded_operator_ids.*' => ['integer', Rule::in(array_column($this->groupOperatorOptions($this->ownerOperatorId()), 'id'))],
         ]);
         $days2 = (int) ($data['expiry_days_2'] ?? 0);
         if ($days2 > 0) {
@@ -97,6 +103,7 @@ class CashBackController extends Controller
             'percent_2' => $data['percent_2'] ?? $campaign->percent_2,
             'fixed_cents_2' => $data['fixed_cents_2'] ?? $campaign->fixed_cents_2,
             'excluded_vend_ids' => array_values(array_unique(array_map('intval', $data['excluded_vend_ids'] ?? []))),
+            'excluded_operator_ids' => array_values(array_unique(array_map('intval', $data['excluded_operator_ids'] ?? []))),
             'updated_by' => auth()->id(),
         ]);
         if (! $campaign->exists) {
@@ -104,7 +111,8 @@ class CashBackController extends Controller
         }
         $campaign->save();
 
-        // Every machine that can run it re-reads its settings, paced (MachineNudgePacer, 2026-11-26).
+        // Every machine that can run it re-reads its settings, paced (MachineNudgePacer, 2026-11-26) — a left-out
+        // operator's too, so it stops.
         app(MachineNudgePacer::class)->schedule(
             $this->campaignVends($ownerId)->filter(fn ($vend) => CashBackProgram::boardReason($vend) === null)->pluck('id'),
             MachineNudgePacer::CASH_BACK,
@@ -326,6 +334,7 @@ class CashBackController extends Controller
             'expiry_days_2' => (int) $c->expiry_days_2,
             'wait_minutes' => $c->wait_minutes,
             'excluded_vend_ids' => $c->excludedVendIds(),
+            'excluded_operator_ids' => $c->excludedOperatorIds(),
             'updated_at' => CashBack::shownAt($c->updated_at),
         ];
     }
@@ -347,14 +356,35 @@ class CashBackController extends Controller
             ->get(['id', 'code', 'code_prefix', 'machine_type', 'is_active', 'apk_version_code', 'apk_ver_json', 'apk_checked_in_at', 'operator_id']);
     }
 
-    /** @return list<array{id: int, name: string, ready: bool, reason: ?string}> */
-    private function machineOptions(int $ownerId): array
+    /**
+     * The other operators an HIPL row covers, which it may leave out; none for any other owner.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    private function groupOperatorOptions(int $ownerId): array
     {
-        return $this->campaignVends($ownerId)->sortBy('code')->map(function (Vend $v) {
-            $reason = CashBackProgram::boardReason($v);
+        $owner = Operator::withoutGlobalScopes()->find($ownerId, ['id', 'code']);
+        if (! $owner || $owner->code !== OperatorScope::PARENT_CODE) {
+            return [];
+        }
 
-            return ['id' => $v->id, 'name' => $v->codeLabel(), 'ready' => $reason === null, 'reason' => $reason];
-        })->values()->all();
+        return Operator::withoutGlobalScopes()->whereIn('code', OperatorScope::PARENT_GROUP_CODES)->whereKeyNot($ownerId)
+            ->orderBy('code')->get(['id', 'code', 'name', 'is_active'])
+            ->map(fn (Operator $o) => ['id' => (int) $o->id, 'name' => trim($o->code.' - '.$o->name).($o->is_active ? '' : ' ('.__('inactive').')')])
+            ->values()->all();
+    }
+
+    /** @return list<array{id: int, name: string, ready: bool, reason: ?string}> machines of the operators not left out */
+    private function machineOptions(int $ownerId, ?CashBackCampaign $campaign = null): array
+    {
+        $leftOut = $campaign?->excludedOperatorIds() ?? [];
+
+        return $this->campaignVends($ownerId)->reject(fn (Vend $v) => in_array((int) $v->operator_id, $leftOut, true))
+            ->sortBy('code')->map(function (Vend $v) {
+                $reason = CashBackProgram::boardReason($v);
+
+                return ['id' => $v->id, 'name' => $v->codeLabel(), 'ready' => $reason === null, 'reason' => $reason];
+            })->values()->all();
     }
 
     /** @return array{symbol: string, exponent: int, hidden: bool} */

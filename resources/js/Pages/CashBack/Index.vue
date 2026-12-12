@@ -87,6 +87,12 @@
             <input type="number" min="0" max="1440" v-model.number="form.wait_minutes" :class="inputClass" :disabled="!canEdit" />
             <p class="text-xs text-gray-500 mt-1">{{ $t('Stops buying twice in a row to stack Cash Back.') }}</p>
           </div>
+          <div v-if="groupOperators.length" class="md:col-span-6">
+            <label class="block text-sm font-medium text-gray-700">{{ $t('Operators left out') }}</label>
+            <MultiSelect v-model="selectedExcludedOperators" :options="groupOperators" mode="tags" trackBy="id" valueProp="id" label="name"
+              :placeholder="$t('Operators to leave out')" open-direction="bottom" class="mt-1" :disabled="!canEdit" />
+            <p class="text-xs text-gray-500 mt-1">{{ $t('Their machines neither give nor accept Cash Back codes.') }}</p>
+          </div>
           <div class="md:col-span-4">
             <label class="block text-sm font-medium text-gray-700">{{ $t('Machines that never give it') }}</label>
             <MultiSelect v-model="selectedExcludedVends" :options="machines" mode="tags" trackBy="id" valueProp="id" label="name"
@@ -343,6 +349,7 @@ import { t } from '@/i18n';
 const props = defineProps({
   campaign: { type: Object, default: null },
   machines: { type: Array, default: () => [] },
+  groupOperators: { type: Array, default: () => [] },
   minVendingApkVersion: Number,
   voucherActive: Boolean,
   currency: { type: Object, default: () => ({ symbol: '$', exponent: 2, hidden: false }) },
@@ -382,6 +389,7 @@ const form = useForm({
   expiry_days_2: c?.expiry_days_2 ?? 0,
   wait_minutes: c?.wait_minutes ?? 10,
   excluded_vend_ids: c?.excluded_vend_ids ?? [],
+  excluded_operator_ids: c?.excluded_operator_ids ?? [],
 })
 // Amounts are typed in dollars (or rupiah) and stored in cents.
 const toMajor = (cents) => (cents === null || cents === undefined ? '' : cents / 100)
@@ -393,6 +401,7 @@ const money_ = reactive({
   minSpend: toMajor(form.min_spend_cents),
 })
 const selectedExcludedVends = ref(props.machines.filter(m => (c?.excluded_vend_ids ?? []).includes(m.id)))
+const selectedExcludedOperators = ref((c?.excluded_operator_ids ?? []).filter(id => props.groupOperators.some(o => o.id === id)))
 const readyCount = computed(() => props.machines.filter(m => m.ready).length)
 
 // The same rule as CashBackCampaign::rewardFor, for the live example line.
@@ -452,6 +461,7 @@ function save() {
   form.max_cents = toCents(money_.max)
   form.min_spend_cents = toCents(money_.minSpend)
   form.excluded_vend_ids = selectedExcludedVends.value.map(m => m.id ?? m)
+  form.excluded_operator_ids = selectedExcludedOperators.value.map(o => o.id ?? o)
   const extra = Number(level2Days.value) || 0
   form.expiry_days_2 = extra > 0 ? (Number(form.expiry_days) || 0) + extra : 0
   form.post('/cash-backs/settings', { preserveScroll: true })

@@ -16,7 +16,8 @@ use Illuminate\Support\Carbon;
  * Which Cash Back settings a machine runs and what it may do with them — the ONE place this is decided
  * (Brian, 2026-12-08, CASH_BACK_PLAN_2026-12-08.md).
  *
- * - The settings row is the machine operator's own; failing that, an HIPL-group machine takes HIPL's.
+ * - The settings row is the machine operator's own; failing that, an HIPL-group machine takes HIPL's, unless HIPL's
+ *   row leaves its operator out (`excluded_operator_ids`, Brian 2026-12-12): then it has no Cash Back at all.
  * - EARNING needs the row active, the machine not excluded and a big touchscreen board on app
  *   `cash_back.min_vending_apk_version`+ (999 until the board side ships). Small boards never qualify.
  * - REDEEMING needs the same board and `is_redeem_enabled`; switching earning off never stops it. A code is spent
@@ -75,7 +76,9 @@ final class CashBackProgram
         }
         $parent = Operator::withoutGlobalScopes()->where('code', OperatorScope::PARENT_CODE)->value('id');
         if ($parent && in_array($operatorId, OperatorScope::groupOf((int) $parent), true)) {
-            return CashBackCampaign::query()->where('operator_id', (int) $parent)->first();
+            $campaign = CashBackCampaign::query()->where('operator_id', (int) $parent)->first();
+
+            return $campaign && ! in_array($operatorId, $campaign->excludedOperatorIds(), true) ? $campaign : null;
         }
 
         return null;
@@ -101,7 +104,7 @@ final class CashBackProgram
     /** @return array<int, int> operators whose codes this machine may spend: its campaign owner's group */
     public function redeemableOperatorIds(CashBackCampaign $campaign): array
     {
-        $group = OperatorScope::groupOf((int) $campaign->operator_id);
+        $group = array_values(array_diff(OperatorScope::groupOf((int) $campaign->operator_id), $campaign->excludedOperatorIds()));
 
         return $group === [] ? [(int) $campaign->operator_id] : $group;
     }

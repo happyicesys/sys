@@ -1302,6 +1302,9 @@ Brian, 2026-12-08 (`CASH_BACK_PLAN_2026-12-08.md`, built + deployed 2026-12-08, 
 default 999 until the APK side ships). Every time on the page reads yymmdd hh:ii a (`CashBack::shownAt`); each row names the order that earned, used and was given back its code, each opening Sales Transactions on that order's day. On Sales Transactions an order that keyed in a code carries a badge (`cash_back_spent`, from `meta_json.cash_back.spent`): green "Cash Back -$x", grey "given back" when nothing dropped, amber "check" on a conflict / unknown code. Machine Management → Cash Back, permission `cash-backs` (read, update:
 superadmin, admin). `App\Services\CashBack\CashBackProgram` is the one rule for who may run it; `cash_back_campaigns`
 one per operator (an HIPL row covers the group), `cash_backs` one code per earning order. Rules that are not obvious:
+- **HIPL's row may leave group operators out** (`excluded_operator_ids`, "Operators left out" on the page, Brian
+  2026-12-12: XO, HIESG, CB, LEA out; Cash Back is "only SG HI"): `campaignFor` gives their machines no settings, so they
+  neither give nor accept codes, and their codes are not spendable elsewhere either (`redeemableOperatorIds`).
 - **One program per operator**: Cash Back and the Next-visit Voucher are never both active (`CashBackProgram::conflict`,
   checked on BOTH saves). Turning one off leaves its issued codes / vouchers working.
 - **The code is 6 characters, 0-9 and lowercase letters without i, l, o, u** (Brian 2026-12-11: "6 number-alphabet,
