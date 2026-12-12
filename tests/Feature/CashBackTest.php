@@ -64,12 +64,12 @@ class CashBackTest extends TestCase
         parent::tearDown();
     }
 
-    private function operator(int $id, string $code): Operator
+    private function operator(int $id, string $code, bool $cashBack = true): Operator
     {
         $country = DB::table('countries')->where('phone_code', '65')->value('id')
             ?? DB::table('countries')->insertGetId(['name' => 'Singapore', 'code' => 'SG', 'phone_code' => '65', 'currency_name' => 'SGD', 'currency_symbol' => '$', 'currency_exponent' => 2]);
         $op = Operator::withoutGlobalScopes()->find($id) ?? new Operator;
-        $op->forceFill(['id' => $id, 'code' => $code, 'name' => $code, 'timezone' => 'Asia/Singapore', 'country_id' => $country, 'is_active' => 1])->save();
+        $op->forceFill(['id' => $id, 'code' => $code, 'name' => $code, 'timezone' => 'Asia/Singapore', 'country_id' => $country, 'is_active' => 1, 'is_cash_back_enabled' => $cashBack])->save();
 
         return $op;
     }
@@ -440,43 +440,53 @@ class CashBackTest extends TestCase
         $this->signed('GET', '/api/v1/vends/2245/cash-back')->assertJsonPath('earn', true);
     }
 
-    public function test_operators_left_out_of_hipls_cash_back_neither_give_nor_take_codes(): void
+    public function test_cash_back_is_switched_on_per_operator_on_operator_edit(): void
     {
-        // Brian, 2026-12-12: "XO, HIESG, CB help exclude", and nobody outside the HIPL group runs it.
+        // Brian, 2026-12-12: "in the operator edit page ... a toggle to enable the cashback or not". Off = no earning,
+        // no spending, whatever settings cover it; the HIPL group's own operators included.
         $this->operator(1, 'HIPL');
         $this->operator(27, 'HIMD');
-        $this->operator(46, 'XO');
+        $this->operator(46, 'XO', false);
         $this->operator(90, 'ARK');
         $this->seed(RolePermissionSyncSeeder::class);
         $this->vending(2245);
         $this->vending(3001, 27);
         $this->vending(3002, 46);
         $this->vending(3003, 90);
-        $campaign = $this->campaign(1, ['excluded_operator_ids' => [46]]);
+        $campaign = $this->campaign(1);
 
         $this->signed('GET', '/api/v1/vends/2245/cash-back')->assertJsonPath('earn', true)->assertJsonPath('redeem', true);
         $this->signed('GET', '/api/v1/vends/3001/cash-back')->assertJsonPath('earn', true)->assertJsonPath('redeem', true);
         $this->signed('GET', '/api/v1/vends/3002/cash-back')->assertJsonPath('earn', false)->assertJsonPath('redeem', false);
         $this->signed('POST', '/api/v1/vends/3002/cash-backs/lookup', ['code' => 'abcdef'])->assertStatus(422)->assertJsonPath('error', 'not_available');
+        // Outside the group with no settings of its own: nothing, even switched on.
         $this->signed('GET', '/api/v1/vends/3003/cash-back')->assertJsonPath('earn', false)->assertJsonPath('redeem', false);
         $this->assertSame([1, 27], app(CashBackProgram::class)->redeemableOperatorIds($campaign));
 
-        $user = User::factory()->create(['operator_id' => 1]);
-        $user->assignRole('admin');
-        $this->actingAs($user);
+        $admin = User::factory()->create(['operator_id' => 1]);
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+        $this->get('/operators/46/edit')->assertInertia(fn ($page) => $page
+            ->where('cashBack.enabled', false)->where('cashBack.machines', 1)->where('cashBack.has_settings', true));
+        $this->get('/operators/90/edit')->assertInertia(fn ($page) => $page->where('cashBack.has_settings', false));
         $this->get('/cash-backs')->assertInertia(fn ($page) => $page
-            ->where('campaign.excluded_operator_ids', [46])
-            ->where('groupOperators', fn ($ops) => collect($ops)->pluck('id')->sort()->values()->all() === [27, 46])
-            // A left-out operator's machines are not offered as machines to leave out.
+            ->where('operatorSwitches', fn ($ops) => collect($ops)->firstWhere('id', 46)['on'] === false)
             ->where('machines', fn ($ms) => ! collect($ms)->contains('name', '3002')));
 
-        $settings = ['name' => 'Cash Back', 'is_active' => true, 'is_redeem_enabled' => true, 'reward_type' => 'percent', 'percent' => 8,
-            'expiry_days' => 5, 'wait_minutes' => 10, 'excluded_vend_ids' => []];
-        $this->post('/cash-backs/settings', [...$settings, 'excluded_operator_ids' => [90]])->assertSessionHasErrors('excluded_operator_ids.0');
-        $this->post('/cash-backs/settings', [...$settings, 'excluded_operator_ids' => [27, 46]])->assertSessionHasNoErrors();
-        $this->signed('GET', '/api/v1/vends/3001/cash-back')->assertJsonPath('earn', false);
-        $this->post('/cash-backs/settings', [...$settings, 'excluded_operator_ids' => []])->assertSessionHasNoErrors();
+        $this->postJson('/operators/46/cash-back', ['enabled' => true])->assertOk()
+            ->assertJsonPath('cashBack.enabled', true)->assertJsonPath('cashBack.ready', 1);
         $this->signed('GET', '/api/v1/vends/3002/cash-back')->assertJsonPath('earn', true);
+        $this->runPacedNudges();
+        Queue::assertPushed(\App\Jobs\Vend\SendMachineNudge::class, fn ($job) => $job->kind === MachineNudgePacer::CASH_BACK);
+
+        $this->postJson('/operators/27/cash-back', ['enabled' => false])->assertOk()->assertJsonPath('cashBack.enabled', false);
+        $this->signed('GET', '/api/v1/vends/3001/cash-back')->assertJsonPath('earn', false)->assertJsonPath('redeem', false);
+
+        // An operator's own admin cannot switch it (HappyIce admins only).
+        $opAdmin = User::factory()->create(['operator_id' => 46]);
+        $opAdmin->assignRole('operator_admin');
+        $this->actingAs($opAdmin)->postJson('/operators/46/cash-back', ['enabled' => false])->assertForbidden();
+        $this->assertTrue((bool) Operator::withoutGlobalScopes()->find(46)->is_cash_back_enabled);
     }
 
     public function test_reserve_and_release_hold_one_code_for_one_machine(): void

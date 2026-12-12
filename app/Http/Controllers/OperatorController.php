@@ -11,6 +11,7 @@ use App\Http\Resources\UserResource;
 use App\Http\Resources\VendResource;
 use App\Jobs\Vend\PushPaymentMenu;
 use App\Models\AlertEmailItem;
+use App\Models\CashBackCampaign;
 use App\Models\Country;
 use App\Models\Customer;
 use App\Models\DeliveryPlatform;
@@ -26,8 +27,11 @@ use App\Models\Scopes\ProductAccessProductScope;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\Vend;
+use App\Services\CashBack\CashBackProgram;
 use App\Services\Freezer\FreezerPasscodes;
 use App\Services\Payment\OperatorPaymentMenu;
+use App\Services\Vend\MachineNudgePacer;
+use App\Support\OperatorScope;
 use App\Support\ProductAccess;
 use App\Support\ProductOwners;
 use App\Support\SiteSearch;
@@ -297,6 +301,7 @@ class OperatorController extends Controller
                 $operator
             ),
             'operatorCanOverrideLogo' => $operatorCanOverrideLogo,
+            'cashBack' => fn () => $operator && $request->user()->can('read cash-backs') ? $this->cashBackState($operator) : null,
             'hasSmartFreezer' => $operator !== null && app(FreezerPasscodes::class)->operatorHasFreezer((int) $operator->id),
             'paymentMenus' => fn () => $operator ? app(OperatorPaymentMenu::class)->tableFor($operator) : [],
             'paymentMenuMachines' => fn () => $operator ? app(OperatorPaymentMenu::class)->machinesFor($operator) : [],
@@ -458,6 +463,47 @@ class OperatorController extends Controller
 
         return response()->json(['freezerPasscode' => $passcodes->forOperator($operator->id)])
             ->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * Cash Back on / off for one operator (Brian, 2026-12-12: "control based on operator"), saved at once, apart from
+     * the operator form. Its machines that can run Cash Back re-read their settings, paced, so they start or stop.
+     */
+    public function setCashBack(Request $request, $operatorId, MachineNudgePacer $pacer)
+    {
+        $operator = $this->paymentMenuOperator($operatorId);
+        $validated = $request->validate(['enabled' => ['required', 'boolean']]);
+        $operator->forceFill(['is_cash_back_enabled' => (bool) $validated['enabled']])->save();
+
+        $pacer->schedule($this->cashBackVends($operator)->filter(fn (Vend $v) => CashBackProgram::boardReason($v) === null)->pluck('id'),
+            MachineNudgePacer::CASH_BACK);
+
+        return response()->json(['cashBack' => $this->cashBackState($operator->fresh())])->header('Cache-Control', 'no-store');
+    }
+
+    /** @return array{enabled: bool, machines: int, ready: int, has_settings: bool} */
+    private function cashBackState(Operator $operator): array
+    {
+        $vends = $this->cashBackVends($operator);
+        $enabled = (bool) $operator->is_cash_back_enabled;
+        $parentId = Operator::withoutGlobalScopes()->where('code', OperatorScope::PARENT_CODE)->value('id');
+
+        return [
+            'enabled' => $enabled,
+            'machines' => $vends->count(),
+            'ready' => $vends->filter(fn (Vend $v) => CashBackProgram::boardReason($v) === null)->count(),
+            // Settings it would run on: its own, else HIPL's for an HIPL-group member.
+            'has_settings' => CashBackCampaign::query()->where('operator_id', $operator->id)->exists()
+                || ($parentId && in_array((int) $operator->id, OperatorScope::groupOf((int) $parentId), true)
+                    && CashBackCampaign::query()->where('operator_id', $parentId)->exists()),
+        ];
+    }
+
+    private function cashBackVends(Operator $operator)
+    {
+        return Vend::withoutGlobalScopes()->where('operator_id', $operator->id)->where('is_active', 1)
+            ->where('machine_type', Vend::MACHINE_TYPE_VENDING_MACHINE)
+            ->get(['id', 'code', 'machine_type', 'is_active', 'apk_version_code', 'apk_ver_json', 'apk_checked_in_at', 'operator_id']);
     }
 
     private function paymentMenuOperator($operatorId): Operator

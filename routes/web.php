@@ -615,6 +615,9 @@ Route::middleware(['auth', 'cors'])->group(function () {
             ->middleware('can:read operators');
         Route::post('/{id}/freezer-passcode', [OperatorController::class, 'setFreezerPasscode'])->name('operators.freezer-passcode.set')
             ->middleware('can:update operators');
+        // Cash Back on / off for this operator (Brian, 2026-12-12). HappyIce admins only: `update cash-backs`.
+        Route::post('/{id}/cash-back', [OperatorController::class, 'setCashBack'])->name('operators.cash-back')
+            ->middleware(['can:update operators', 'can:update cash-backs']);
         Route::post('/{id}/callbacks', [OperatorController::class, 'storeOperatorCallback'])->name('operators.store-callback');
         Route::delete('/callbacks/{id}', [OperatorController::class, 'deleteOperatorCallback'])->name('operators.delete-callback');
     });

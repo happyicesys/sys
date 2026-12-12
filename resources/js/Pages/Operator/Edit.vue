@@ -417,6 +417,13 @@
               :can-edit="permissions.includes('update operators')"
             />
 
+            <OperatorCashBackSection
+              v-if="form.id && props.cashBack"
+              :operator-id="form.id"
+              :cash-back="props.cashBack"
+              :can-edit="permissions.includes('update operators') && permissions.includes('update cash-backs')"
+            />
+
             <OperatorFreezerPasscodeSection
               v-if="form.id && props.hasSmartFreezer"
               :operator-id="form.id"
@@ -836,6 +843,7 @@ import MultiSelect from '@/Components/MultiSelect.vue';
 import SearchVendCodeWithOperatorInput from '@/Components/SearchVendCodeWithOperatorInput.vue';
 import AccessBindingSection from '@/Components/AccessBindingSection.vue';
 import GatewayKeyCell from '@/Components/GatewayKeyCell.vue';
+import OperatorCashBackSection from '@/Components/OperatorCashBackSection.vue';
 import OperatorFreezerPasscodeSection from '@/Components/OperatorFreezerPasscodeSection.vue';
 import OperatorPaymentMenuSection from '@/Components/OperatorPaymentMenuSection.vue';
 import { ArrowUturnLeftIcon, BackspaceIcon, CheckCircleIcon, PauseCircleIcon, PlusCircleIcon, PlayIcon } from '@heroicons/vue/20/solid';
@@ -857,6 +865,7 @@ const props = defineProps({
     permissions: [Array, Object],
     operatorCanOverrideLogo: Boolean,
     hasSmartFreezer: Boolean,
+    cashBack: { type: Object, default: null },
     paymentMenus: Array,
     paymentMenuMachines: Array,
     unbindedProducts: [Array, Object],

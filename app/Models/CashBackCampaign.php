@@ -19,7 +19,7 @@ class CashBackCampaign extends Model
     protected $fillable = [
         'name', 'operator_id', 'is_active', 'is_redeem_enabled', 'reward_type', 'percent', 'fixed_cents', 'percent_2',
         'fixed_cents_2', 'max_cents', 'min_spend_cents', 'expiry_days', 'expiry_days_2', 'wait_minutes',
-        'excluded_vend_ids', 'excluded_operator_ids', 'created_by', 'updated_by',
+        'excluded_vend_ids', 'created_by', 'updated_by',
     ];
 
     protected $casts = [
@@ -35,7 +35,6 @@ class CashBackCampaign extends Model
         'expiry_days_2' => 'integer',
         'wait_minutes' => 'integer',
         'excluded_vend_ids' => 'array',
-        'excluded_operator_ids' => 'array',
     ];
 
     public function operator(): BelongsTo
@@ -47,12 +46,6 @@ class CashBackCampaign extends Model
     public function excludedVendIds(): array
     {
         return array_values(array_map('intval', (array) ($this->excluded_vend_ids ?? [])));
-    }
-
-    /** @return array<int, int> group operators left out of this (parent) campaign: no earning, no spending there */
-    public function excludedOperatorIds(): array
-    {
-        return array_values(array_map('intval', (array) ($this->excluded_operator_ids ?? [])));
     }
 
     /**

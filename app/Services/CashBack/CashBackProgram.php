@@ -16,8 +16,9 @@ use Illuminate\Support\Carbon;
  * Which Cash Back settings a machine runs and what it may do with them — the ONE place this is decided
  * (Brian, 2026-12-08, CASH_BACK_PLAN_2026-12-08.md).
  *
- * - The settings row is the machine operator's own; failing that, an HIPL-group machine takes HIPL's, unless HIPL's
- *   row leaves its operator out (`excluded_operator_ids`, Brian 2026-12-12): then it has no Cash Back at all.
+ * - Only an operator switched on (`operators.is_cash_back_enabled`, Operator → Edit, Brian 2026-12-12) runs it: its
+ *   machines take the operator's own settings row, failing that an HIPL-group machine takes HIPL's. Switched off = no
+ *   settings at all: no earning, no spending.
  * - EARNING needs the row active, the machine not excluded and a big touchscreen board on app
  *   `cash_back.min_vending_apk_version`+ (999 until the board side ships). Small boards never qualify.
  * - REDEEMING needs the same board and `is_redeem_enabled`; switching earning off never stops it. A code is spent
@@ -70,18 +71,25 @@ final class CashBackProgram
         if ($operatorId <= 0) {
             return null;
         }
+        if (! self::operatorEnabled($operatorId)) {
+            return null;
+        }
         $own = CashBackCampaign::query()->where('operator_id', $operatorId)->first();
         if ($own) {
             return $own;
         }
         $parent = Operator::withoutGlobalScopes()->where('code', OperatorScope::PARENT_CODE)->value('id');
         if ($parent && in_array($operatorId, OperatorScope::groupOf((int) $parent), true)) {
-            $campaign = CashBackCampaign::query()->where('operator_id', (int) $parent)->first();
-
-            return $campaign && ! in_array($operatorId, $campaign->excludedOperatorIds(), true) ? $campaign : null;
+            return CashBackCampaign::query()->where('operator_id', (int) $parent)->first();
         }
 
         return null;
+    }
+
+    /** The operator's own switch on Operator → Edit (off by default). */
+    public static function operatorEnabled(int $operatorId): bool
+    {
+        return $operatorId > 0 && (bool) Operator::withoutGlobalScopes()->whereKey($operatorId)->value('is_cash_back_enabled');
     }
 
     public function earns(Vend $vend, ?CashBackCampaign $campaign = null): bool
@@ -104,7 +112,7 @@ final class CashBackProgram
     /** @return array<int, int> operators whose codes this machine may spend: its campaign owner's group */
     public function redeemableOperatorIds(CashBackCampaign $campaign): array
     {
-        $group = array_values(array_diff(OperatorScope::groupOf((int) $campaign->operator_id), $campaign->excludedOperatorIds()));
+        $group = array_values(array_filter(OperatorScope::groupOf((int) $campaign->operator_id), fn (int $id) => self::operatorEnabled($id)));
 
         return $group === [] ? [(int) $campaign->operator_id] : $group;
     }
