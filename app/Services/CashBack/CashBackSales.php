@@ -126,13 +126,37 @@ final class CashBackSales
         }
 
         // Brian 2026-12-12: Sales Transactions shows where the code came from (its code, its order, its machine).
-        $origin = CashBack::query()->with('vend:id,code,code_prefix')->find((int) $cbr['id'], ['id', 'code', 'order_id', 'vend_id', 'amount_cents']);
+        $origin = CashBack::query()->with('vend:id,code,code_prefix')
+            ->find((int) $cbr['id'], ['id', 'code', 'order_id', 'vend_id', 'vend_transaction_id', 'amount_cents', 'earned_at']);
+        $tz = $this->issuer->timezoneOf($vend);
+        if ($origin && in_array($outcome, ['redeemed', 'partly_restored'], true)) {
+            // and the other way: the order that earned the code shows where it was used
+            $this->stampOrigin($origin, ['used_order' => (string) $sale->order_id, 'used_vend' => $vend->codeLabel(),
+                'used_vend_code' => (string) $vend->code, 'used_date' => Carbon::now()->setTimezone($tz)->toDateString()]);
+        }
 
         return array_filter([
             'id' => (int) $cbr['id'], 'used' => $used, 'lost' => max(0, (int) ($cbr['lost'] ?? 0)), 'outcome' => $outcome,
             'code' => $origin?->code, 'from_order' => $origin?->order_id, 'from_vend' => $origin?->vend?->codeLabel(),
+            'from_vend_code' => $origin?->vend ? (string) $origin->vend->code : null,
+            'from_date' => $origin?->earned_at?->copy()->setTimezone($tz)->toDateString(),
             'earned_cents' => $origin?->amount_cents,
         ], fn ($v) => $v !== null);
+    }
+
+    /** Adds where the code was used to the earning sale's own Cash Back record (Sales Transactions links it). */
+    private function stampOrigin(CashBack $origin, array $used): void
+    {
+        $sale = $origin->vend_transaction_id ? VendTransaction::withoutGlobalScopes()->find($origin->vend_transaction_id) : null;
+        if (! $sale) {
+            return;
+        }
+        $meta = is_array($sale->meta_json) ? $sale->meta_json : (json_decode((string) $sale->meta_json, true) ?: []);
+        if (! isset($meta['cash_back']['earned']) || ! is_array($meta['cash_back']['earned'])) {
+            return;
+        }
+        $meta['cash_back']['earned'] = array_merge($meta['cash_back']['earned'], $used);
+        $sale->forceFill(['meta_json' => $meta])->saveQuietly();
     }
 
     /**

@@ -1135,33 +1135,45 @@
                                     : $t('Voucher #:id used for this item', { id: vendTransaction.prepaid_voucher.id ?? '' })">
                                 {{ vendTransaction.prepaid_voucher.role === 'purchase' ? $t('Voucher sold') : $t('Voucher used') }}
                             </span>
-                            <!-- Cash Back (Brian, 2026-12-08): a code was keyed in on this order. -->
-                            <span v-if="vendTransaction.cash_back_spent"
-                                class="inline-flex items-center rounded px-1.5 py-0.5 text-xs border w-fit font-semibold"
-                                :class="cashBackBadge(vendTransaction.cash_back_spent).cls"
-                                :title="cashBackTooltip(vendTransaction.cash_back_spent)">
-                                {{ cashBackBadge(vendTransaction.cash_back_spent).label }}
-                            </span>
-                            <!-- Brian 2026-12-12: where the code came from - its code (opens the Cash Back page) and the order that earned it. -->
-                            <span v-if="vendTransaction.cash_back_spent && vendTransaction.cash_back_spent.code" class="basis-full text-xs text-gray-600 leading-tight">
-                                {{ $t('Code') }}
-                                <a v-if="permissions.includes('read cash-backs')" :href="cashBackLink(vendTransaction.cash_back_spent.code)" target="_blank"
-                                    class="font-mono font-semibold text-blue-700 underline">{{ groupedCode(vendTransaction.cash_back_spent.code) }}</a>
-                                <span v-else class="font-mono font-semibold">{{ groupedCode(vendTransaction.cash_back_spent.code) }}</span>
-                                <template v-if="vendTransaction.cash_back_spent.from_order">
-                                    · {{ $t('from order :order', { order: vendTransaction.cash_back_spent.from_order }) }}<template v-if="vendTransaction.cash_back_spent.from_vend"> ({{ vendTransaction.cash_back_spent.from_vend }})</template>
+                            <!-- Cash Back (Brian 2026-12-12): one box per sale. Every code, order and machine in it is a link: the code
+                                 opens the Cash Back page on that code, an order or machine opens Sales Transactions searched for it. -->
+                            <div v-if="vendTransaction.cash_back_spent || vendTransaction.cash_back_earned"
+                                class="basis-full flex flex-col gap-0.5 rounded border border-emerald-300 bg-emerald-50/60 px-1.5 py-1 text-xs text-left leading-tight">
+                                <div class="font-semibold text-emerald-800">{{ $t('Cash Back') }}</div>
+                                <template v-if="vendTransaction.cash_back_spent">
+                                    <div :title="cashBackTooltip(vendTransaction.cash_back_spent)">
+                                        <span class="font-semibold" :class="cashBackBadge(vendTransaction.cash_back_spent).text">{{ cashBackBadge(vendTransaction.cash_back_spent).label }}</span>
+                                        <template v-if="vendTransaction.cash_back_spent.code">
+                                            · <a v-if="permissions.includes('read cash-backs')" :href="cashBackLink(vendTransaction.cash_back_spent.code)" target="_blank" class="font-mono font-semibold text-blue-700 underline">{{ groupedCode(vendTransaction.cash_back_spent.code) }}</a><span v-else class="font-mono font-semibold">{{ groupedCode(vendTransaction.cash_back_spent.code) }}</span>
+                                        </template>
+                                    </div>
+                                    <div v-if="vendTransaction.cash_back_spent.from_order" class="text-gray-600">
+                                        {{ $t('from order') }}
+                                        <a :href="orderLink(vendTransaction.cash_back_spent.from_order, vendTransaction.cash_back_spent.from_date)" target="_blank" class="text-blue-700 underline">{{ vendTransaction.cash_back_spent.from_order }}</a>
+                                        <template v-if="vendTransaction.cash_back_spent.from_vend">
+                                            · <a :href="machineLink(vendTransaction.cash_back_spent.from_vend_code || vendTransaction.cash_back_spent.from_vend, vendTransaction.cash_back_spent.from_date)" target="_blank" class="text-blue-700 underline">{{ vendTransaction.cash_back_spent.from_vend }}</a>
+                                        </template>
+                                    </div>
                                 </template>
-                            </span>
-                            <!-- Brian 2026-12-12: the code this order earned; void when nothing dropped, less when part of a basket failed. -->
-                            <span v-if="vendTransaction.cash_back_earned"
-                                class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs border w-fit font-semibold"
-                                :class="cashBackEarnedBadge(vendTransaction.cash_back_earned).cls"
-                                :title="cashBackEarnedTooltip(vendTransaction.cash_back_earned)">
-                                {{ cashBackEarnedBadge(vendTransaction.cash_back_earned).label }}
-                                <a v-if="vendTransaction.cash_back_earned.code && permissions.includes('read cash-backs')" :href="cashBackLink(vendTransaction.cash_back_earned.code)" target="_blank"
-                                    class="font-mono underline">{{ groupedCode(vendTransaction.cash_back_earned.code) }}</a>
-                                <span v-else-if="vendTransaction.cash_back_earned.code" class="font-mono">{{ groupedCode(vendTransaction.cash_back_earned.code) }}</span>
-                            </span>
+                                <template v-if="vendTransaction.cash_back_earned">
+                                    <div :title="cashBackEarnedTooltip(vendTransaction.cash_back_earned)" :class="vendTransaction.cash_back_spent ? 'border-t border-emerald-200 pt-0.5' : ''">
+                                        <span class="font-semibold" :class="cashBackEarnedBadge(vendTransaction.cash_back_earned).text">{{ cashBackEarnedBadge(vendTransaction.cash_back_earned).label }}</span>
+                                        <template v-if="vendTransaction.cash_back_earned.code">
+                                            · <a v-if="permissions.includes('read cash-backs')" :href="cashBackLink(vendTransaction.cash_back_earned.code)" target="_blank" class="font-mono font-semibold text-blue-700 underline">{{ groupedCode(vendTransaction.cash_back_earned.code) }}</a><span v-else class="font-mono font-semibold">{{ groupedCode(vendTransaction.cash_back_earned.code) }}</span>
+                                        </template>
+                                    </div>
+                                    <div v-if="vendTransaction.cash_back_earned.used_order" class="text-gray-600">
+                                        {{ $t('used on order') }}
+                                        <a :href="orderLink(vendTransaction.cash_back_earned.used_order, vendTransaction.cash_back_earned.used_date)" target="_blank" class="text-blue-700 underline">{{ vendTransaction.cash_back_earned.used_order }}</a>
+                                        <template v-if="vendTransaction.cash_back_earned.used_vend">
+                                            · <a :href="machineLink(vendTransaction.cash_back_earned.used_vend_code || vendTransaction.cash_back_earned.used_vend, vendTransaction.cash_back_earned.used_date)" target="_blank" class="text-blue-700 underline">{{ vendTransaction.cash_back_earned.used_vend }}</a>
+                                        </template>
+                                    </div>
+                                    <div v-if="vendTransaction.cash_back_earned.status === 'voided' && vendTransaction.cash_back_earned.void_reason" class="text-red-700">
+                                        {{ vendTransaction.cash_back_earned.void_reason }}
+                                    </div>
+                                </template>
+                            </div>
                             <div
                                 v-for="tag in normalizedLabels(vendTransaction)"
                                 :key="(tag.id ?? tag.slug ?? tag) + '-' + vendTransaction.id"
@@ -1503,23 +1515,27 @@ const centsText = (cents) => operatorCountry.currency_symbol + ((cents || 0) / M
 // the order could not take (another machine held it, or mark1 did not know it).
 const cashBackBadge = (cb) => {
     if (['restored', 'released'].includes(cb.outcome)) {
-        return { label: t('Cash Back given back'), cls: 'bg-gray-100 text-gray-700 border-gray-300' }
+        return { label: t('Used: given back'), text: 'text-gray-600' }
     }
     if (['conflict', 'unknown'].includes(cb.outcome)) {
-        return { label: t('Cash Back: check'), cls: 'bg-amber-100 text-amber-800 border-amber-300' }
+        return { label: t('Used: check'), text: 'text-amber-700' }
     }
-    return { label: t('Cash Back -:amount', { amount: centsText(cb.used) }), cls: 'bg-emerald-100 text-emerald-800 border-emerald-300' }
+    return { label: t('Used -:amount', { amount: centsText(cb.used) }), text: 'text-emerald-800' }
 }
 const cashBackLink = (code) => '/cash-backs?code=' + encodeURIComponent(code)
+// An order or machine opens Sales Transactions searched for it, on the day it happened (the page shows today by default).
+const dayRange = (date) => date ? { date_from: date, date_to: moment(date).add(1, 'day').format('YYYY-MM-DD') } : {}
+const orderLink = (order, date) => '/vends/transactions?' + new URLSearchParams({ order_id: order, ...dayRange(date) }).toString()
+const machineLink = (code, date) => '/vends/transactions?' + new URLSearchParams({ codes: code, ...dayRange(date) }).toString()
 const groupedCode = (code) => (code || '').toUpperCase().replace(/^(.{3})(.{3})$/, '$1-$2')
 const cashBackEarnedBadge = (cb) => {
     if (cb.status === 'voided') {
-        return { label: t('Cash Back void'), cls: 'bg-red-50 text-red-700 border-red-300 line-through decoration-red-400' }
+        return { label: t('Earned :amount, void', { amount: centsText(cb.cents) }), text: 'text-red-700' }
     }
     if (cb.full) {
-        return { label: t('Cash Back earned :amount (was :full)', { amount: centsText(cb.cents), full: centsText(cb.full) }), cls: 'bg-amber-50 text-amber-800 border-amber-300' }
+        return { label: t('Earned :amount (was :full)', { amount: centsText(cb.cents), full: centsText(cb.full) }), text: 'text-amber-700' }
     }
-    return { label: t('Cash Back earned :amount', { amount: centsText(cb.cents) }), cls: 'bg-sky-50 text-sky-800 border-sky-300' }
+    return { label: t('Earned :amount', { amount: centsText(cb.cents) }), text: 'text-sky-800' }
 }
 const cashBackEarnedTooltip = (cb) => [
     t('This order earned Cash Back code :code', { code: groupedCode(cb.code) }),
@@ -1693,7 +1709,7 @@ onMounted(() => {
     // Only these three are hydrated - the rest of the panel is option objects,
     // not raw values, and no caller deep-links them.
     const urlParams = new URLSearchParams(window.location.search)
-    for (const key of ['codes', 'date_from', 'date_to']) {
+    for (const key of ['codes', 'date_from', 'date_to', 'order_id']) {
         if (urlParams.has(key)) {
             filters.value[key] = urlParams.get(key)
         }

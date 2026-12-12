@@ -8018,5 +8018,13 @@
     "Void: :reason": "Batal: :reason",
     "Worth: :amount": "Nilai: :amount",
     "Part of the basket did not drop: earned on what dropped (the screen showed :full)": "Sebagian barang tidak keluar: dihitung dari yang keluar (layar menampilkan :full)",
-    "Code :code, earned :amount on order :order": "Kode :code, didapat :amount pada pesanan :order"
+    "Code :code, earned :amount on order :order": "Kode :code, didapat :amount pada pesanan :order",
+    "used on order": "dipakai pada pesanan",
+    "from order": "dari pesanan",
+    "Used: given back": "Dipakai: dikembalikan",
+    "Used: check": "Dipakai: periksa",
+    "Used -:amount": "Dipakai -:amount",
+    "Earned :amount, void": "Didapat :amount, batal",
+    "Earned :amount (was :full)": "Didapat :amount (semula :full)",
+    "Earned :amount": "Didapat :amount"
 }

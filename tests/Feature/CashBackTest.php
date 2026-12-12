@@ -634,6 +634,26 @@ class CashBackTest extends TestCase
         $this->assertSame((int) $a->amount_cents, $spent['earned_cents']);
         $this->assertSame(160, $spent['used']);
         $this->assertNotEmpty($spent['from_vend']);
+        $this->assertSame('2245', $spent['from_vend_code']);
+        $this->assertSame('2026-12-08', $spent['from_date']);
+    }
+
+    /** Brian 2026-12-12: the order that earned a code shows where it was used (both ways clickable). */
+    public function test_the_earning_sale_shows_where_its_code_was_used(): void
+    {
+        $this->operator(1, 'HIPL');
+        $vend = $this->vending(2245);
+        $this->campaign();
+        $earning = $this->trade($vend, 'E7', ['CB' => [...$this->cb($vend, '12081330'), 'cents' => 160]]);
+        $code = CashBack::where('order_id', 'E7')->firstOrFail();
+        $code->forceFill(['status' => 'reserved', 'reserved_vend_id' => $vend->id, 'reserved_token' => 'T7', 'reserved_until' => now()->addMinutes(10),
+            'usable_from' => now()->subMinute()])->save();
+        $this->trade($vend, 'U7', ['Price' => '18.40', 'CBR' => ['id' => $code->id, 'token' => 'T7', 'used' => 160, 'lost' => 0]]);
+
+        $earned = (new \App\Http\Resources\VendTransactionResource($earning->fresh()))->resolve(request())['cash_back_earned'];
+        $this->assertSame('U7', $earned['used_order']);
+        $this->assertSame('2245', $earned['used_vend_code']);
+        $this->assertNotEmpty($earned['used_date']);
     }
 
     public function test_a_refunded_order_voids_its_unused_code_only(): void

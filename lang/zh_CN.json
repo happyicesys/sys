@@ -8018,5 +8018,13 @@
     "Void: :reason": "作废：:reason",
     "Worth: :amount": "价值：:amount",
     "Part of the basket did not drop: earned on what dropped (the screen showed :full)": "部分商品未出货：按已出货部分计算（屏幕显示 :full）",
-    "Code :code, earned :amount on order :order": "码 :code，于订单 :order 获得 :amount"
+    "Code :code, earned :amount on order :order": "码 :code，于订单 :order 获得 :amount",
+    "used on order": "用于订单",
+    "from order": "来自订单",
+    "Used: given back": "已用：已退回",
+    "Used: check": "已用：需检查",
+    "Used -:amount": "已用 -:amount",
+    "Earned :amount, void": "获得 :amount，作废",
+    "Earned :amount (was :full)": "获得 :amount（原 :full）",
+    "Earned :amount": "获得 :amount"
 }

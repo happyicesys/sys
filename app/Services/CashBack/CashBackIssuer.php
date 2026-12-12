@@ -250,6 +250,12 @@ final class CashBackIssuer
         return ['part', (int) $ok->sum($earns), (int) $lines->sum($earns)];
     }
 
+    /** The machine operator's clock (dates on Sales Transactions links). */
+    public function timezoneOf(Vend $vend): string
+    {
+        return $this->program->timezone($vend);
+    }
+
     /** Decision 2: keep what the screen showed while it is sane, else mark1's own figure. */
     public function settle(int $shown, int $mark1, int $paid, ?int $capCents): int
     {
