@@ -8009,5 +8009,14 @@
     "🔁 Re-match Order ID": "🔁 重新匹配订单 ID",
     "🔗 Auto-matched": "🔗 自动匹配",
     "🔗 Match Order ID": "🔗 匹配订单 ID",
-    "🗑 Delete ticket (permanent)": "🗑 删除申请（永久）"
+    "🗑 Delete ticket (permanent)": "🗑 删除申请（永久）",
+    "from order :order": "来自订单 :order",
+    "Cash Back void": "返现作废",
+    "Cash Back earned :amount (was :full)": "获得返现 :amount（原 :full）",
+    "Cash Back earned :amount": "获得返现 :amount",
+    "This order earned Cash Back code :code": "此订单获得返现码 :code",
+    "Void: :reason": "作废：:reason",
+    "Worth: :amount": "价值：:amount",
+    "Part of the basket did not drop: earned on what dropped (the screen showed :full)": "部分商品未出货：按已出货部分计算（屏幕显示 :full）",
+    "Code :code, earned :amount on order :order": "码 :code，于订单 :order 获得 :amount"
 }

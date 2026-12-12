@@ -5,7 +5,9 @@ namespace App\Services\CashBack;
 use App\Models\CashBack;
 use App\Models\PaymentMethod;
 use App\Models\Vend;
+use App\Models\VendChannelError;
 use App\Models\VendTransaction;
+use App\Support\DispenseVerdict;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +31,9 @@ use Illuminate\Support\Facades\Log;
  */
 final class CashBackIssuer
 {
+    /** The full amount the last earn() scaled down from (a basket that dropped in part), else null. */
+    public ?int $lastFullCents = null;
+
     public function __construct(private readonly CashBackProgram $program) {}
 
     /**
@@ -37,10 +42,19 @@ final class CashBackIssuer
      */
     public function earn(Vend $vend, VendTransaction $sale, array $cb, bool $orderSpentCashBack): ?CashBack
     {
+        $this->lastFullCents = null;
         $campaign = $this->program->campaignFor($vend);
         $context = ['vend' => $vend->code, 'order' => $sale->order_id];
         if (! $campaign) {
             Log::warning('cash back: TRADE carries CB but the machine has no Cash Back settings', $context);
+
+            return null;
+        }
+        // Audit 2026-12-12: mark1 checks its own switches too, not only the board's copy of them. A board re-reads its
+        // settings only at start or on a nudge, so one still showing "earn" after the campaign was switched off, the
+        // trial list changed or the machine was excluded must not get its code written.
+        if (! $this->program->earns($vend, $campaign)) {
+            Log::warning('cash back: TRADE carries CB but this machine may not earn now', $context + ['reason' => CashBackProgram::boardReason($vend) ?? ($campaign->is_active ? 'excluded' : 'campaign off')]);
 
             return null;
         }
@@ -94,11 +108,38 @@ final class CashBackIssuer
 
             return null;
         }
+        // Brian 2026-12-12: Cash Back is earned on what dropped. Nothing dropped = the code is void; a basket that dropped
+        // in part earns on the non-Happy-Hour items that came out only (the screen showed the full amount before the drop).
+        [$drop, $okCents, $allCents] = $this->dropShare($sale);
+        $fullAmount = $amount;
+        $voidReason = null;
+        if ($drop === 'none') {
+            $voidReason = 'No item dropped';
+        } elseif ($drop === 'part' && $allCents > 0 && $okCents < $allCents) {
+            $amount = intdiv($amount * $okCents + intdiv($allCents, 2), $allCents);
+            if ($amount2 !== null) {
+                $amount2 = min($amount, intdiv($amount2 * $okCents + intdiv($allCents, 2), $allCents));
+                $amount2 = $amount2 > 0 ? $amount2 : null;
+            }
+            if ($amount <= 0) {
+                $amount = $fullAmount;
+                $voidReason = 'No Cash Back item dropped';
+            }
+        }
+        if ($amount !== $fullAmount || $voidReason !== null) {
+            $context += ['drop' => $drop, 'full' => $fullAmount, 'kept' => $amount, 'void' => $voidReason];
+            Log::info('cash back: earned on what dropped', $context);
+        }
+
         $earnedAt = $saleLocal->copy()->setTimezone((string) config('app.timezone'));
         $now = Carbon::now();
         $skewHours = max(1, (int) config('cash_back.max_clock_skew_hours', 24));
         $tooNew = $earnedAt->gt($now->copy()->addHours($skewHours));
         $tooOld = $earnedAt->lt($now->copy()->subDays((int) config('cash_back.max_expiry_days', 60)));
+        if ($voidReason === null && ($tooNew || $tooOld)) {
+            $voidReason = 'Machine clock wrong: code time '.$earnedAt->toDateTimeString();
+        }
+        $void = $voidReason !== null;
         $tier1Until = CashBackProgram::expiresAt($earnedAt, (int) $campaign->expiry_days, $tz);
         $expiresAt = $amount2 !== null ? CashBackProgram::expiresAt($earnedAt, (int) $campaign->expiry_days_2, $tz) : $tier1Until;
 
@@ -111,18 +152,18 @@ final class CashBackIssuer
                 'vend_transaction_id' => $sale->id,
                 'code' => $code,
                 'amount_cents' => $amount,
-                'balance_cents' => $amount,
+                'balance_cents' => $void ? 0 : $amount,
                 'amount2_cents' => $amount2,
-                'balance2_cents' => $amount2,
+                'balance2_cents' => $void ? ($amount2 === null ? null : 0) : $amount2,
                 'paid_cents' => $paid,
                 'pay_rail' => $rail,
                 'earned_at' => $earnedAt,
                 'usable_from' => $earnedAt->copy()->addMinutes(max(0, (int) $campaign->wait_minutes)),
                 'tier1_until' => $amount2 !== null ? $tier1Until : null,
                 'expires_at' => $expiresAt,
-                'status' => ($tooNew || $tooOld) ? CashBack::STATUS_VOIDED : CashBack::STATUS_ACTIVE,
-                'voided_at' => ($tooNew || $tooOld) ? $now : null,
-                'void_reason' => ($tooNew || $tooOld) ? 'Machine clock wrong: code time '.$earnedAt->toDateTimeString() : null,
+                'status' => $void ? CashBack::STATUS_VOIDED : CashBack::STATUS_ACTIVE,
+                'voided_at' => $void ? $now : null,
+                'void_reason' => $voidReason,
             ]);
         } catch (UniqueConstraintViolationException) {
             // The same TRADE again (outbox replay), or a second order in the same minute on this machine (the board
@@ -134,9 +175,11 @@ final class CashBackIssuer
 
             return $same;
         }
-        if ($tooNew || $tooOld) {
-            Log::warning('cash back: code written voided, machine clock wrong', $context + ['code' => $code]);
+        if ($void) {
+            Log::warning('cash back: code written voided', $context + ['code' => $code, 'reason' => $voidReason]);
         }
+        // Not stored on the code: what the screen showed before a part basket was scaled, for the sale's own record.
+        $this->lastFullCents = $amount !== $fullAmount ? $fullAmount : null;
 
         return $row;
     }
@@ -174,6 +217,37 @@ final class CashBackIssuer
 
         return max(0, (int) DB::table('vend_transaction_items')->where('vend_transaction_id', $sale->id)
             ->whereNotNull('happy_hour_slot_id')->sum('unit_price_amount'));
+    }
+
+    /**
+     * What dropped, for earning: all | none | part, with the non-Happy-Hour line prices that came out and those ordered
+     * (a part basket's code is scaled by their ratio). A single sale reads its own channel error; a basket its lines.
+     * No lines written (an old TRADE shape) counts as all.
+     *
+     * @return array{0: string, 1: int, 2: int}
+     */
+    public function dropShare(VendTransaction $sale): array
+    {
+        if (! $sale->is_multiple) {
+            $code = $sale->vend_channel_error_id ? VendChannelError::query()->whereKey($sale->vend_channel_error_id)->value('code') : null;
+
+            return [DispenseVerdict::isDispensed($code) ? 'all' : 'none', 0, 0];
+        }
+        $lines = DB::table('vend_transaction_items')->where('vend_transaction_id', $sale->id)
+            ->get(['vend_channel_error_code', 'unit_price_amount', 'happy_hour_slot_id']);
+        if ($lines->isEmpty()) {
+            return ['all', 0, 0];
+        }
+        $ok = $lines->filter(fn ($l) => DispenseVerdict::isDispensed($l->vend_channel_error_code));
+        if ($ok->isEmpty()) {
+            return ['none', 0, 0];
+        }
+        if ($ok->count() === $lines->count()) {
+            return ['all', 0, 0];
+        }
+        $earns = fn ($l) => $l->happy_hour_slot_id === null ? max(0, (int) $l->unit_price_amount) : 0;
+
+        return ['part', (int) $ok->sum($earns), (int) $lines->sum($earns)];
     }
 
     /** Decision 2: keep what the screen showed while it is sane, else mark1's own figure. */

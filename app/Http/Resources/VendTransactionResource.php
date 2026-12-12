@@ -139,6 +139,8 @@ class VendTransactionResource extends JsonResource
                 : (json_decode((string) $this->meta_json, true)['prepaid_voucher'] ?? null),
             // Cash Back code spent on this order (CashBackSales::spend): {id, used, lost, outcome} or null.
             'cash_back_spent' => (is_array($this->meta_json) ? $this->meta_json : (json_decode((string) $this->meta_json, true) ?: []))['cash_back']['spent'] ?? null,
+            // Brian 2026-12-12: the code this order earned (void when nothing dropped, less when a basket dropped in part).
+            'cash_back_earned' => (is_array($this->meta_json) ? $this->meta_json : (json_decode((string) $this->meta_json, true) ?: []))['cash_back']['earned'] ?? null,
             // What the machine runs NOW, for the label under Site (MachineCampaignLabels).
             'machine_campaigns' => $this->machine_campaigns ?? null,
             'settlement_payout_date' => $this->settlement_payout_date ?? null,

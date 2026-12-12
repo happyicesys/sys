@@ -8009,5 +8009,14 @@
     "🔁 Re-match Order ID": "🔁 Cocokkan Ulang Order ID",
     "🔗 Auto-matched": "🔗 Cocok otomatis",
     "🔗 Match Order ID": "🔗 Cocokkan Order ID",
-    "🗑 Delete ticket (permanent)": "🗑 Hapus tiket (permanen)"
+    "🗑 Delete ticket (permanent)": "🗑 Hapus tiket (permanen)",
+    "from order :order": "dari pesanan :order",
+    "Cash Back void": "Cash Back batal",
+    "Cash Back earned :amount (was :full)": "Cash Back didapat :amount (semula :full)",
+    "Cash Back earned :amount": "Cash Back didapat :amount",
+    "This order earned Cash Back code :code": "Pesanan ini mendapat kode Cash Back :code",
+    "Void: :reason": "Batal: :reason",
+    "Worth: :amount": "Nilai: :amount",
+    "Part of the basket did not drop: earned on what dropped (the screen showed :full)": "Sebagian barang tidak keluar: dihitung dari yang keluar (layar menampilkan :full)",
+    "Code :code, earned :amount on order :order": "Kode :code, didapat :amount pada pesanan :order"
 }

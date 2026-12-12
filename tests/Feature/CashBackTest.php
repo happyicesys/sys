@@ -236,7 +236,46 @@ class CashBackTest extends TestCase
         $this->assertSame('2026-12-08 13:40:00', $row->usable_from->copy()->setTimezone('Asia/Singapore')->format('Y-m-d H:i:s'));
         // 8 Dec + 5 days = the end of 13 Dec, Singapore (the board prints "Use by 13 Dec").
         $this->assertSame('2026-12-13 23:59:59', $row->expires_at->copy()->setTimezone('Asia/Singapore')->format('Y-m-d H:i:s'));
-        $this->assertSame(['id' => $row->id, 'cents' => 160, 'status' => 'active'], $sale->fresh()->meta_json['cash_back']['earned']);
+        $this->assertSame(['id' => $row->id, 'code' => $row->code, 'cents' => 160, 'status' => 'active'], $sale->fresh()->meta_json['cash_back']['earned']);
+    }
+
+    /** Audit 2026-12-12: a machine whose operator has no Cash Back settings cannot spend another operator's code. */
+    public function test_a_machine_with_no_cash_back_settings_spends_no_code(): void
+    {
+        $this->operator(1, 'HIPL');
+        $this->operator(5, 'OTHER');
+        $vend = $this->vending(2245);
+        $outsider = $this->vending(2299, 5);
+        $this->campaign();
+        $a = $this->code($vend);
+        $this->trade($outsider, 'F1', ['CBR' => ['id' => $a->id, 'token' => '', 'used' => 100, 'lost' => 0]]);
+        $this->assertSame('active', $a->fresh()->status);
+        $this->assertSame(0, (int) $a->fresh()->used_cents);
+    }
+
+    /** Audit 2026-12-12: a board with stale settings cannot earn once mark1 says this machine may not. */
+    public function test_mark1_refuses_a_code_its_own_switches_forbid(): void
+    {
+        $this->operator(1, 'HIPL');
+        $vend = $this->vending(2245);
+        $campaign = $this->campaign();
+
+        config(['cash_back.only_vends' => ['2031']]);
+        $this->trade($vend, 'S1', ['CB' => [...$this->cb($vend, '12081330'), 'cents' => 160]]);
+        $this->assertSame(0, CashBack::count());
+
+        config(['cash_back.only_vends' => []]);
+        $campaign->update(['is_active' => false]);
+        $this->trade($vend, 'S2', ['CB' => [...$this->cb($vend, '12081331'), 'cents' => 160]]);
+        $this->assertSame(0, CashBack::count());
+
+        $campaign->update(['is_active' => true, 'excluded_vend_ids' => [$vend->id]]);
+        $this->trade($vend, 'S3', ['CB' => [...$this->cb($vend, '12081332'), 'cents' => 160]]);
+        $this->assertSame(0, CashBack::count());
+
+        $campaign->update(['excluded_vend_ids' => []]);
+        $this->trade($vend, 'S4', ['CB' => [...$this->cb($vend, '12081333'), 'cents' => 160]]);
+        $this->assertSame(1, CashBack::count());
     }
 
     /** Brian 2026-12-12: Happy Hour items earn no Cash Back; a basket earns on its other items only. */
@@ -441,8 +480,10 @@ class CashBackTest extends TestCase
         $this->assertSame(0, $a->balance_cents);
         $this->assertSame('redeemed', $sale->fresh()->meta_json['cash_back']['spent']['outcome']);
         // Sales Transactions' badge reads it from the row (Brian, 2026-12-08).
+        $badge = (new \App\Http\Resources\VendTransactionResource($sale->fresh()))->resolve(request())['cash_back_spent'];
         $this->assertEquals(['id' => $a->id, 'used' => 100, 'lost' => 60, 'outcome' => 'redeemed'],
-            (new \App\Http\Resources\VendTransactionResource($sale->fresh()))->resolve(request())['cash_back_spent']);
+            array_intersect_key($badge, array_flip(['id', 'used', 'lost', 'outcome'])));
+        $this->assertSame($a->code, $badge['code']);
         $this->assertSame(0, CashBack::where('order_id', 'S1')->count());
         // The same TRADE again changes nothing.
         $this->trade($vend, 'S1', ['PAY_TYPE' => 10, 'Price' => '0.00', 'transf_info' => [['SId' => 11, 'SErr' => 0, 'Price' => 0]],
@@ -528,6 +569,71 @@ class CashBackTest extends TestCase
             ->assertSessionHasErrors('code');
         $this->post('/vouchers/store', ['code' => 'XMAS2026', 'date_from' => '2026-12-08', 'date_to' => '2026-12-31'])
             ->assertSessionDoesntHaveErrors('code');
+    }
+
+    /** Brian 2026-12-12: a single item that did not drop earns a void code; the code cannot be used. */
+    public function test_a_single_item_that_did_not_drop_earns_a_void_code(): void
+    {
+        $this->operator(1, 'HIPL');
+        $vend = $this->vending(2245);
+        $this->campaign();
+
+        $sale = $this->trade($vend, 'N1', ['SErr' => 7, 'transf_info' => [['SId' => 11, 'SErr' => 7, 'Price' => 2000]],
+            'CB' => [...$this->cb($vend, '12081330'), 'cents' => 160]]);
+        $row = CashBack::where('order_id', 'N1')->firstOrFail();
+        $this->assertSame('voided', $row->status);
+        $this->assertSame(0, $row->balance_cents);
+        $this->assertSame('No item dropped', $row->void_reason);
+        $this->assertSame('voided', $sale->fresh()->meta_json['cash_back']['earned']['status']);
+        $this->signed('POST', '/api/v1/vends/2245/cash-backs/lookup', ['code' => $row->code])->assertStatus(422);
+    }
+
+    /** Brian 2026-12-12: a basket that dropped in part earns on what dropped; nothing dropped = void. */
+    public function test_a_basket_earns_on_what_dropped_only(): void
+    {
+        $this->operator(1, 'HIPL');
+        $vend = $this->vending(2245);
+        $this->campaign(); // 8%
+
+        // $4.00 paid for two $2.00 items, one did not drop: the screen's $0.32 becomes $0.16.
+        $sale = $this->trade($vend, 'P1', ['Price' => '4.00', 'transf_info' => [
+            ['SId' => 11, 'SErr' => 0, 'Price' => 200], ['SId' => 21, 'SErr' => 7, 'Price' => 200],
+        ], 'CB' => [...$this->cb($vend, '12081330'), 'cents' => 32]]);
+        $row = CashBack::where('order_id', 'P1')->firstOrFail();
+        $this->assertSame('active', $row->status);
+        $this->assertSame(16, $row->amount_cents);
+        $this->assertSame(16, $row->balance_cents);
+        $earned = $sale->fresh()->meta_json['cash_back']['earned'];
+        $this->assertSame(16, $earned['cents']);
+        $this->assertSame(32, $earned['full']);
+
+        // Nothing in the basket dropped: void.
+        $this->trade($vend, 'P2', ['Price' => '4.00', 'transf_info' => [
+            ['SId' => 11, 'SErr' => 7, 'Price' => 200], ['SId' => 21, 'SErr' => 7, 'Price' => 200],
+        ], 'CB' => [...$this->cb($vend, '12081331'), 'cents' => 32]]);
+        $this->assertSame('voided', CashBack::where('order_id', 'P2')->value('status'));
+
+        // A refund of a basket that dropped in part leaves its reduced code alone.
+        app(CashBackSales::class)->voidForRefundedSale($sale->fresh(), 'omise_manual');
+        $this->assertSame('active', $row->fresh()->status);
+    }
+
+    /** Brian 2026-12-12: the sale that spent a code shows the code, its value and the order that earned it. */
+    public function test_a_spending_sale_names_the_code_and_the_order_that_earned_it(): void
+    {
+        $this->operator(1, 'HIPL');
+        $vend = $this->vending(2245);
+        $this->campaign();
+        $a = $this->code($vend, '2026-12-08 13:00:00', ['order_id' => 'ORIGIN1', 'status' => 'reserved', 'reserved_vend_id' => $vend->id,
+            'reserved_token' => 'TA', 'reserved_until' => now()->addMinutes(10)]);
+        $sale = $this->trade($vend, 'U1', ['Price' => '18.40', 'CBR' => ['id' => $a->id, 'token' => 'TA', 'used' => 160, 'lost' => 0]]);
+
+        $spent = (new \App\Http\Resources\VendTransactionResource($sale->fresh()))->resolve(request())['cash_back_spent'];
+        $this->assertSame($a->code, $spent['code']);
+        $this->assertSame('ORIGIN1', $spent['from_order']);
+        $this->assertSame((int) $a->amount_cents, $spent['earned_cents']);
+        $this->assertSame(160, $spent['used']);
+        $this->assertNotEmpty($spent['from_vend']);
     }
 
     public function test_a_refunded_order_voids_its_unused_code_only(): void

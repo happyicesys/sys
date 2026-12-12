@@ -195,7 +195,8 @@ final class CashBackRedeemer
             }
 
             $campaign = $this->program->campaignFor($vend);
-            $foreign = $campaign && ! in_array((int) $cb->operator_id, $this->program->redeemableOperatorIds($campaign), true);
+            // Audit 2026-12-12: a machine with no Cash Back settings spends no code (it used to be let through).
+            $foreign = ! $campaign || ! in_array((int) $cb->operator_id, $this->program->redeemableOperatorIds($campaign), true);
             if ($heldElsewhere || $foreign) {
                 Log::warning('cash back: TRADE refused', ['vend' => $vend->code, 'cash_back' => $cb->id, 'held_elsewhere' => $heldElsewhere, 'foreign' => $foreign]);
 

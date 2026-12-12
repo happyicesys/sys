@@ -1122,7 +1122,7 @@
                         >
                         <!-- Happy Hour is a campaign label too (CampaignLabelFilter): its chip leads. A basket
                              carries it on the item row that was discounted, not here. -->
-                        <template v-if="vendTransaction.happy_hour || vendTransaction.prepaid_voucher || vendTransaction.cash_back_spent || normalizedLabels(vendTransaction).length">
+                        <template v-if="vendTransaction.happy_hour || vendTransaction.prepaid_voucher || vendTransaction.cash_back_spent || vendTransaction.cash_back_earned || normalizedLabels(vendTransaction).length">
                             <div class="flex flex-wrap gap-1">
                             <HappyHourBadge :hh="vendTransaction.happy_hour" :exponent="operatorCountry.currency_exponent" />
                             <!-- Next-visit voucher (Brian, 2026-11-20): this sale BOUGHT one (revenue now, nothing dropped),
@@ -1141,6 +1141,26 @@
                                 :class="cashBackBadge(vendTransaction.cash_back_spent).cls"
                                 :title="cashBackTooltip(vendTransaction.cash_back_spent)">
                                 {{ cashBackBadge(vendTransaction.cash_back_spent).label }}
+                            </span>
+                            <!-- Brian 2026-12-12: where the code came from - its code (opens the Cash Back page) and the order that earned it. -->
+                            <span v-if="vendTransaction.cash_back_spent && vendTransaction.cash_back_spent.code" class="basis-full text-xs text-gray-600 leading-tight">
+                                {{ $t('Code') }}
+                                <a v-if="permissions.includes('read cash-backs')" :href="cashBackLink(vendTransaction.cash_back_spent.code)" target="_blank"
+                                    class="font-mono font-semibold text-blue-700 underline">{{ groupedCode(vendTransaction.cash_back_spent.code) }}</a>
+                                <span v-else class="font-mono font-semibold">{{ groupedCode(vendTransaction.cash_back_spent.code) }}</span>
+                                <template v-if="vendTransaction.cash_back_spent.from_order">
+                                    · {{ $t('from order :order', { order: vendTransaction.cash_back_spent.from_order }) }}<template v-if="vendTransaction.cash_back_spent.from_vend"> ({{ vendTransaction.cash_back_spent.from_vend }})</template>
+                                </template>
+                            </span>
+                            <!-- Brian 2026-12-12: the code this order earned; void when nothing dropped, less when part of a basket failed. -->
+                            <span v-if="vendTransaction.cash_back_earned"
+                                class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs border w-fit font-semibold"
+                                :class="cashBackEarnedBadge(vendTransaction.cash_back_earned).cls"
+                                :title="cashBackEarnedTooltip(vendTransaction.cash_back_earned)">
+                                {{ cashBackEarnedBadge(vendTransaction.cash_back_earned).label }}
+                                <a v-if="vendTransaction.cash_back_earned.code && permissions.includes('read cash-backs')" :href="cashBackLink(vendTransaction.cash_back_earned.code)" target="_blank"
+                                    class="font-mono underline">{{ groupedCode(vendTransaction.cash_back_earned.code) }}</a>
+                                <span v-else-if="vendTransaction.cash_back_earned.code" class="font-mono">{{ groupedCode(vendTransaction.cash_back_earned.code) }}</span>
                             </span>
                             <div
                                 v-for="tag in normalizedLabels(vendTransaction)"
@@ -1490,8 +1510,25 @@ const cashBackBadge = (cb) => {
     }
     return { label: t('Cash Back -:amount', { amount: centsText(cb.used) }), cls: 'bg-emerald-100 text-emerald-800 border-emerald-300' }
 }
+const cashBackLink = (code) => '/cash-backs?code=' + encodeURIComponent(code)
+const groupedCode = (code) => (code || '').toUpperCase().replace(/^(.{3})(.{3})$/, '$1-$2')
+const cashBackEarnedBadge = (cb) => {
+    if (cb.status === 'voided') {
+        return { label: t('Cash Back void'), cls: 'bg-red-50 text-red-700 border-red-300 line-through decoration-red-400' }
+    }
+    if (cb.full) {
+        return { label: t('Cash Back earned :amount (was :full)', { amount: centsText(cb.cents), full: centsText(cb.full) }), cls: 'bg-amber-50 text-amber-800 border-amber-300' }
+    }
+    return { label: t('Cash Back earned :amount', { amount: centsText(cb.cents) }), cls: 'bg-sky-50 text-sky-800 border-sky-300' }
+}
+const cashBackEarnedTooltip = (cb) => [
+    t('This order earned Cash Back code :code', { code: groupedCode(cb.code) }),
+    cb.status === 'voided' ? t('Void: :reason', { reason: cb.void_reason || '' }) : t('Worth: :amount', { amount: centsText(cb.cents) }),
+    cb.full ? t('Part of the basket did not drop: earned on what dropped (the screen showed :full)', { full: centsText(cb.full) }) : null,
+].filter(Boolean).join('\n')
 const cashBackTooltip = (cb) => [
     t('Cash Back code #:id keyed in on this order', { id: cb.id }),
+    cb.code ? t('Code :code, earned :amount on order :order', { code: groupedCode(cb.code), amount: centsText(cb.earned_cents), order: cb.from_order || '' }) : null,
     ['restored', 'released'].includes(cb.outcome) ? null : t('Taken off: :amount', { amount: centsText(cb.used) }),
     cb.lost ? t('Left unused (lost): :amount', { amount: centsText(cb.lost) }) : null,
     cb.outcome === 'partly_restored' ? t('Part of the basket failed: that share went back to the code') : null,
