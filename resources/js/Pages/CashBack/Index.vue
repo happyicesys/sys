@@ -401,7 +401,7 @@ const money_ = reactive({
   minSpend: toMajor(form.min_spend_cents),
 })
 const selectedExcludedVends = ref(props.machines.filter(m => (c?.excluded_vend_ids ?? []).includes(m.id)))
-const selectedExcludedOperators = ref((c?.excluded_operator_ids ?? []).filter(id => props.groupOperators.some(o => o.id === id)))
+const selectedExcludedOperators = ref(props.groupOperators.filter(o => (c?.excluded_operator_ids ?? []).includes(o.id)))
 const readyCount = computed(() => props.machines.filter(m => m.ready).length)
 
 // The same rule as CashBackCampaign::rewardFor, for the live example line.
