@@ -726,6 +726,85 @@ class CashBackTest extends TestCase
         $this->actingAs($tech)->get('/cash-backs')->assertForbidden();
     }
 
+    public function test_the_results_dashboard_follows_codes_from_the_sale_that_gave_them_to_the_sale_that_used_them(): void
+    {
+        $this->operator(1, 'HIPL');
+        $this->operator(2, 'OTHER');
+        $this->seed(RolePermissionSyncSeeder::class);
+        $vend = $this->vending(2245);
+        $other = $this->vending(2301);
+        $foreign = $this->vending(3001, 2);
+        $sg = fn (string $at) => Carbon::parse($at, 'Asia/Singapore');
+        $sale = $this->trade($vend, 'RET1', []);
+        $this->assertNotNull($sale);
+
+        // Used 30 min after, on the same machine, on an order that paid what the sale paid.
+        $this->code($vend, '2026-12-01 10:00:00', ['status' => 'redeemed', 'balance_cents' => 0, 'used_cents' => 160,
+            'redeemed_at' => $sg('2026-12-01 10:30:00'), 'redeemed_vend_id' => $vend->id, 'redeemed_vend_transaction_id' => $sale->id]);
+        // Used two days later, still in level 1, on another machine.
+        $this->code($vend, '2026-12-02 12:00:00', ['status' => 'redeemed', 'balance_cents' => 0, 'used_cents' => 100, 'forfeited_cents' => 60,
+            'tier1_until' => $sg('2026-12-05 23:59:59'), 'redeemed_at' => $sg('2026-12-04 12:00:00'), 'redeemed_vend_id' => $other->id]);
+        // Used in level 2.
+        $this->code($vend, '2026-12-03 12:00:00', ['status' => 'redeemed', 'balance_cents' => 0, 'used_cents' => 50,
+            'amount2_cents' => 50, 'balance2_cents' => 0, 'tier1_until' => $sg('2026-12-04 23:59:59'),
+            'redeemed_at' => $sg('2026-12-06 12:00:00'), 'redeemed_vend_id' => $vend->id]);
+        // Still open: worth 160 today.
+        $this->code($other, '2026-12-07 09:00:00');
+        // Expired unused.
+        $this->code($vend, '2026-11-20 09:00:00', ['expires_at' => $sg('2026-11-25 23:59:59')]);
+        // Left out: voided, another operator's, and one given before the dates.
+        $this->code($vend, '2026-12-05 09:00:00', ['status' => 'voided']);
+        $this->code($foreign, '2026-12-05 09:00:00');
+        $this->code($vend, '2026-10-01 09:00:00', ['expires_at' => $sg('2026-10-06 23:59:59')]);
+
+        $user = User::factory()->create(['operator_id' => 1]);
+        $user->assignRole('admin');
+        $this->actingAs($user);
+
+        $this->get('/cash-backs')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('results.from', '2026-11-09')
+            ->where('results.to', '2026-12-08')
+            ->where('results.total.given_count', 5)
+            ->where('results.total.given_cents', 800)
+            ->where('results.total.earning_sales_cents', 10000)
+            ->where('results.total.used_count', 3)
+            ->where('results.total.take_up_pct', 60)
+            ->where('results.total.used_cents', 310)
+            ->where('results.total.forfeited_cents', 60)
+            ->where('results.total.return_spend_cents', (int) $sale->amount)
+            ->where('results.total.avg_seconds', 144600)
+            ->where('results.total.min_seconds', 1800)
+            ->where('results.total.max_seconds', 259200)
+            ->where('results.total.used_day1', 1)
+            ->where('results.total.used_level1', 1)
+            ->where('results.total.used_level2', 1)
+            ->where('results.total.used_same_machine', 2)
+            ->where('results.total.open_count', 1)
+            ->where('results.total.open_cents', 160)
+            ->where('results.total.expired_count', 1)
+            ->where('results.total.expired_cents', 160)
+            ->has('results.machines', 2)
+            ->where('results.machines.0.code', '2245')
+            ->where('results.machines.0.given_count', 4)
+            ->where('results.machines.1.open_cents', 160)
+            // Each used code says how long after its sale it was used.
+            ->where('codes.data.4.used_after_seconds', 1800));
+
+        // Dates and machine narrow it; reversed dates are swapped.
+        $this->get('/cash-backs?from=2026-12-03&to=2026-12-02')->assertInertia(fn ($page) => $page
+            ->where('results.from', '2026-12-02')
+            ->where('results.total.given_count', 2)
+            ->where('results.total.used_cents', 150));
+        $this->get("/cash-backs?vend_id={$other->id}")->assertInertia(fn ($page) => $page
+            ->where('results.total.given_count', 1)
+            ->where('results.total.take_up_pct', 0)
+            ->where('results.total.avg_seconds', null));
+        // Rubbish dates fall back to the last 30 days.
+        $this->get('/cash-backs?from=nope&to=2026-13-45')->assertInertia(fn ($page) => $page
+            ->where('results.from', '2026-11-09')
+            ->where('results.total.given_count', 5));
+    }
+
     public function test_two_levels_more_if_used_early_less_until_the_end(): void
     {
         $this->operator(1, 'HIPL');

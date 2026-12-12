@@ -37,12 +37,13 @@ class CashBackController extends Controller
             'voucherActive' => fn () => CashBackProgram::conflict($ownerId, 'cash_back') !== null,
             'currency' => fn () => $this->currency($ownerId),
             'summary' => fn () => $this->summary(),
+            'results' => fn () => $this->results($request),
             'codes' => fn () => CashBackResource::collection($this->codeQuery($request)
                 ->with(['vend:id,code,code_prefix', 'redeemedVend:id,code,code_prefix'])
                 ->orderByDesc('earned_at')->orderByDesc('id')
                 ->paginate(50)
                 ->withQueryString()),
-            'filters' => $request->only(['code', 'status']),
+            'filters' => $request->only(['code', 'status', 'from', 'to', 'vend_id']),
         ]);
     }
 
@@ -208,6 +209,94 @@ class CashBackController extends Controller
             'outstanding_count' => (clone $open)->count(),
             // What the open codes take off today: level 1's amount, or level 2's once level 1 has ended.
             'outstanding_cents' => (int) (clone $open)->sum(DB::raw($this->valueNowSql($now))),
+        ];
+    }
+
+    /**
+     * The Results dashboard (Brian's partner, 2026-12-12): the codes given between two dates, followed to today — how
+     * many were used (take-up), how long after the sale, the discount they took, what customers paid on the visit that
+     * used them, and what is still owed. Voided codes are left out; whole and per machine.
+     *
+     * @return array<string, mixed>
+     */
+    private function results(Request $request): array
+    {
+        $tz = (string) config('app.timezone');
+        $day = function ($value, Carbon $fallback) use ($tz): Carbon {
+            // A real calendar day only: 2026-13-45 would otherwise roll over into 2027.
+            if (is_string($value) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+                return Carbon::createFromFormat('Y-m-d', $value, $tz)->startOfDay();
+            }
+
+            return $fallback->copy()->startOfDay();
+        };
+        $to = $day($request->input('to'), Carbon::now($tz));
+        $from = $day($request->input('from'), $to->copy()->subDays(29));
+        if ($from->gt($to)) {
+            [$from, $to] = [$to, $from];
+        }
+        $vendId = (int) $request->input('vend_id') ?: null;
+        $now = Carbon::now();
+        $at = DB::getPdo()->quote($now->copy()->setTimezone($tz)->format('Y-m-d H:i:s'));
+        $ids = OperatorScope::current();
+
+        $query = DB::table('cash_backs as cb')
+            ->leftJoin('vend_transactions as rvt', 'rvt.id', '=', 'cb.redeemed_vend_transaction_id')
+            ->whereIn('cb.operator_id', $ids === [] ? [0] : $ids)
+            ->where('cb.status', '!=', CashBack::STATUS_VOIDED)
+            ->where('cb.earned_at', '>=', $from->format('Y-m-d H:i:s'))
+            ->where('cb.earned_at', '<', $to->copy()->addDay()->format('Y-m-d H:i:s'))
+            ->when($vendId, fn ($q) => $q->where('cb.vend_id', $vendId));
+
+        $used = 'cb.redeemed_at IS NOT NULL AND cb.used_cents > 0';
+        $secs = 'TIMESTAMPDIFF(SECOND, cb.earned_at, cb.redeemed_at)';
+        $level2 = 'cb.tier1_until IS NOT NULL AND cb.redeemed_at > cb.tier1_until';
+        $unused = "cb.status IN ('active', 'reserved') AND cb.balance_cents > 0";
+        $select = [
+            'COUNT(*) AS given_count',
+            'COALESCE(SUM(cb.amount_cents), 0) AS given_cents',
+            'COALESCE(SUM(cb.paid_cents), 0) AS earning_sales_cents',
+            "COALESCE(SUM({$used}), 0) AS used_count",
+            'COALESCE(SUM(cb.used_cents), 0) AS used_cents',
+            'COALESCE(SUM(cb.forfeited_cents), 0) AS forfeited_cents',
+            "COALESCE(SUM(CASE WHEN {$used} THEN rvt.amount END), 0) AS return_spend_cents",
+            "AVG(CASE WHEN {$used} THEN {$secs} END) AS avg_seconds",
+            "MIN(CASE WHEN {$used} THEN {$secs} END) AS min_seconds",
+            "MAX(CASE WHEN {$used} THEN {$secs} END) AS max_seconds",
+            "COALESCE(SUM({$used} AND NOT ({$level2}) AND {$secs} < 86400), 0) AS used_day1",
+            "COALESCE(SUM({$used} AND NOT ({$level2}) AND {$secs} >= 86400), 0) AS used_level1",
+            "COALESCE(SUM({$used} AND {$level2}), 0) AS used_level2",
+            "COALESCE(SUM({$used} AND cb.redeemed_vend_id = cb.vend_id), 0) AS used_same_machine",
+            "COALESCE(SUM({$unused} AND cb.expires_at > {$at}), 0) AS open_count",
+            "COALESCE(SUM(CASE WHEN {$unused} AND cb.expires_at > {$at} THEN (CASE WHEN cb.tier1_until IS NULL OR cb.tier1_until > {$at} THEN cb.balance_cents ELSE COALESCE(cb.balance2_cents, 0) END) END), 0) AS open_cents",
+            "COALESCE(SUM({$unused} AND cb.expires_at <= {$at}), 0) AS expired_count",
+            "COALESCE(SUM(CASE WHEN {$unused} AND cb.expires_at <= {$at} THEN (CASE WHEN cb.tier1_until IS NULL THEN cb.balance_cents ELSE COALESCE(cb.balance2_cents, 0) END) END), 0) AS expired_cents",
+        ];
+        $shape = function ($row): array {
+            $out = [];
+            foreach ((array) $row as $key => $value) {
+                $out[$key] = $value === null ? null : (int) round((float) $value);
+            }
+            $out['take_up_pct'] = $out['given_count'] > 0 ? (int) round(100 * $out['used_count'] / $out['given_count']) : null;
+
+            return $out;
+        };
+
+        $total = $shape((clone $query)->selectRaw(implode(', ', $select))->first());
+        $rows = (clone $query)->selectRaw('cb.vend_id, '.implode(', ', $select))->groupBy('cb.vend_id')->get();
+        $labels = Vend::withoutGlobalScopes()->whereIn('id', $rows->pluck('vend_id'))->get()->keyBy('id');
+        $machines = $rows->map(function ($row) use ($shape, $labels) {
+            $vend = $labels->get($row->vend_id);
+
+            return ['vend_id' => (int) $row->vend_id, 'code' => $vend?->codeLabel() ?? (string) $row->vend_id] + $shape($row);
+        })->sortByDesc('given_count')->values()->all();
+
+        return [
+            'from' => $from->format('Y-m-d'),
+            'to' => $to->format('Y-m-d'),
+            'vend_id' => $vendId,
+            'total' => $total,
+            'machines' => $machines,
         ];
     }
 

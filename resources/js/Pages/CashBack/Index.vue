@@ -131,25 +131,103 @@
         </div>
       </div>
 
-      <!-- Figures (plan §4) -->
-      <div class="-mx-3 sm:-mx-6 lg:-mx-8 mt-4 grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div class="bg-white rounded-md border px-3 py-2">
-          <div class="text-xs text-gray-500">{{ $t('Given, last 30 days') }}</div>
-          <div class="text-lg font-semibold">{{ summary.issued_30d_count }} · {{ money(summary.issued_30d_cents) }}</div>
+      <!-- Results (Brian's partner, 2026-12-12): codes given in the dates, followed to today -->
+      <div class="-mx-3 sm:-mx-6 lg:-mx-8 mt-4 bg-white rounded-md border px-3 py-3">
+        <div class="flex flex-wrap items-end gap-3">
+          <div class="text-base font-semibold mr-2">{{ $t('Results') }}</div>
+          <div>
+            <label class="block text-xs text-gray-500">{{ $t('Codes given from') }}</label>
+            <input type="date" v-model="range.from" :class="inputClass" />
+          </div>
+          <div>
+            <label class="block text-xs text-gray-500">{{ $t('to') }}</label>
+            <input type="date" v-model="range.to" :class="inputClass" />
+          </div>
+          <div>
+            <label class="block text-xs text-gray-500">{{ $t('Machine') }}</label>
+            <select v-model="range.vend_id" :class="inputClass">
+              <option value="">{{ $t('All') }}</option>
+              <option v-for="m in machines" :key="m.id" :value="String(m.id)">{{ m.name }}</option>
+            </select>
+          </div>
+          <Button class="bg-blue-500 hover:bg-blue-600 text-white" @click="applyRange()">{{ $t('Show') }}</Button>
+          <span class="text-xs text-gray-500">{{ $t('Codes given in these dates, followed to today. Voided codes are left out.') }}</span>
         </div>
-        <div class="bg-white rounded-md border px-3 py-2">
-          <div class="text-xs text-gray-500">{{ $t('Used, last 30 days') }}</div>
-          <div class="text-lg font-semibold">{{ summary.used_30d_count }} · {{ money(summary.used_30d_cents) }}</div>
+
+        <div class="mt-3 text-sm font-semibold text-gray-700">{{ $t('1. From the sale that gave the code to the sale that used it') }}</div>
+        <div class="mt-1 grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div class="bg-gray-50 rounded-md border px-3 py-2">
+            <div class="text-xs text-gray-500">{{ $t('Codes given') }}</div>
+            <div class="text-lg font-semibold">{{ rt.given_count }} · {{ money(rt.given_cents) }}</div>
+            <div class="text-[11px] text-gray-500">{{ $t('from sales worth :amount', { amount: money(rt.earning_sales_cents) }) }}</div>
+          </div>
+          <div class="bg-gray-50 rounded-md border px-3 py-2">
+            <div class="text-xs text-gray-500">{{ $t('Take-up rate') }}</div>
+            <div class="text-lg font-semibold">{{ rt.take_up_pct === null ? '–' : rt.take_up_pct + '%' }}</div>
+            <div class="text-[11px] text-gray-500">{{ $t(':used of :given used · :open still open', { used: rt.used_count, given: rt.given_count, open: rt.open_count }) }}</div>
+          </div>
+          <div class="bg-gray-50 rounded-md border px-3 py-2">
+            <div class="text-xs text-gray-500">{{ $t('Average time to use') }}</div>
+            <div class="text-lg font-semibold">{{ duration(rt.avg_seconds) }}</div>
+            <div v-if="rt.used_count" class="text-[11px] text-gray-500">{{ $t('fastest :min · slowest :max', { min: duration(rt.min_seconds), max: duration(rt.max_seconds) }) }}</div>
+          </div>
+          <div class="bg-gray-50 rounded-md border px-3 py-2">
+            <div class="text-xs text-gray-500">{{ $t('Spend on the return visit') }}</div>
+            <div class="text-lg font-semibold">{{ money(rt.return_spend_cents) }}</div>
+            <div class="text-[11px] text-gray-500">{{ $t('paid on the :n orders that used a code', { n: rt.used_count }) }}</div>
+          </div>
         </div>
-        <div class="bg-white rounded-md border px-3 py-2">
-          <div class="text-xs text-gray-500">{{ $t('Lost, last 30 days') }}</div>
-          <div class="text-lg font-semibold">{{ money(summary.lost_30d_cents) }}</div>
-          <div class="text-[11px] text-gray-500">{{ $t('Left on a cheaper order, or expired unused') }}</div>
+        <div class="mt-2 flex flex-wrap gap-2 text-xs">
+          <span class="rounded border bg-emerald-50 border-emerald-200 text-emerald-800 px-2 py-0.5">{{ $t('Used within 24 h') }}: {{ rt.used_day1 }}</span>
+          <span class="rounded border bg-gray-50 px-2 py-0.5">{{ $t('Used later in level 1') }}: {{ rt.used_level1 }}</span>
+          <span class="rounded border bg-gray-50 px-2 py-0.5">{{ $t('Used in level 2') }}: {{ rt.used_level2 }}</span>
+          <span class="rounded border bg-gray-50 px-2 py-0.5">{{ $t('Expired unused') }}: {{ rt.expired_count }}</span>
+          <span class="rounded border bg-gray-50 px-2 py-0.5">{{ $t('Used on the same machine') }}: {{ rt.used_same_machine }} / {{ rt.used_count }}</span>
         </div>
-        <div class="bg-white rounded-md border px-3 py-2">
-          <div class="text-xs text-gray-500">{{ $t('Still owed') }}</div>
-          <div class="text-lg font-semibold">{{ summary.outstanding_count }} · {{ money(summary.outstanding_cents) }}</div>
-          <div class="text-[11px] text-gray-500">{{ $t('Codes that can still be used') }}</div>
+
+        <div class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="rounded-md border px-3 py-2">
+            <div class="text-sm font-semibold text-gray-700">{{ $t('2. Cash Back given, not used yet') }}</div>
+            <div class="text-lg font-semibold">{{ money(rt.open_cents) }} <span class="text-sm font-normal text-gray-500">{{ $t('on :n codes', { n: rt.open_count }) }}</span></div>
+            <div class="text-[11px] text-gray-500">{{ $t('What these codes take off today.') }} {{ $t('All codes today: :amount on :n codes', { amount: money(summary.outstanding_cents), n: summary.outstanding_count }) }}</div>
+            <div class="text-xs text-gray-600 mt-1">{{ $t('Expired unused: :amount', { amount: money(rt.expired_cents) }) }}</div>
+          </div>
+          <div class="rounded-md border px-3 py-2">
+            <div class="text-sm font-semibold text-gray-700">{{ $t('3. Cash Back discount used') }}</div>
+            <div class="text-lg font-semibold">{{ money(rt.used_cents) }} <span class="text-sm font-normal text-gray-500">{{ $t('on :n orders', { n: rt.used_count }) }}</span></div>
+            <div class="text-[11px] text-gray-500">{{ $t('Taken off customers\' orders') }}<template v-if="rt.earning_sales_cents"> · {{ $t(':pct% of the sales that earned', { pct: (100 * rt.used_cents / rt.earning_sales_cents).toFixed(1) }) }}</template></div>
+            <div class="text-xs text-gray-600 mt-1">{{ $t('Left on cheaper orders: :amount', { amount: money(rt.forfeited_cents) }) }}</div>
+          </div>
+        </div>
+
+        <div v-if="results.machines.length" class="mt-3 overflow-scroll">
+          <div class="text-sm font-semibold text-gray-700 mb-1">{{ $t('By machine') }}</div>
+          <table class="min-w-full border-separate text-sm" style="border-spacing: 0">
+            <thead class="bg-gray-100">
+              <tr class="divide-x divide-gray-200">
+                <TableHead>{{ $t('Machine') }}</TableHead>
+                <TableHead>{{ $t('Given') }}</TableHead>
+                <TableHead>{{ $t('Used') }}</TableHead>
+                <TableHead>{{ $t('Take-up') }}</TableHead>
+                <TableHead>{{ $t('Avg time') }}</TableHead>
+                <TableHead>{{ $t('Discount used') }}</TableHead>
+                <TableHead>{{ $t('Not used yet') }}</TableHead>
+                <TableHead>{{ $t('Return spend') }}</TableHead>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="m in results.machines" :key="m.vend_id" class="divide-x odd:bg-white even:bg-gray-50">
+                <td class="px-2 py-1"><button type="button" class="text-blue-600 hover:underline" @click="range.vend_id = String(m.vend_id); applyRange()">{{ m.code }}</button></td>
+                <td class="px-2 py-1 text-right">{{ m.given_count }}</td>
+                <td class="px-2 py-1 text-right">{{ m.used_count }}</td>
+                <td class="px-2 py-1 text-right">{{ m.take_up_pct === null ? '–' : m.take_up_pct + '%' }}</td>
+                <td class="px-2 py-1 text-right">{{ duration(m.avg_seconds) }}</td>
+                <td class="px-2 py-1 text-right">{{ money(m.used_cents) }}</td>
+                <td class="px-2 py-1 text-right">{{ money(m.open_cents) }}</td>
+                <td class="px-2 py-1 text-right">{{ money(m.return_spend_cents) }}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -228,6 +306,7 @@
                       {{ $t('Took :amount off', { amount: money(c.used_cents) }) }}
                       <span v-if="c.forfeited_cents"> · {{ $t('lost :amount', { amount: money(c.forfeited_cents) }) }}</span>
                     </div>
+                    <div v-if="c.used_after_seconds !== null" class="text-emerald-700">{{ $t('used :time after the sale', { time: duration(c.used_after_seconds) }) }}</div>
                   </template>
                 </td>
                 <td v-if="canEdit" class="px-2 py-1 whitespace-nowrap">
@@ -268,6 +347,7 @@ const props = defineProps({
   voucherActive: Boolean,
   currency: { type: Object, default: () => ({ symbol: '$', exponent: 2, hidden: false }) },
   summary: { type: Object, default: () => ({}) },
+  results: { type: Object, default: () => ({ total: {}, machines: [] }) },
   codes: { type: Object, default: () => ({ data: [] }) },
   filters: { type: Object, default: () => ({}) },
 })
@@ -386,8 +466,34 @@ function toggleEarning() {
   save()
 }
 
+const range = ref({ from: props.results.from ?? '', to: props.results.to ?? '', vend_id: props.results.vend_id ? String(props.results.vend_id) : '' })
+const rt = computed(() => props.results.total ?? {})
+
+// "13 min", "5.2 h", "2.3 days": how long after the sale a code was used.
+function duration(seconds) {
+  if (seconds === null || seconds === undefined) return '–'
+  if (seconds < 3600) return t(':n min', { n: Math.max(1, Math.round(seconds / 60)) })
+  if (seconds < 86400) return t(':n h', { n: (seconds / 3600).toFixed(1) })
+  return t(':n days', { n: (seconds / 86400).toFixed(1) })
+}
+
+function query(extra = {}) {
+  return {
+    code: search.value.code || undefined,
+    status: search.value.status || undefined,
+    from: range.value.from || undefined,
+    to: range.value.to || undefined,
+    vend_id: range.value.vend_id || undefined,
+    ...extra,
+  }
+}
+
+function applyRange() {
+  router.get('/cash-backs', query(), { preserveState: true, preserveScroll: true, only: ['results', 'filters'] })
+}
+
 function applySearch() {
-  router.get('/cash-backs', { code: search.value.code || undefined, status: search.value.status || undefined }, { preserveState: true, preserveScroll: true })
+  router.get('/cash-backs', query(), { preserveState: true, preserveScroll: true })
 }
 
 function voidCode(row) {

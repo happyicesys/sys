@@ -41,6 +41,9 @@ class CashBackResource extends JsonResource
             'status' => $this->displayStatus(),
             'redeemed_at' => CashBack::shownAt($this->redeemed_at),
             'redeemed_vend' => $this->redeemedVend?->codeLabel(),
+            // How long after the sale that earned it the code was used (the Results dashboard's average, per code).
+            'used_after_seconds' => $this->redeemed_at && $this->used_cents > 0 && $this->earned_at
+                ? max(0, (int) $this->earned_at->diffInSeconds($this->redeemed_at, false)) : null,
             'restored_at' => CashBack::shownAt($this->restored_at),
             'void_reason' => $this->void_reason,
         ];
