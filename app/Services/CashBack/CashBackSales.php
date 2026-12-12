@@ -36,15 +36,24 @@ final class CashBackSales
             return;
         }
 
-        try {
-            $meta = [];
-            if (is_array($cbr) && (int) ($cbr['id'] ?? 0) > 0) {
+        // Spending and earning are kept apart: one failing never stops the other (an order may do both since 2026-12-12).
+        $meta = [];
+        if (is_array($cbr) && (int) ($cbr['id'] ?? 0) > 0) {
+            try {
                 $meta['spent'] = $this->spend($vend, $sale, $cbr);
+            } catch (\Throwable $e) {
+                report($e);
             }
-            if (is_array($cb)) {
+        }
+        if (is_array($cb)) {
+            try {
                 $earned = $this->issuer->earn($vend, $sale, $cb, is_array($cbr));
                 $meta['earned'] = $earned ? ['id' => $earned->id, 'cents' => $earned->amount_cents, 'status' => $earned->status] : null;
+            } catch (\Throwable $e) {
+                report($e);
             }
+        }
+        try {
             $this->stamp($sale, array_filter($meta, fn ($v) => $v !== null));
         } catch (\Throwable $e) {
             report($e);

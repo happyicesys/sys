@@ -140,7 +140,9 @@ day. Nothing open.
 2. **Mismatch rule** (2.5): honour what the screen showed, bounded at half of what was paid and the cap.
 3. **Refunded orders:** an unused Cash Back is voided when its order is refunded in full; a partly refunded order keeps
    it; a used one is left alone.
-4. **No new Cash Back on an order paid partly by Cash Back** (no chains).
+4. ~~No new Cash Back on an order paid partly by Cash Back (no chains).~~ **Replaced 2026-12-12 (Brian):** every QR / card
+   order earns, one that spent a code included, on what was paid after the code. **Happy Hour items never earn:** a single
+   Happy Hour item gets no Cash Back; a basket earns on its other items (the board sends what they cost as `hh` in `CB`).
 6. **A part-failed basket paid partly with Cash Back:** the same code comes back holding the failed items' share, and the
    paid share is refunded as usual ($3.20 basket, $1.60 Cash Back, one $1.60 item failed → code active again at $0.80,
    refund claim $0.80).

@@ -239,6 +239,61 @@ class CashBackTest extends TestCase
         $this->assertSame(['id' => $row->id, 'cents' => 160, 'status' => 'active'], $sale->fresh()->meta_json['cash_back']['earned']);
     }
 
+    /** Brian 2026-12-12: Happy Hour items earn no Cash Back; a basket earns on its other items only. */
+    public function test_happy_hour_items_earn_no_cash_back(): void
+    {
+        $this->operator(1, 'HIPL');
+        $vend = $this->vending(2245);
+        $campaign = $this->campaign(); // 8%
+        $issuer = app(CashBackIssuer::class);
+
+        // A single Happy Hour item: nothing, whatever the board showed.
+        $single = $this->trade($vend, 'HH1', []);
+        DB::table('vend_transactions')->where('id', $single->id)->update(['happy_hour_slot_id' => 991]);
+        $this->assertSame(2000, $issuer->happyHourCents($single));
+        $this->assertNull($issuer->earn($vend, $single, [...$this->cb($vend, '12121100'), 'cents' => 160], false));
+
+        // A basket of $5.00: one Happy Hour unit at $1.50, one other item at $3.50 -> 8% of $3.50 = 28 cents.
+        $basket = $this->trade($vend, 'HH2', [
+            'Price' => '5.00', 'SId' => 0,
+            'transf_info' => [['SId' => 11, 'SErr' => 0, 'Price' => 150], ['SId' => 12, 'SErr' => 0, 'Price' => 350]],
+        ]);
+        $this->assertSame(1, (int) $basket->is_multiple);
+        $items = DB::table('vend_transaction_items')->where('vend_transaction_id', $basket->id)->orderBy('id')->get(['id']);
+        DB::table('vend_transaction_items')->where('id', $items[0]->id)->update(['happy_hour_slot_id' => 991, 'unit_price_amount' => 150]);
+        DB::table('vend_transaction_items')->where('id', $items[1]->id)->update(['unit_price_amount' => 350]);
+        $this->assertSame(150, $issuer->happyHourCents($basket));
+        // An older board that counted the whole $5.00 (40 cents) is held to the other items' figure.
+        $row = $issuer->earn($vend, $basket, [...$this->cb($vend, '12121101'), 'cents' => 40], false);
+        $this->assertSame(28, $row->amount_cents);
+        $this->assertSame($campaign->rewardFor(350), $row->amount_cents);
+
+        // No Happy Hour in the sale: unchanged.
+        $plain = $this->trade($vend, 'HH3', []);
+        $this->assertSame(0, $issuer->happyHourCents($plain));
+        $this->assertSame(160, $issuer->earn($vend, $plain, [...$this->cb($vend, '12121102'), 'cents' => 160], false)->amount_cents);
+
+        // A basket with a Happy Hour item and a Cash Back code off: its items no longer add up to what was paid, so mark1
+        // keeps the item at its full price; the board's `hh` (what its cart charged for Happy Hour) is used instead.
+        // $3.00 list / $1.50 promo + $3.50 item - $1.00 code = $4.00 paid; earns on 400 - 150 = 250 -> 8% = 20 cents.
+        $discounted = $this->trade($vend, 'HH5', [
+            'Price' => '4.00', 'SId' => 0,
+            'transf_info' => [['SId' => 11, 'SErr' => 0, 'Price' => 300], ['SId' => 12, 'SErr' => 0, 'Price' => 350]],
+        ]);
+        $di = DB::table('vend_transaction_items')->where('vend_transaction_id', $discounted->id)->orderBy('id')->get(['id']);
+        DB::table('vend_transaction_items')->where('id', $di[0]->id)->update(['happy_hour_slot_id' => 991, 'unit_price_amount' => 300]);
+        DB::table('vend_transaction_items')->where('id', $di[1]->id)->update(['unit_price_amount' => 350]);
+        $this->assertSame(300, $issuer->happyHourCents($discounted));
+        $this->assertSame(150, $issuer->happyHourCentsFor($discounted, ['hh' => 150], 400));
+        $this->assertSame(300, $issuer->happyHourCentsFor($discounted, ['hh' => 0], 400), 'a board saying 0 for a tagged sale is overruled');
+        $this->assertSame(300, $issuer->happyHourCentsFor($discounted, [], 400), 'an older board: mark1\'s own figure');
+        $this->assertSame(20, $issuer->earn($vend, $discounted, [...$this->cb($vend, '12121104'), 'cents' => 20, 'hh' => 150], true)->amount_cents);
+
+        // Brian 2026-12-12: an order that spent a Cash Back code earns too, on what was paid after it ($20.00 here).
+        $afterSpend = $this->trade($vend, 'HH4', []);
+        $this->assertSame(160, $issuer->earn($vend, $afterSpend, [...$this->cb($vend, '12121103'), 'cents' => 160], true)->amount_cents);
+    }
+
     public function test_cash_a_foreign_code_a_wrong_amount_and_a_wrong_clock(): void
     {
         $this->operator(1, 'HIPL');
@@ -374,7 +429,7 @@ class CashBackTest extends TestCase
         $vend = $this->vending(2245);
         $this->campaign();
 
-        // All dropped: redeemed, $1.60 code on a $1.00 cart = used 100, lost 60. No new Cash Back on it (no chains).
+        // All dropped: redeemed, $1.60 code on a $1.00 cart = used 100, lost 60. Nothing paid after it (a cash $0.00), so nothing earned.
         $a = $this->code($vend, '2026-12-08 13:00:00', ['status' => 'reserved', 'reserved_vend_id' => $vend->id, 'reserved_token' => 'TA', 'reserved_until' => now()->addMinutes(10)]);
         $sale = $this->trade($vend, 'S1', ['PAY_TYPE' => 10, 'Price' => '0.00', 'transf_info' => [['SId' => 11, 'SErr' => 0, 'Price' => 0]],
             'CBR' => ['id' => $a->id, 'token' => 'TA', 'used' => 100, 'lost' => 60],

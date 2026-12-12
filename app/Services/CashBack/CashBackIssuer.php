@@ -8,13 +8,15 @@ use App\Models\Vend;
 use App\Models\VendTransaction;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
  * Writes the Cash Back a paid order earned, from its TRADE's `CB` block (plan §2). The board computed the amount
  * and printed the code; mark1 checks both:
  *
- * - QR or card only (cash earns nothing), never on an order that itself spent Cash Back (decision 4: no chains).
+ * - QR or card only (cash earns nothing). An order that spent Cash Back earns too, on what was paid after it (Brian,
+ *   2026-12-12, replacing decision 4 "no chains"); `amount` is already the sum after the code.
  * - The amount: mark1 recomputes it from the saved settings. What the customer was shown stands while it is no more
  *   than half of what was paid and not over the cap (decision 2); anything else is cut to mark1's figure and logged.
  * - The code must be the one CashBackCode gives for this machine and the sale minute the TRADE names (`t`). A time in
@@ -22,23 +24,23 @@ use Illuminate\Support\Facades\Log;
  *   voided, so staff can still find it.
  * - Level 2 (Brian, 2026-12-11): `cents2`, kept while above 0 and not over level 1, else mark1's own figure.
  * - Once per (machine, order) and once per (machine, sale minute): a TRADE delivered twice writes nothing new.
+ * - Happy Hour items earn nothing (Brian, 2026-12-12): the amount is worked out on what was paid for the other items
+ *   only, and never more than that figure. A single Happy Hour item earns no Cash Back at all.
  */
 final class CashBackIssuer
 {
     public function __construct(private readonly CashBackProgram $program) {}
 
-    /** @param  array{code?: mixed, t?: mixed, cents?: mixed, cents2?: mixed, cfg?: mixed}  $cb */
+    /**
+     * @param  array{code?: mixed, t?: mixed, cents?: mixed, cents2?: mixed, cfg?: mixed, hh?: mixed}  $cb
+     * @param  bool  $orderSpentCashBack  kept for the log only: since 2026-12-12 such an order earns too
+     */
     public function earn(Vend $vend, VendTransaction $sale, array $cb, bool $orderSpentCashBack): ?CashBack
     {
         $campaign = $this->program->campaignFor($vend);
         $context = ['vend' => $vend->code, 'order' => $sale->order_id];
         if (! $campaign) {
             Log::warning('cash back: TRADE carries CB but the machine has no Cash Back settings', $context);
-
-            return null;
-        }
-        if ($orderSpentCashBack) {
-            Log::warning('cash back: an order paid with Cash Back earns none (no chains)', $context);
 
             return null;
         }
@@ -49,9 +51,19 @@ final class CashBackIssuer
             return null;
         }
         $paid = max(0, (int) $sale->amount);
-        $mark1 = $campaign->rewardFor($paid);
+        $happyHour = $this->happyHourCentsFor($sale, $cb, $paid);
+        if ($orderSpentCashBack) {
+            $context['spent_cash_back'] = true;
+        }
+        $earning = max(0, $paid - $happyHour);
+        $mark1 = $campaign->rewardFor($earning);
         $shown = (int) ($cb['cents'] ?? 0);
-        $amount = $this->settle($shown, $mark1, $paid, $campaign->max_cents);
+        $amount = $this->settle($shown, $mark1, $earning, $campaign->max_cents);
+        if ($happyHour > 0) {
+            // The board leaves its Happy Hour items out too; a board that did not is held to mark1's figure.
+            $amount = min($amount, $mark1);
+            $context['happy_hour_cents'] = $happyHour;
+        }
         if ($amount !== $shown) {
             Log::warning('cash back: the board showed another amount than mark1 allows', $context + ['shown' => $shown, 'mark1' => $mark1, 'kept' => $amount, 'cfg' => $cb['cfg'] ?? null]);
         }
@@ -62,7 +74,10 @@ final class CashBackIssuer
         $amount2 = null;
         if ($campaign->hasLevel2()) {
             $shown2 = (int) ($cb['cents2'] ?? 0);
-            $amount2 = ($shown2 > 0 && $shown2 <= $amount) ? $shown2 : min($amount, $campaign->reward2For($paid));
+            $amount2 = ($shown2 > 0 && $shown2 <= $amount) ? $shown2 : min($amount, $campaign->reward2For($earning));
+            if ($happyHour > 0) {
+                $amount2 = min($amount2, $campaign->reward2For($earning));
+            }
             if ($amount2 !== $shown2) {
                 Log::warning('cash back: the board showed another level-2 amount than mark1 allows', $context + ['shown' => $shown2, 'kept' => $amount2]);
             }
@@ -124,6 +139,41 @@ final class CashBackIssuer
         }
 
         return $row;
+    }
+
+    /**
+     * The Happy Hour cents left out of the Cash Back. The board (331, 2026-12-12) sends what its cart charged for them
+     * as `hh`: mark1 cannot always tell, because a basket's items only get their promo price back when they add up to
+     * what was paid, which a Cash Back code or any other discount stops. An older board sends no `hh`, and a board
+     * saying 0 for a sale mark1 tagged as Happy Hour is overruled: mark1's own figure then.
+     */
+    public function happyHourCentsFor(VendTransaction $sale, array $cb, int $paid): int
+    {
+        $own = $this->happyHourCents($sale);
+        $board = isset($cb['hh']) && is_numeric($cb['hh']) ? (int) $cb['hh'] : null;
+        if ($board !== null && $board > 0) {
+            return min($board, $paid);
+        }
+
+        return $own;
+    }
+
+    /**
+     * What this sale took for its Happy Hour items, cents, read after HappyHourSales tagged it (it runs first): a
+     * single sale tagged with a slot is all Happy Hour; in a basket, the tagged items at the price they were charged.
+     */
+    public function happyHourCents(VendTransaction $sale): int
+    {
+        $row = DB::table('vend_transactions')->where('id', $sale->id)->first(['is_multiple', 'amount', 'happy_hour_slot_id']);
+        if (! $row) {
+            return 0;
+        }
+        if (! $row->is_multiple) {
+            return $row->happy_hour_slot_id ? max(0, (int) $row->amount) : 0;
+        }
+
+        return max(0, (int) DB::table('vend_transaction_items')->where('vend_transaction_id', $sale->id)
+            ->whereNotNull('happy_hour_slot_id')->sum('unit_price_amount'));
     }
 
     /** Decision 2: keep what the screen showed while it is sane, else mark1's own figure. */
