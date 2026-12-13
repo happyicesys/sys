@@ -41,11 +41,14 @@ class CashBackController extends Controller
             'summary' => fn () => $this->summary(),
             'results' => fn () => $this->results($request),
             'codes' => fn () => CashBackResource::collection($this->codeQuery($request)
-                ->with(['vend:id,code,code_prefix', 'redeemedVend:id,code,code_prefix'])
+                ->with([
+                    'vend:id,code,code_prefix,customer_id', 'vend.customer:id,name',
+                    'redeemedVend:id,code,code_prefix,customer_id', 'redeemedVend.customer:id,name',
+                ])
                 ->orderByDesc('earned_at')->orderByDesc('id')
                 ->paginate(50)
                 ->withQueryString()),
-            'filters' => $request->only(['code', 'status', 'from', 'to', 'vend_id']),
+            'filters' => $request->only(['code', 'status', 'from', 'to', 'vend_id', 'rail', 'tab']),
         ]);
     }
 
@@ -163,7 +166,19 @@ class CashBackController extends Controller
     {
         $query = $this->scoped(CashBack::query());
         if ($request->filled('code')) {
+            // A code is looked up wherever it is: the dates do not hide it.
             $query->where('code', CashBackCode::clean((string) $request->input('code')));
+        } else {
+            // The same dates as the Results tab (one filter bar for both tabs, Brian 2026-12-13).
+            [$from, $to] = $this->dateRange($request);
+            $query->where('earned_at', '>=', $from->format('Y-m-d H:i:s'))
+                ->where('earned_at', '<', $to->copy()->addDay()->format('Y-m-d H:i:s'));
+        }
+        if ($vendId = (int) $request->input('vend_id')) {
+            $query->where('vend_id', $vendId);
+        }
+        if (in_array($rail = $request->input('rail'), self::RAILS, true)) {
+            $query->where('pay_rail', $rail);
         }
         $now = Carbon::now();
         match ($request->input('status')) {
@@ -224,20 +239,9 @@ class CashBackController extends Controller
     private function results(Request $request): array
     {
         $tz = (string) config('app.timezone');
-        $day = function ($value, Carbon $fallback) use ($tz): Carbon {
-            // A real calendar day only: 2026-13-45 would otherwise roll over into 2027.
-            if (is_string($value) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
-                return Carbon::createFromFormat('Y-m-d', $value, $tz)->startOfDay();
-            }
-
-            return $fallback->copy()->startOfDay();
-        };
-        $to = $day($request->input('to'), Carbon::now($tz));
-        $from = $day($request->input('from'), $to->copy()->subDays(29));
-        if ($from->gt($to)) {
-            [$from, $to] = [$to, $from];
-        }
+        [$from, $to] = $this->dateRange($request);
         $vendId = (int) $request->input('vend_id') ?: null;
+        $rail = in_array($request->input('rail'), self::RAILS, true) ? $request->input('rail') : null;
         $now = Carbon::now();
         $at = DB::getPdo()->quote($now->copy()->setTimezone($tz)->format('Y-m-d H:i:s'));
         $ids = OperatorScope::current();
@@ -248,7 +252,8 @@ class CashBackController extends Controller
             ->where('cb.status', '!=', CashBack::STATUS_VOIDED)
             ->where('cb.earned_at', '>=', $from->format('Y-m-d H:i:s'))
             ->where('cb.earned_at', '<', $to->copy()->addDay()->format('Y-m-d H:i:s'))
-            ->when($vendId, fn ($q) => $q->where('cb.vend_id', $vendId));
+            ->when($vendId, fn ($q) => $q->where('cb.vend_id', $vendId))
+            ->when($rail, fn ($q) => $q->where('cb.pay_rail', $rail));
 
         $used = 'cb.redeemed_at IS NOT NULL AND cb.used_cents > 0';
         $secs = 'TIMESTAMPDIFF(SECOND, cb.earned_at, cb.redeemed_at)';
@@ -286,19 +291,73 @@ class CashBackController extends Controller
 
         $total = $shape((clone $query)->selectRaw(implode(', ', $select))->first());
         $rows = (clone $query)->selectRaw('cb.vend_id, '.implode(', ', $select))->groupBy('cb.vend_id')->get();
-        $labels = Vend::withoutGlobalScopes()->whereIn('id', $rows->pluck('vend_id'))->get()->keyBy('id');
+        // Never a whole vends row (~28 KB of channel JSON): the label's columns and the Site's name.
+        $labels = Vend::withoutGlobalScopes()->whereIn('id', $rows->pluck('vend_id'))
+            ->with(['customer' => fn ($q) => $q->select('id', 'name')])
+            ->get(['id', 'code', 'code_prefix', 'customer_id'])->keyBy('id');
         $machines = $rows->map(function ($row) use ($shape, $labels) {
             $vend = $labels->get($row->vend_id);
 
-            return ['vend_id' => (int) $row->vend_id, 'code' => $vend?->codeLabel() ?? (string) $row->vend_id] + $shape($row);
+            return [
+                'vend_id' => (int) $row->vend_id,
+                'code' => $vend?->codeLabel() ?? (string) $row->vend_id,
+                'site' => $vend?->customer?->name,
+            ] + $shape($row);
         })->sortByDesc('given_count')->values()->all();
+
+        // The graph (Brian, 2026-12-13): the same figures per day the codes were given, every day of the range.
+        $byDay = (clone $query)->selectRaw('DATE(cb.earned_at) AS day, '.implode(', ', $select))
+            ->groupByRaw('DATE(cb.earned_at)')->get()->keyBy(fn ($row) => (string) $row->day);
+        $days = [];
+        for ($d = $from->copy(); $d->lte($to) && count($days) < 400; $d->addDay()) {
+            $row = $byDay->get($d->format('Y-m-d'));
+            $days[] = ['date' => $d->format('Y-m-d')] + ($row ? $shape(collect((array) $row)->except('day')->all()) : $this->emptyDay());
+        }
 
         return [
             'from' => $from->format('Y-m-d'),
             'to' => $to->format('Y-m-d'),
             'vend_id' => $vendId,
+            'rail' => $rail,
             'total' => $total,
             'machines' => $machines,
+            'days' => $days,
+        ];
+    }
+
+    /** The two pay rails a code is earned on, for the "Paid by" filter. */
+    private const RAILS = ['qr', 'card'];
+
+    /**
+     * The filter bar's dates (both tabs): the days codes were given, default the last 30 days to today, in the app
+     * timezone. A real calendar day only: 2026-13-45 would otherwise roll over into 2027.
+     *
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    private function dateRange(Request $request): array
+    {
+        $tz = (string) config('app.timezone');
+        $day = function ($value, Carbon $fallback) use ($tz): Carbon {
+            if (is_string($value) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+                return Carbon::createFromFormat('Y-m-d', $value, $tz)->startOfDay();
+            }
+
+            return $fallback->copy()->startOfDay();
+        };
+        $to = $day($request->input('to'), Carbon::now($tz));
+        $from = $day($request->input('from'), $to->copy()->subDays(29));
+
+        return $from->gt($to) ? [$to, $from] : [$from, $to];
+    }
+
+    /** @return array<string, int|null> a day with no code, in the shape of results()' rows */
+    private function emptyDay(): array
+    {
+        return [
+            'given_count' => 0, 'given_cents' => 0, 'earning_sales_cents' => 0, 'used_count' => 0, 'used_cents' => 0,
+            'forfeited_cents' => 0, 'return_spend_cents' => 0, 'avg_seconds' => null, 'min_seconds' => null,
+            'max_seconds' => null, 'used_day1' => 0, 'used_level1' => 0, 'used_level2' => 0, 'used_same_machine' => 0,
+            'open_count' => 0, 'open_cents' => 0, 'expired_count' => 0, 'expired_cents' => 0, 'take_up_pct' => null,
         ];
     }
 
@@ -346,7 +405,8 @@ class CashBackController extends Controller
             ->where('machine_type', Vend::MACHINE_TYPE_VENDING_MACHINE)
             ->where('is_active', 1)
             ->whereIn('operator_id', $ids)
-            ->get(['id', 'code', 'code_prefix', 'machine_type', 'is_active', 'apk_version_code', 'apk_ver_json', 'apk_checked_in_at', 'operator_id']);
+            ->with(['customer' => fn ($q) => $q->select('id', 'name')])
+            ->get(['id', 'code', 'code_prefix', 'machine_type', 'is_active', 'apk_version_code', 'apk_ver_json', 'apk_checked_in_at', 'operator_id', 'customer_id']);
     }
 
     /**
@@ -369,7 +429,14 @@ class CashBackController extends Controller
             ->sortBy('code')->map(function (Vend $v) {
                 $reason = CashBackProgram::boardReason($v);
 
-                return ['id' => $v->id, 'name' => $v->codeLabel(), 'ready' => $reason === null, 'reason' => $reason];
+                // "2112 · Garden Pavilion - Zoo": the ID with its Site, as the Happy Hour pickers (Brian, 2026-12-13).
+                $site = $v->customer?->name;
+
+                return [
+                    'id' => $v->id, 'name' => $v->codeLabel(),
+                    'label' => $v->codeLabel().(filled($site) ? ' · '.$site : ''),
+                    'ready' => $reason === null, 'reason' => $reason,
+                ];
             })->values()->all();
     }
 

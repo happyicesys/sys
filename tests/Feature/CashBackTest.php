@@ -854,6 +854,55 @@ class CashBackTest extends TestCase
             ->where('results.total.given_count', 5));
     }
 
+    public function test_the_tabs_share_one_filter_bar_and_the_graph_has_every_day(): void
+    {
+        $this->operator(1, 'HIPL');
+        $this->seed(RolePermissionSyncSeeder::class);
+        $this->campaign(1);
+        $vend = $this->vending(2245);
+        $other = $this->vending(2301);
+        $sg = fn (string $at) => Carbon::parse($at, 'Asia/Singapore');
+        $this->code($vend, '2026-12-01 10:00:00', ['pay_rail' => 'qr', 'status' => 'redeemed', 'balance_cents' => 0, 'used_cents' => 160,
+            'redeemed_at' => $sg('2026-12-01 10:30:00'), 'redeemed_vend_id' => $other->id]);
+        $this->code($vend, '2026-12-01 18:00:00');
+        $this->code($other, '2026-12-03 09:00:00');
+        $old = $this->code($vend, '2026-10-20 09:00:00', ['expires_at' => $sg('2026-10-25 23:59:59')]);
+
+        $user = User::factory()->create(['operator_id' => 1]);
+        $user->assignRole('admin');
+        $this->actingAs($user);
+
+        // The graph: one row per day of the range, empty days included; the machine rows and pickers carry the Site.
+        $this->get('/cash-backs?from=2026-11-30&to=2026-12-03&tab=codes')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('filters.tab', 'codes')
+            ->has('results.days', 4)
+            ->where('results.days.0.date', '2026-11-30')
+            ->where('results.days.0.given_count', 0)
+            ->where('results.days.1.given_count', 2)
+            ->where('results.days.1.used_count', 1)
+            ->where('results.days.1.used_cents', 160)
+            ->where('results.days.1.take_up_pct', 50)
+            ->where('results.days.3.open_count', 1)
+            ->where('results.machines.0.site', 'Site 2245')
+            ->where('machines.0.label', '2245 · Site 2245')
+            // The codes list follows the same dates: the October code is not in it.
+            ->has('codes.data', 3)
+            ->where('codes.data.2.vend_site', 'Site 2245')
+            ->where('codes.data.2.redeemed_vend_site', 'Site 2301'));
+
+        // Paid by and machine narrow both tabs.
+        $this->get('/cash-backs?from=2026-11-30&to=2026-12-03&rail=qr')->assertInertia(fn ($page) => $page
+            ->where('results.total.given_count', 1)
+            ->has('codes.data', 1));
+        $this->get("/cash-backs?from=2026-11-30&to=2026-12-03&vend_id={$other->id}")->assertInertia(fn ($page) => $page
+            ->where('results.total.given_count', 1)
+            ->has('codes.data', 1));
+        // A code search finds a code whatever the dates.
+        $this->get('/cash-backs?from=2026-11-30&to=2026-12-03&code='.strtoupper($old->code))->assertInertia(fn ($page) => $page
+            ->has('codes.data', 1)
+            ->where('codes.data.0.id', $old->id));
+    }
+
     public function test_two_levels_more_if_used_early_less_until_the_end(): void
     {
         $this->operator(1, 'HIPL');

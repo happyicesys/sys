@@ -23,6 +23,8 @@ class CashBackResource extends JsonResource
             'last_failed_order_id' => $this->last_failed_order_id,
             'restored_date' => CashBack::shownDate($this->restored_at),
             'vend' => $this->vend?->codeLabel(),
+            // The Site's name under the machine ID (Brian, 2026-12-13); null when the list did not load it.
+            'vend_site' => $this->vend?->relationLoaded('customer') ? $this->vend->customer?->name : null,
             'pay_rail' => $this->pay_rail,
             'paid_cents' => $this->paid_cents,
             'amount_cents' => $this->amount_cents,
@@ -41,6 +43,7 @@ class CashBackResource extends JsonResource
             'status' => $this->displayStatus(),
             'redeemed_at' => CashBack::shownAt($this->redeemed_at),
             'redeemed_vend' => $this->redeemedVend?->codeLabel(),
+            'redeemed_vend_site' => $this->redeemedVend?->relationLoaded('customer') ? $this->redeemedVend->customer?->name : null,
             // How long after the sale that earned it the code was used (the Results dashboard's average, per code).
             'used_after_seconds' => $this->redeemed_at && $this->used_cents > 0 && $this->earned_at
                 ? max(0, (int) $this->earned_at->diffInSeconds($this->redeemed_at, false)) : null,

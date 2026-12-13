@@ -13,8 +13,64 @@
     </template>
 
     <div class="m-2 sm:mx-5 sm:my-3 px-1 sm:px-2 lg:px-3">
+      <!-- Tabs (Brian, 2026-12-13): Results, Codes, Settings; the tab is kept in the address (?tab=). -->
+      <div class="-mx-3 sm:-mx-6 lg:-mx-8 flex border-b border-gray-200 bg-white rounded-t-md overflow-x-auto">
+        <button v-for="tb in tabs" :key="tb.key" type="button" @click="setTab(tb.key)"
+          class="px-4 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 -mb-px"
+          :class="tab === tb.key ? 'border-blue-500 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-700'">
+          {{ tb.label }}<span v-if="tb.badge !== undefined" class="ml-1 rounded-full bg-gray-100 px-1.5 text-[11px] font-normal text-gray-600">{{ tb.badge }}</span>
+        </button>
+      </div>
+
+      <!-- One filter bar for Results and Codes -->
+      <div v-if="tab !== 'settings'" class="-mx-3 sm:-mx-6 lg:-mx-8 bg-white border border-t-0 rounded-b-md px-3 py-2">
+        <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-end gap-2">
+          <div>
+            <label class="block text-xs text-gray-500">{{ $t('Codes given from') }}</label>
+            <input type="date" v-model="range.from" :class="inputClass" />
+          </div>
+          <div>
+            <label class="block text-xs text-gray-500">{{ $t('to') }}</label>
+            <input type="date" v-model="range.to" :class="inputClass" />
+          </div>
+          <div class="col-span-2 sm:w-72">
+            <label class="block text-xs text-gray-500">{{ $t('Machine') }}</label>
+            <MultiSelect v-model="pickedMachine" :options="machines" mode="single" valueProp="id" label="label" :canClear="true"
+              :placeholder="$t('All')" open-direction="bottom" class="mt-1" />
+          </div>
+          <div>
+            <label class="block text-xs text-gray-500">{{ $t('Paid by') }}</label>
+            <select v-model="range.rail" :class="inputClass">
+              <option value="">{{ $t('All') }}</option>
+              <option value="qr">{{ $t('QR') }}</option>
+              <option value="card">{{ $t('Card') }}</option>
+            </select>
+          </div>
+          <template v-if="tab === 'codes'">
+            <div>
+              <label class="block text-xs text-gray-500">{{ $t('Status') }}</label>
+              <select v-model="search.status" :class="inputClass">
+                <option value="">{{ $t('All') }}</option>
+                <option v-for="(label, key) in filterLabels" :key="key" :value="key">{{ label }}</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-gray-500">{{ $t('Code') }}</label>
+              <input type="text" v-model="search.code" :class="inputClass" :placeholder="$t('e.g. KKKR5Q')" @keyup.enter="apply()" />
+            </div>
+          </template>
+          <div class="col-span-2 flex items-end gap-2">
+            <Button class="bg-blue-500 hover:bg-blue-600 text-white flex space-x-1" @click="apply()">
+              <MagnifyingGlassIcon class="w-4 h-4" />
+              <span>{{ $t('Search') }}</span>
+            </Button>
+            <button type="button" class="text-xs text-gray-600 hover:underline pb-2" @click="resetFilters()">{{ $t('Reset') }}</button>
+          </div>
+        </div>
+        <p class="mt-1 text-[11px] text-gray-500">{{ $t('Codes given in these dates, followed to today. Voided codes are left out.') }}</p>
+      </div>
       <!-- Settings -->
-      <div class="-mx-3 sm:-mx-6 lg:-mx-8 bg-white rounded-md border my-3 px-3 py-3">
+      <div v-show="tab === 'settings'" class="-mx-3 sm:-mx-6 lg:-mx-8 bg-white rounded-md border border-t-0 rounded-t-none px-3 py-3">
         <p class="text-xs text-gray-500">
           {{ $t('After a customer pays by QR or card on the screen, the machine shows a Cash Back code worth the amount below. They key it in on a later visit (any machine of the group) and it comes off that order. A code works once; what a cheaper order leaves unused is lost. If the order it paid for fails to dispense, the code comes back as if it was never used. The customer only ever sees the amount, never the percent.') }}
         </p>
@@ -100,7 +156,7 @@
           </div>
           <div class="md:col-span-4">
             <label class="block text-sm font-medium text-gray-700">{{ $t('Machines that never give it') }}</label>
-            <MultiSelect v-model="selectedExcludedVends" :options="machines" mode="tags" trackBy="id" valueProp="id" label="name"
+            <MultiSelect v-model="selectedExcludedVends" :options="machines" mode="tags" trackBy="id" valueProp="id" label="label"
               :placeholder="$t('Machines to leave out')" open-direction="bottom" class="mt-1" :disabled="!canEdit" />
             <p class="text-xs text-gray-500 mt-1">
               {{ $t(':ready of :total machines can run it now; the rest join when they reach app :version.', { ready: readyCount, total: machines.length, version: minVendingApkVersion }) }}
@@ -143,30 +199,9 @@
       </div>
 
       <!-- Results (Brian's partner, 2026-12-12): codes given in the dates, followed to today -->
-      <div class="-mx-3 sm:-mx-6 lg:-mx-8 mt-4 bg-white rounded-md border px-3 py-3">
-        <div class="flex flex-wrap items-end gap-3">
-          <div class="text-base font-semibold mr-2">{{ $t('Results') }}</div>
-          <div>
-            <label class="block text-xs text-gray-500">{{ $t('Codes given from') }}</label>
-            <input type="date" v-model="range.from" :class="inputClass" />
-          </div>
-          <div>
-            <label class="block text-xs text-gray-500">{{ $t('to') }}</label>
-            <input type="date" v-model="range.to" :class="inputClass" />
-          </div>
-          <div>
-            <label class="block text-xs text-gray-500">{{ $t('Machine') }}</label>
-            <select v-model="range.vend_id" :class="inputClass">
-              <option value="">{{ $t('All') }}</option>
-              <option v-for="m in machines" :key="m.id" :value="String(m.id)">{{ m.name }}</option>
-            </select>
-          </div>
-          <Button class="bg-blue-500 hover:bg-blue-600 text-white" @click="applyRange()">{{ $t('Show') }}</Button>
-          <span class="text-xs text-gray-500">{{ $t('Codes given in these dates, followed to today. Voided codes are left out.') }}</span>
-        </div>
-
-        <div class="mt-3 text-sm font-semibold text-gray-700">{{ $t('1. From the sale that gave the code to the sale that used it') }}</div>
-        <div class="mt-1 grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div v-if="tab === 'results'" class="-mx-3 sm:-mx-6 lg:-mx-8 mt-3 bg-white rounded-md border px-3 py-3">
+        <div class="text-sm font-semibold text-gray-700">{{ $t('1. From the sale that gave the code to the sale that used it') }}</div>
+        <div class="mt-1 grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
           <div class="bg-gray-50 rounded-md border px-3 py-2">
             <div class="text-xs text-gray-500">{{ $t('Codes given') }}</div>
             <div class="text-lg font-semibold">{{ rt.given_count }} · {{ money(rt.given_cents) }}</div>
@@ -188,7 +223,7 @@
             <div class="text-[11px] text-gray-500">{{ $t('paid on the :n orders that used a code', { n: rt.used_count }) }}</div>
           </div>
         </div>
-        <div class="mt-2 flex flex-wrap gap-2 text-xs">
+        <div class="mt-2 flex flex-wrap gap-1.5 text-xs">
           <span class="rounded border bg-emerald-50 border-emerald-200 text-emerald-800 px-2 py-0.5">{{ $t('Used within 24 h') }}: {{ rt.used_day1 }}</span>
           <span class="rounded border bg-gray-50 px-2 py-0.5">{{ $t('Used later in level 1') }}: {{ rt.used_level1 }}</span>
           <span class="rounded border bg-gray-50 px-2 py-0.5">{{ $t('Used in level 2') }}: {{ rt.used_level2 }}</span>
@@ -196,7 +231,7 @@
           <span class="rounded border bg-gray-50 px-2 py-0.5">{{ $t('Used on the same machine') }}: {{ rt.used_same_machine }} / {{ rt.used_count }}</span>
         </div>
 
-        <div class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-3">
           <div class="rounded-md border px-3 py-2">
             <div class="text-sm font-semibold text-gray-700">{{ $t('2. Cash Back given, not used yet') }}</div>
             <div class="text-lg font-semibold">{{ money(rt.open_cents) }} <span class="text-sm font-normal text-gray-500">{{ $t('on :n codes', { n: rt.open_count }) }}</span></div>
@@ -211,116 +246,113 @@
           </div>
         </div>
 
-        <div v-if="results.machines.length" class="mt-3 overflow-scroll">
-          <div class="text-sm font-semibold text-gray-700 mb-1">{{ $t('By machine') }}</div>
-          <table class="min-w-full border-separate text-sm" style="border-spacing: 0">
-            <thead class="bg-gray-100">
-              <tr class="divide-x divide-gray-200">
-                <TableHead>{{ $t('Machine') }}</TableHead>
-                <TableHead>{{ $t('Given') }}</TableHead>
-                <TableHead>{{ $t('Used') }}</TableHead>
-                <TableHead>{{ $t('Take-up') }}</TableHead>
-                <TableHead>{{ $t('Avg time') }}</TableHead>
-                <TableHead>{{ $t('Discount used') }}</TableHead>
-                <TableHead>{{ $t('Not used yet') }}</TableHead>
-                <TableHead>{{ $t('Return spend') }}</TableHead>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="m in results.machines" :key="m.vend_id" class="divide-x odd:bg-white even:bg-gray-50">
-                <td class="px-2 py-1"><button type="button" class="text-blue-600 hover:underline" @click="range.vend_id = String(m.vend_id); applyRange()">{{ m.code }}</button></td>
-                <td class="px-2 py-1 text-right">{{ m.given_count }}</td>
-                <td class="px-2 py-1 text-right">{{ m.used_count }}</td>
-                <td class="px-2 py-1 text-right">{{ m.take_up_pct === null ? '–' : m.take_up_pct + '%' }}</td>
-                <td class="px-2 py-1 text-right">{{ duration(m.avg_seconds) }}</td>
-                <td class="px-2 py-1 text-right">{{ money(m.used_cents) }}</td>
-                <td class="px-2 py-1 text-right">{{ money(m.open_cents) }}</td>
-                <td class="px-2 py-1 text-right">{{ money(m.return_spend_cents) }}</td>
-              </tr>
-            </tbody>
-          </table>
+        <CashBackDailyChart v-if="results.days?.length" class="mt-3" :days="results.days" :money="money" />
+
+        <div v-if="results.machines.length" class="mt-3">
+          <div class="flex flex-wrap items-baseline justify-between gap-2 mb-1">
+            <span class="text-sm font-semibold text-gray-700">{{ $t('By machine') }} <span class="font-normal text-gray-500">({{ results.machines.length }})</span></span>
+            <span class="text-[11px] text-gray-500">{{ $t('Tap a heading to sort; tap a machine to see only it.') }}</span>
+          </div>
+          <div class="overflow-x-auto rounded-md border">
+            <table class="min-w-full border-separate text-sm" style="border-spacing: 0">
+              <thead class="bg-gray-100">
+                <tr class="divide-x divide-gray-200 text-xs text-gray-600">
+                  <th v-for="col in machineCols" :key="col.key" scope="col"
+                    class="px-2 py-1.5 font-semibold whitespace-nowrap cursor-pointer select-none bg-gray-100"
+                    :class="[col.key === 'code' ? 'text-left sticky left-0 z-10' : 'text-right', col.key === 'site' ? 'text-left hidden sm:table-cell' : '']"
+                    @click="sortMachines(col.key)">
+                    {{ col.label }}<span class="ml-0.5 text-gray-400">{{ machineSort.key === col.key ? (machineSort.dir === 'asc' ? '▲' : '▼') : '' }}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="m in shownMachines" :key="m.vend_id" class="divide-x odd:bg-white even:bg-gray-50">
+                  <td class="px-2 py-1 sticky left-0 z-10 bg-inherit">
+                    <button type="button" class="text-blue-600 hover:underline font-medium" @click="pickMachine(m.vend_id)">{{ m.code }}</button>
+                    <div v-if="m.site" class="sm:hidden text-[10px] leading-tight text-gray-500 max-w-[7rem] truncate">{{ m.site }}</div>
+                  </td>
+                  <td class="px-2 py-1 hidden sm:table-cell text-gray-600 max-w-[16rem] truncate">{{ m.site ?? '' }}</td>
+                  <td class="px-2 py-1 text-right">{{ m.given_count }}</td>
+                  <td class="px-2 py-1 text-right">{{ m.used_count }}</td>
+                  <td class="px-2 py-1 text-right" :class="m.take_up_pct > 0 ? 'text-emerald-700 font-semibold' : ''">{{ m.take_up_pct === null ? '–' : m.take_up_pct + '%' }}</td>
+                  <td class="px-2 py-1 text-right whitespace-nowrap">{{ duration(m.avg_seconds) }}</td>
+                  <td class="px-2 py-1 text-right whitespace-nowrap">{{ money(m.used_cents) }}</td>
+                  <td class="px-2 py-1 text-right whitespace-nowrap">{{ money(m.open_cents) }}</td>
+                  <td class="px-2 py-1 text-right whitespace-nowrap">{{ money(m.return_spend_cents) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <button v-if="sortedMachines.length > MACHINE_ROWS" type="button" class="mt-1 text-xs text-blue-700 hover:underline" @click="allMachines = !allMachines">
+            {{ allMachines ? $t('Show the first :n', { n: MACHINE_ROWS }) : $t('Show all :n machines', { n: sortedMachines.length }) }}
+          </button>
         </div>
       </div>
 
       <!-- Codes -->
-      <div class="-mx-3 sm:-mx-6 lg:-mx-8 mt-4 bg-white rounded-md border px-3 py-3">
-        <div class="flex flex-wrap items-end gap-3">
-          <div>
-            <label class="block text-sm font-medium text-gray-700">{{ $t('Code') }}</label>
-            <input type="text" v-model="search.code" :class="inputClass" :placeholder="$t('e.g. KKKR5Q')" @keyup.enter="applySearch()" />
-          </div>
-          <div>
-            <label class="block text-sm font-medium text-gray-700">{{ $t('Status') }}</label>
-            <select v-model="search.status" :class="inputClass">
-              <option value="">{{ $t('All') }}</option>
-              <option v-for="(label, key) in filterLabels" :key="key" :value="key">{{ label }}</option>
-            </select>
-          </div>
-          <Button class="bg-blue-500 hover:bg-blue-600 text-white flex space-x-1" @click="applySearch()">
-            <MagnifyingGlassIcon class="w-4 h-4" />
-            <span>{{ $t('Search') }}</span>
-          </Button>
+      <div v-if="tab === 'codes'" class="-mx-3 sm:-mx-6 lg:-mx-8 mt-3 bg-white rounded-md border px-3 py-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-2 mb-1">
+          <span class="text-sm font-semibold text-gray-700">{{ $t(':n codes', { n: codes.meta?.total ?? codes.data.length }) }}</span>
+          <span v-if="filters.code" class="text-[11px] text-gray-500">{{ $t('A code search looks at every date.') }}</span>
         </div>
-
-        <div class="mt-3 overflow-scroll">
-          <table class="min-w-full border-separate" style="border-spacing: 0">
+        <div class="overflow-x-auto rounded-md border">
+          <table class="min-w-full border-separate text-sm" style="border-spacing: 0">
             <thead class="bg-gray-100">
-              <tr class="divide-x divide-gray-200">
-                <TableHead>#</TableHead>
-                <TableHead>{{ $t('Earned') }}</TableHead>
-                <TableHead>{{ $t('Code') }}</TableHead>
-                <TableHead>{{ $t('Cash Back') }}</TableHead>
-                <TableHead>{{ $t('Valid until') }}</TableHead>
-                <TableHead>{{ $t('Status') }}</TableHead>
-                <TableHead>{{ $t('Used') }}</TableHead>
-                <TableHead v-if="canEdit">{{ $t('Action') }}</TableHead>
+              <tr class="divide-x divide-gray-200 text-xs text-gray-600">
+                <th scope="col" class="px-2 py-1.5 text-left font-semibold sticky left-0 z-10 bg-gray-100">{{ $t('Code') }}</th>
+                <th scope="col" class="px-2 py-1.5 text-right font-semibold whitespace-nowrap">{{ $t('Cash Back') }}</th>
+                <th scope="col" class="px-2 py-1.5 text-left font-semibold whitespace-nowrap">{{ $t('Valid until') }}</th>
+                <th scope="col" class="px-2 py-1.5 text-left font-semibold whitespace-nowrap">{{ $t('Earned') }}</th>
+                <th scope="col" class="px-2 py-1.5 text-left font-semibold whitespace-nowrap">{{ $t('Used') }}</th>
+                <th v-if="canEdit" scope="col" class="px-2 py-1.5 text-left font-semibold">{{ $t('Action') }}</th>
               </tr>
             </thead>
-            <tbody class="bg-white">
-              <tr v-for="c in codes.data" :key="c.id" class="align-top divide-x odd:bg-white even:bg-gray-50 text-sm">
-                <td class="px-2 py-1 text-center">{{ c.id }}</td>
-                <td class="px-2 py-1 whitespace-nowrap">
-                  <div>{{ c.earned_at }}</div>
-                  <div class="text-xs text-gray-500">
-                    <MachineIdLink v-if="c.vend" :code="c.vend" /> · {{ c.pay_rail === 'card' ? $t('Card') : $t('QR') }} · {{ $t('paid :amount', { amount: money(c.paid_cents) }) }}
-                  </div>
-                  <div v-if="c.order_id" class="text-xs text-gray-500">
-                    {{ $t('Order ID') }} <a :href="saleUrl(c.order_id, c.order_date)" target="_blank" class="font-mono text-blue-600 hover:underline">{{ c.order_id }}</a>
-                  </div>
+            <tbody>
+              <tr v-for="c in codes.data" :key="c.id" class="align-top divide-x odd:bg-white even:bg-gray-50">
+                <!-- Code + status stay on screen while the row scrolls sideways on a phone. -->
+                <td class="px-2 py-1.5 sticky left-0 z-10 bg-inherit whitespace-nowrap">
+                  <div class="font-mono font-semibold tracking-wide">{{ groupedCode(c.code) }}</div>
+                  <span class="mt-0.5 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold border" :class="statusClass(c.status)">{{ statusLabels[c.status] ?? c.status }}</span>
+                  <div class="text-[10px] text-gray-400">#{{ c.id }}</div>
                 </td>
-                <td class="px-2 py-1 whitespace-nowrap font-mono">{{ groupedCode(c.code) }}</td>
-                <td class="px-2 py-1 whitespace-nowrap text-right">
+                <td class="px-2 py-1.5 whitespace-nowrap text-right">
                   <!-- The amount in force now is bold; the other level is grey. -->
                   <div><span :class="c.level_now === 2 ? 'text-gray-400' : 'font-semibold'">{{ money(c.amount_cents) }}</span><span v-if="c.amount2_cents !== null" class="text-gray-400"> → </span><span v-if="c.amount2_cents !== null" :class="c.level_now === 2 ? 'font-semibold' : 'text-gray-500'">{{ money(c.amount2_cents) }}</span></div>
                   <div v-if="c.balance_cents !== c.amount_cents && c.status !== 'redeemed'" class="text-xs text-gray-500">{{ $t(':amount left', { amount: money(c.balance_cents) }) }}</div>
                 </td>
-                <td class="px-2 py-1 whitespace-nowrap">
-                  <div v-if="c.tier1_until" class="text-xs text-gray-500">{{ $t('Level 1 until :time', { time: c.tier1_until }) }}</div>
+                <td class="px-2 py-1.5 whitespace-nowrap">
                   <div>{{ c.expires_at }}</div>
-                  <div class="text-xs text-gray-500">{{ $t('from :time', { time: c.usable_from }) }}</div>
+                  <div v-if="c.tier1_until" class="text-xs text-gray-500">{{ $t('Level 1 until :time', { time: c.tier1_until }) }}</div>
+                  <div class="text-xs text-gray-400">{{ $t('from :time', { time: c.usable_from }) }}</div>
                 </td>
-                <td class="px-2 py-1 text-center">
-                  <span class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-bold border" :class="statusClass(c.status)">{{ statusLabels[c.status] ?? c.status }}</span>
-                  <div v-if="c.restored_at" class="text-xs text-amber-700 mt-1">{{ $t('Given back :at (did not dispense)', { at: c.restored_at }) }}</div>
-                  <div v-if="c.last_failed_order_id" class="text-xs text-gray-500">
-                    {{ $t('Order ID') }} <a :href="saleUrl(c.last_failed_order_id, c.restored_date)" target="_blank" class="font-mono text-blue-600 hover:underline">{{ c.last_failed_order_id }}</a>
+                <td class="px-2 py-1.5 whitespace-nowrap">
+                  <div>{{ c.earned_at }}</div>
+                  <div class="text-xs text-gray-600">
+                    <MachineIdLink v-if="c.vend" :code="c.vend" /> · {{ c.pay_rail === 'card' ? $t('Card') : $t('QR') }} · {{ $t('paid :amount', { amount: money(c.paid_cents) }) }}
                   </div>
-                  <div v-if="c.void_reason" class="text-xs text-gray-500 mt-1">{{ c.void_reason }}</div>
+                  <div v-if="c.vend_site" class="text-xs text-gray-500 max-w-[14rem] truncate">{{ c.vend_site }}</div>
+                  <div v-if="c.order_id" class="text-xs text-gray-500">
+                    <a :href="saleUrl(c.order_id, c.order_date)" target="_blank" class="font-mono text-blue-600 hover:underline">{{ c.order_id }}</a>
+                  </div>
                 </td>
-                <td class="px-2 py-1 text-xs">
+                <td class="px-2 py-1.5 text-xs whitespace-nowrap">
                   <template v-if="c.redeemed_at">
-                    <div>{{ c.redeemed_at }} · <MachineIdLink v-if="c.redeemed_vend" :code="c.redeemed_vend" /></div>
+                    <div class="text-sm">{{ c.redeemed_at }}</div>
+                    <div class="text-gray-600"><MachineIdLink v-if="c.redeemed_vend" :code="c.redeemed_vend" /> · {{ $t('Took :amount off', { amount: money(c.used_cents) }) }}<span v-if="c.forfeited_cents"> · {{ $t('lost :amount', { amount: money(c.forfeited_cents) }) }}</span></div>
+                    <div v-if="c.redeemed_vend_site" class="text-gray-500 max-w-[14rem] truncate">{{ c.redeemed_vend_site }}</div>
                     <div v-if="c.redeemed_order_id">
-                      {{ $t('Order ID') }} <a :href="saleUrl(c.redeemed_order_id, c.redeemed_date)" target="_blank" class="font-mono text-blue-600 hover:underline">{{ c.redeemed_order_id }}</a>
-                    </div>
-                    <div>
-                      {{ $t('Took :amount off', { amount: money(c.used_cents) }) }}
-                      <span v-if="c.forfeited_cents"> · {{ $t('lost :amount', { amount: money(c.forfeited_cents) }) }}</span>
+                      <a :href="saleUrl(c.redeemed_order_id, c.redeemed_date)" target="_blank" class="font-mono text-blue-600 hover:underline">{{ c.redeemed_order_id }}</a>
                     </div>
                     <div v-if="c.used_after_seconds !== null" class="text-emerald-700">{{ $t('used :time after the sale', { time: duration(c.used_after_seconds) }) }}</div>
                   </template>
+                  <span v-else class="text-gray-300">–</span>
+                  <div v-if="c.restored_at" class="text-amber-700 mt-1">{{ $t('Given back :at (did not dispense)', { at: c.restored_at }) }}</div>
+                  <div v-if="c.last_failed_order_id" class="text-gray-500">
+                    <a :href="saleUrl(c.last_failed_order_id, c.restored_date)" target="_blank" class="font-mono text-blue-600 hover:underline">{{ c.last_failed_order_id }}</a>
+                  </div>
+                  <div v-if="c.void_reason" class="text-gray-500 mt-1">{{ c.void_reason }}</div>
                 </td>
-                <td v-if="canEdit" class="px-2 py-1 whitespace-nowrap">
+                <td v-if="canEdit" class="px-2 py-1.5 whitespace-nowrap">
                   <template v-if="['active', 'reserved', 'expired'].includes(c.status)">
                     <button type="button" class="text-blue-700 hover:underline text-xs mr-2" @click="extend(c)">{{ $t('Extend') }}</button>
                     <button v-if="c.status !== 'expired'" type="button" class="text-red-700 hover:underline text-xs" @click="voidCode(c)">{{ $t('Void') }}</button>
@@ -328,7 +360,7 @@
                 </td>
               </tr>
               <tr v-if="!codes.data.length">
-                <td :colspan="canEdit ? 8 : 7" class="px-2 py-4 text-center text-sm text-gray-500">{{ $t('No Cash Back codes') }}</td>
+                <td :colspan="canEdit ? 6 : 5" class="px-2 py-4 text-center text-sm text-gray-500">{{ $t('No Cash Back codes') }}</td>
               </tr>
             </tbody>
           </table>
@@ -341,6 +373,7 @@
 
 <script setup>
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue';
+import CashBackDailyChart from '@/Components/CashBack/CashBackDailyChart.vue';
 import Button from '@/Components/Button.vue';
 import MachineIdLink from '@/Components/MachineIdLink.vue';
 import MultiSelect from '@/Components/MultiSelect.vue';
@@ -457,6 +490,22 @@ const groupedCode = (code) => (/^[0-9a-z]{6}$/i.test(code ?? '') ? code.toUpperC
 
 const search = ref({ code: props.filters.code ?? '', status: props.filters.status ?? '' })
 
+// Tabs (Brian, 2026-12-13). Switching only redraws: the URL keeps ?tab= so a reload or a page link lands back here.
+const TAB_KEYS = ['results', 'codes', 'settings']
+const tab = ref(TAB_KEYS.includes(props.filters.tab) ? props.filters.tab : 'results')
+const tabs = computed(() => [
+  { key: 'results', label: t('Results') },
+  { key: 'codes', label: t('Codes'), badge: props.codes.meta?.total },
+  { key: 'settings', label: t('Settings') },
+])
+function setTab(key) {
+  tab.value = key
+  const url = new URL(window.location.href)
+  url.searchParams.set('tab', key)
+  url.searchParams.delete('page')
+  window.history.replaceState(window.history.state, '', url.toString())
+}
+
 function save() {
   form.fixed_cents = toCents(money_.fixed) ?? 0
   form.fixed_cents_2 = toCents(money_.fixed2)
@@ -478,8 +527,47 @@ function toggleEarning() {
   save()
 }
 
-const range = ref({ from: props.results.from ?? '', to: props.results.to ?? '', vend_id: props.results.vend_id ? String(props.results.vend_id) : '' })
+const range = ref({ from: props.results.from ?? '', to: props.results.to ?? '', rail: props.results.rail ?? '' })
+const pickedMachine = ref(props.machines.find(m => m.id === props.results.vend_id) ?? null)
 const rt = computed(() => props.results.total ?? {})
+
+// By machine: sorted by a heading (client-side), the first rows only until "Show all".
+const MACHINE_ROWS = 15
+const machineCols = computed(() => [
+  { key: 'code', label: t('Machine') },
+  { key: 'site', label: t('Site') },
+  { key: 'given_count', label: t('Given') },
+  { key: 'used_count', label: t('Used') },
+  { key: 'take_up_pct', label: t('Take-up') },
+  { key: 'avg_seconds', label: t('Avg time') },
+  { key: 'used_cents', label: t('Discount used') },
+  { key: 'open_cents', label: t('Not used yet') },
+  { key: 'return_spend_cents', label: t('Return spend') },
+])
+const machineSort = ref({ key: 'given_count', dir: 'desc' })
+const allMachines = ref(false)
+function sortMachines(key) {
+  const same = machineSort.value.key === key
+  machineSort.value = { key, dir: same ? (machineSort.value.dir === 'asc' ? 'desc' : 'asc') : (['code', 'site'].includes(key) ? 'asc' : 'desc') }
+}
+const sortedMachines = computed(() => {
+  const { key, dir } = machineSort.value
+  const sign = dir === 'asc' ? 1 : -1
+  return [...props.results.machines].sort((a, b) => {
+    const x = a[key]
+    const y = b[key]
+    // Empty values (no Site, no time yet) go last either way.
+    if (x === null || x === undefined || x === '') return 1
+    if (y === null || y === undefined || y === '') return -1
+    const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })
+    return cmp * sign || a.code.localeCompare(b.code, undefined, { numeric: true })
+  })
+})
+const shownMachines = computed(() => (allMachines.value ? sortedMachines.value : sortedMachines.value.slice(0, MACHINE_ROWS)))
+function pickMachine(vendId) {
+  pickedMachine.value = props.machines.find(m => m.id === vendId) ?? { id: vendId, label: String(vendId) }
+  apply()
+}
 
 // "13 min", "5.2 h", "2.3 days": how long after the sale a code was used.
 function duration(seconds) {
@@ -491,21 +579,30 @@ function duration(seconds) {
 
 function query(extra = {}) {
   return {
+    tab: tab.value,
     code: search.value.code || undefined,
     status: search.value.status || undefined,
     from: range.value.from || undefined,
     to: range.value.to || undefined,
-    vend_id: range.value.vend_id || undefined,
+    vend_id: pickedMachine.value?.id || undefined,
+    rail: range.value.rail || undefined,
     ...extra,
   }
 }
 
-function applyRange() {
-  router.get('/cash-backs', query(), { preserveState: true, preserveScroll: true, only: ['results', 'filters'] })
+// One filter bar: Results and Codes both follow it.
+function apply() {
+  router.get('/cash-backs', query(), { preserveState: true, preserveScroll: true, only: ['results', 'codes', 'filters'] })
 }
 
-function applySearch() {
-  router.get('/cash-backs', query(), { preserveState: true, preserveScroll: true })
+function resetFilters() {
+  search.value = { code: '', status: '' }
+  range.value = { from: '', to: '', rail: '' }
+  pickedMachine.value = null
+  router.get('/cash-backs', { tab: tab.value }, {
+    preserveState: true, preserveScroll: true, only: ['results', 'codes', 'filters'],
+    onSuccess: () => { range.value.from = props.results.from; range.value.to = props.results.to },
+  })
 }
 
 function voidCode(row) {
