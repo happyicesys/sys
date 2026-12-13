@@ -565,14 +565,17 @@ class HappyHourCampaignController extends Controller
      */
     private function machineOptions(Carbon $now): array
     {
-        $columns = ['id', 'code', 'code_prefix', 'machine_type', 'is_active', 'apk_version_code', 'apk_ver_json'];
-        $freezers = Vend::query()->where('machine_type', Vend::MACHINE_TYPE_SMART_FREEZER)->get($columns);
+        $columns = ['id', 'code', 'code_prefix', 'machine_type', 'is_active', 'apk_version_code', 'apk_ver_json', 'customer_id'];
+        // The Site's name beside the ID in the pickers (Brian, 2026-12-13); only id + name, never the heavy snap_* columns.
+        $site = ['customer' => fn ($q) => $q->select('id', 'name')];
+        $freezers = Vend::query()->where('machine_type', Vend::MACHINE_TYPE_SMART_FREEZER)->with($site)->get($columns);
         $bound = DB::table('happy_hour_campaign_vend')->distinct()->pluck('vend_id')->map(fn ($id) => (int) $id)->all();
         // A machine a campaign excludes from its groups stays offered, or the form could not show it (or keep it).
         $bound = array_values(array_unique([...$bound, ...HappyHourCampaign::query()->whereNotNull('excluded_vend_ids')->get(['id', 'excluded_vend_ids'])
             ->flatMap(fn (HappyHourCampaign $c) => $c->excludedVendIds())->all()]));
         $vending = Vend::query()->where('machine_type', Vend::MACHINE_TYPE_VENDING_MACHINE)
             ->where(fn ($q) => $q->where('is_active', 1)->orWhereIn('id', $bound))
+            ->with($site)
             ->get($columns)
             ->filter(fn (Vend $v) => HappyHourEligibility::supportsVending($v) || in_array($v->id, $bound, true));
         $machines = $freezers->concat($vending)->sortBy('code')->values();
@@ -581,6 +584,8 @@ class HappyHourCampaignController extends Controller
         return $machines->map(fn (Vend $v) => [
             'id' => $v->id,
             'name' => $v->codeLabel().($v->is_active ? '' : ' (inactive)'),
+            // What the Machines / Exclude pickers show and search: "2112 · Site name".
+            'label' => trim($v->codeLabel().(filled($v->customer?->name) ? ' · '.$v->customer->name : '').($v->is_active ? '' : ' (inactive)')),
             'machine_type' => $v->machine_type,
             'apk_version_code' => $v->apk_version_code,
             'supported' => HappyHourEligibility::supports($v),

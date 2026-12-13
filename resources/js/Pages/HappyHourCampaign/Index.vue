@@ -297,7 +297,7 @@
             <!-- Left out of the ticked groups (Brian, 2026-10-30). A machine picked by name below is never excluded. -->
             <div v-if="form.machine_groups.length" class="md:col-span-6">
               <label class="block text-sm font-medium text-gray-700">{{ $t('Exclude machines') }}</label>
-              <MultiSelect v-model="selectedExcludedVends" :options="excludableMachines" mode="tags" trackBy="id" valueProp="id" label="name"
+              <MultiSelect v-model="selectedExcludedVends" :options="excludableMachines" mode="tags" trackBy="id" valueProp="id" label="label"
                 :placeholder="$t('Machines the groups above leave out')" open-direction="bottom" class="mt-1" />
               <p class="text-xs text-gray-500 mt-1">
                 {{ $t('These never join through a group, now or later. To bring one back, remove it here.') }}
@@ -307,7 +307,7 @@
 
             <div class="md:col-span-6">
               <label class="block text-sm font-medium text-gray-700">{{ form.machine_groups.length ? $t('Other machines') : $t('Machines') }}</label>
-              <MultiSelect v-model="selectedMachines" :options="machines" mode="tags" trackBy="id" valueProp="id" label="name"
+              <MultiSelect v-model="selectedMachines" :options="machines" mode="tags" trackBy="id" valueProp="id" label="label"
                 :placeholder="$t('Smart freezers / vending machines')" open-direction="bottom" class="mt-1" />
               <p class="text-xs text-gray-500 mt-1" v-if="unsupportedPicked.length">
                 ⚠ {{ $t(':machines: cannot run Happy Hour yet — kept, but no slots until it can.', { machines: unsupportedPicked.join(', ') }) }}

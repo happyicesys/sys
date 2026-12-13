@@ -77,6 +77,22 @@ class HappyHourOperatorScopeTest extends TestCase
         ], $overrides);
     }
 
+    public function test_the_machine_pickers_show_the_id_with_the_sites_name(): void
+    {
+        // Brian, 2026-12-13: the Machines picker listed bare numbers; it shows "ID · Site name" and searches both.
+        $site = \App\Models\Customer::create(['name' => 'Kent Ridge Hall', 'code' => 'S50001', 'operator_id' => 1, 'status_id' => \App\Models\Customer::STATUS_ACTIVE]);
+        DB::table('vends')->where('id', $this->hiplVend)->update(['customer_id' => $site->id]);
+
+        $this->actingAs($this->admin(1))->get('/happy-hour-campaigns')->assertOk()
+            ->assertInertia(fn ($page) => $page->where('machines', function ($machines) {
+                $byId = collect($machines)->keyBy('id');
+
+                return $byId[$this->hiplVend]['label'] === '50001 · Kent Ridge Hall'
+                    && $byId[$this->hiplVend]['name'] === '50001'
+                    && $byId[$this->otherVend]['label'] === '2009';
+            }));
+    }
+
     public function test_a_restricted_admin_cannot_see_edit_preview_or_delete_another_operators_campaign(): void
     {
         $hipl = $this->admin(1);
