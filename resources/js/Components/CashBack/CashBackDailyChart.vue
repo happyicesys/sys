@@ -77,6 +77,17 @@ function datasets() {
   ];
 }
 
+// The take-up axis fits the data (Brian, 2026-12-13: 10% would already be a great take-up, so a 0–100% axis
+// flattens the line onto the floor). The smallest scale that leaves the highest day about a fifth of headroom;
+// 10% when no day has a take-up yet.
+const PCT_SCALES = [[1, 0.25], [2, 0.5], [5, 1], [10, 2], [20, 5], [30, 5], [40, 10], [50, 10], [75, 15], [100, 25]];
+function pctScale(values) {
+  const high = Math.max(0, ...values.filter(v => v != null).map(Number));
+  if (high <= 0) return { top: 10, step: 2 };
+  const [top, step] = PCT_SCALES.find(([t]) => t >= high * 1.2) ?? PCT_SCALES[PCT_SCALES.length - 1];
+  return { top, step };
+}
+
 function draw() {
   chart?.destroy();
   chart = null;
@@ -90,8 +101,9 @@ function draw() {
     },
   };
   if (codes) {
-    scales.pct = { position: 'right', min: 0, max: 100, grid: { display: false, drawBorder: false },
-      ticks: { color: '#6b7280', stepSize: 25, font: { size: 10 }, callback: (v) => v + '%' } };
+    const { top, step } = pctScale(props.days.map(d => d.take_up_pct));
+    scales.pct = { position: 'right', min: 0, max: top, grid: { display: false, drawBorder: false },
+      ticks: { color: '#6b7280', stepSize: step, font: { size: 10 }, callback: (v) => +v.toFixed(2) + '%' } };
   }
   chart = new Chart(canvas.value, {
     type: 'bar',

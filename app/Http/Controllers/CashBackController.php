@@ -284,7 +284,9 @@ class CashBackController extends Controller
             foreach ((array) $row as $key => $value) {
                 $out[$key] = $value === null ? null : (int) round((float) $value);
             }
-            $out['take_up_pct'] = $out['given_count'] > 0 ? (int) round(100 * $out['used_count'] / $out['given_count']) : null;
+            // One decimal: take-up runs in single figures, where whole percents would hide the trend (2026-12-13).
+            $pct = $out['given_count'] > 0 ? round(100 * $out['used_count'] / $out['given_count'], 1) : null;
+            $out['take_up_pct'] = $pct !== null && floor($pct) == $pct ? (int) $pct : $pct;
 
             return $out;
         };
