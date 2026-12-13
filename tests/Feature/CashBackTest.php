@@ -866,11 +866,18 @@ class CashBackTest extends TestCase
             'redeemed_at' => $sg('2026-12-01 10:30:00'), 'redeemed_vend_id' => $other->id]);
         $this->code($vend, '2026-12-01 18:00:00');
         $this->code($other, '2026-12-03 09:00:00');
-        $old = $this->code($vend, '2026-10-20 09:00:00', ['expires_at' => $sg('2026-10-25 23:59:59')]);
 
         $user = User::factory()->create(['operator_id' => 1]);
         $user->assignRole('admin');
         $this->actingAs($user);
+
+        // With no dates the range starts at the first code given, not 30 empty days back.
+        $this->get('/cash-backs')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('results.from', '2026-12-01')
+            ->where('results.to', '2026-12-08')
+            ->has('results.days', 8));
+
+        $old = $this->code($vend, '2026-10-20 09:00:00', ['expires_at' => $sg('2026-10-25 23:59:59')]);
 
         // The graph: one row per day of the range, empty days included; the machine rows and pickers carry the Site.
         $this->get('/cash-backs?from=2026-11-30&to=2026-12-03&tab=codes')->assertOk()->assertInertia(fn ($page) => $page

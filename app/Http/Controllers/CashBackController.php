@@ -329,8 +329,9 @@ class CashBackController extends Controller
     private const RAILS = ['qr', 'card'];
 
     /**
-     * The filter bar's dates (both tabs): the days codes were given, default the last 30 days to today, in the app
-     * timezone. A real calendar day only: 2026-13-45 would otherwise roll over into 2027.
+     * The filter bar's dates (both tabs): the days codes were given, default the last 30 days to today (from the first
+     * code given when that is later), in the app timezone. A real calendar day only: 2026-13-45 would otherwise roll
+     * over into 2027.
      *
      * @return array{0: Carbon, 1: Carbon}
      */
@@ -345,7 +346,15 @@ class CashBackController extends Controller
             return $fallback->copy()->startOfDay();
         };
         $to = $day($request->input('to'), Carbon::now($tz));
-        $from = $day($request->input('from'), $to->copy()->subDays(29));
+        $fallback = $to->copy()->subDays(29);
+        if (! $request->filled('from')) {
+            // No earlier than the first code given (Brian, 2026-12-13: a program a day old drew 28 empty days).
+            $first = $this->scoped(CashBack::query())->where('status', '!=', CashBack::STATUS_VOIDED)->min('earned_at');
+            if ($first && ($start = Carbon::parse($first, $tz)->startOfDay())->gt($fallback) && $start->lte($to)) {
+                $fallback = $start;
+            }
+        }
+        $from = $day($request->input('from'), $fallback);
 
         return $from->gt($to) ? [$to, $from] : [$from, $to];
     }

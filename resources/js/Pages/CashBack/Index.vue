@@ -259,7 +259,7 @@
                 <tr class="divide-x divide-gray-200 text-xs text-gray-600">
                   <th v-for="col in machineCols" :key="col.key" scope="col"
                     class="px-2 py-1.5 font-semibold whitespace-nowrap cursor-pointer select-none bg-gray-100"
-                    :class="[col.key === 'code' ? 'text-left sticky left-0 z-10' : 'text-right', col.key === 'site' ? 'text-left hidden sm:table-cell' : '']"
+                    :class="col.key === 'code' ? 'text-left sticky left-0 z-10' : (col.key === 'site' ? 'text-left hidden sm:table-cell' : 'text-right')"
                     @click="sortMachines(col.key)">
                     {{ col.label }}<span class="ml-0.5 text-gray-400">{{ machineSort.key === col.key ? (machineSort.dir === 'asc' ? '▲' : '▼') : '' }}</span>
                   </th>
