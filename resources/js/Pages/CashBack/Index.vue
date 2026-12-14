@@ -223,6 +223,8 @@
           </div>
         </div>
         <div class="mt-2 flex flex-wrap gap-1.5 text-xs">
+          <span class="rounded border bg-emerald-50 border-emerald-200 text-emerald-800 px-2 py-0.5">{{ $t('Used within 2 h') }}: {{ rt.used_2h }}</span>
+          <span class="rounded border bg-emerald-50 border-emerald-200 text-emerald-800 px-2 py-0.5">{{ $t('Used within 12 h') }}: {{ rt.used_12h }}</span>
           <span class="rounded border bg-emerald-50 border-emerald-200 text-emerald-800 px-2 py-0.5">{{ $t('Used within 24 h') }}: {{ rt.used_day1 }}</span>
           <span class="rounded border bg-gray-50 px-2 py-0.5">{{ $t('Used later in level 1') }}: {{ rt.used_level1 }}</span>
           <span class="rounded border bg-gray-50 px-2 py-0.5">{{ $t('Used in level 2') }}: {{ rt.used_level2 }}</span>

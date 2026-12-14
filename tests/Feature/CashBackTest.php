@@ -824,6 +824,8 @@ class CashBackTest extends TestCase
             ->where('results.total.avg_seconds', 144600)
             ->where('results.total.min_seconds', 1800)
             ->where('results.total.max_seconds', 259200)
+            ->where('results.total.used_2h', 1)
+            ->where('results.total.used_12h', 1)
             ->where('results.total.used_day1', 1)
             ->where('results.total.used_level1', 1)
             ->where('results.total.used_level2', 1)
@@ -852,6 +854,35 @@ class CashBackTest extends TestCase
         $this->get('/cash-backs?from=nope&to=2026-13-45')->assertInertia(fn ($page) => $page
             ->where('results.from', '2026-11-09')
             ->where('results.total.given_count', 5));
+    }
+
+    public function test_the_results_count_codes_used_within_2_h_and_12_h_inside_the_24_h_figure(): void
+    {
+        $this->operator(1, 'HIPL');
+        $this->seed(RolePermissionSyncSeeder::class);
+        $vend = $this->vending(2245);
+        $sg = fn (string $at) => Carbon::parse($at, 'Asia/Singapore');
+        $used = fn (string $at) => ['status' => 'redeemed', 'balance_cents' => 0, 'used_cents' => 160,
+            'redeemed_at' => $sg($at), 'redeemed_vend_id' => $vend->id];
+
+        $this->code($vend, '2026-12-01 10:00:00', $used('2026-12-01 11:59:59')); // 1 h 59 m 59 s
+        $this->code($vend, '2026-12-02 10:00:00', $used('2026-12-02 12:00:00')); // exactly 2 h: 12 h, not 2 h
+        $this->code($vend, '2026-12-03 10:00:00', $used('2026-12-03 21:59:00')); // 11 h 59 m
+        $this->code($vend, '2026-12-04 10:00:00', $used('2026-12-04 22:00:00')); // exactly 12 h: 24 h only
+        $this->code($vend, '2026-12-05 10:00:00', $used('2026-12-06 11:00:00')); // 25 h: later in level 1
+
+        $user = User::factory()->create(['operator_id' => 1]);
+        $user->assignRole('admin');
+
+        $this->actingAs($user)->get('/cash-backs')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('results.total.used_count', 5)
+            ->where('results.total.used_2h', 1)
+            ->where('results.total.used_12h', 3)
+            ->where('results.total.used_day1', 4)
+            ->where('results.total.used_level1', 1)
+            ->where('results.days.0.used_2h', 1)
+            ->where('results.days.6.used_2h', 0) // 2026-12-07: no code that day
+        );
     }
 
     public function test_the_tabs_share_one_filter_bar_and_the_graph_has_every_day(): void
