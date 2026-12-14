@@ -782,7 +782,13 @@ Sites really sell at. It draws only the SAVED mapping (`productMapping` + the `m
 picked RP (freezer: "Unavailable"; vending: sells at the VMC price), no photo, inactive product, empty divisions. Happy
 Hour, NEW and Sold out are not drawn (they depend on the machine and the hour). Chiller mappings get none: CityBox draws
 their menu. Mock only: the freezer's real shop page is Setting/Edit's "Menu on the freezer". Words drawn INSIDE the mock
-screen are the machine's own English and stay unwrapped. Regression coverage: `tests/Feature/ProductMappingMenuPreviewTest.php`.
+screen are the machine's own English and stay unwrapped.
+**The same card on Setting/Edit, for one machine** (Brian, 2026-12-15: "Mock menu card"): every machine but a chiller shows
+its SAVED mapping as its menu, above the channel table (freezer: under the planogram, above the real picture), with its
+Machine ID and no RP picker. `App\Services\ProductMapping\MachineMenuPreview::forVend` (closure prop `machineMenuPreview`)
+prices each channel the way that machine charges: Server Price = the Site's RP (newest row), a vending board with no RP
+price falls back to its own channel price (amber ring + note), a freezer shows "Unavailable"; Machine Price or Server Price
+with no Site = `vend_channels.amount` for that code. Regression coverage: `tests/Feature/ProductMappingMenuPreviewTest.php`.
 
 ## Product filters: active products only, 11 px
 

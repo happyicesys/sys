@@ -20,7 +20,8 @@
           </span>
         </h3>
         <p class="mt-0.5 text-xs text-gray-500">
-          {{ $t('Drawn from the saved mapping, as a machine on this mapping would show it. It updates after every save.') }}
+          <template v-if="machine">{{ $t('Drawn from this machine\'s saved mapping (:mapping) at the prices it charges. It updates after every save.', { mapping: machine.mapping_name }) }}</template>
+          <template v-else>{{ $t('Drawn from the saved mapping, as a machine on this mapping would show it. It updates after every save.') }}</template>
         </p>
       </div>
       <button type="button" class="text-xs font-semibold text-sky-700 hover:text-sky-900" @click="toggleOpen">
@@ -29,9 +30,11 @@
     </header>
 
     <div v-if="open" class="space-y-3 p-4 text-sm">
-      <!-- Price type: RP2 by default; the RPs the bound machines' Sites really use are one click away. -->
+      <!-- Price type: RP2 by default; the RPs the bound machines' Sites really use are one click away. One machine
+           (Setting/Edit) has no choice: its own prices, and a line saying where they come from. -->
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div class="flex items-center gap-2">
+        <span v-if="machine" class="text-xs text-gray-600">{{ machinePriceLine }}</span>
+        <div v-if="!machine" class="flex items-center gap-2">
           <span class="text-xs font-medium text-gray-600">{{ $t('Prices from') }}</span>
           <div class="inline-flex overflow-hidden rounded-md border border-gray-300">
             <button
@@ -44,7 +47,7 @@
             >{{ opt.label }}</button>
           </div>
         </div>
-        <div v-if="siteTypes.length" class="flex flex-wrap items-center gap-1.5 text-xs text-gray-600">
+        <div v-if="!machine && siteTypes.length" class="flex flex-wrap items-center gap-1.5 text-xs text-gray-600">
           <span>{{ $t('Machines on this mapping sell at') }}</span>
           <button
             v-for="s in siteTypes"
@@ -55,7 +58,7 @@
             @click="priceType = s.type"
           >{{ s.label }} · {{ tc(':count machine|:count machines', s.machines) }}</button>
         </div>
-        <span v-else class="text-xs text-gray-500">{{ $t('No machine on Server Price is bound to this mapping yet.') }}</span>
+        <span v-else-if="!machine" class="text-xs text-gray-500">{{ $t('No machine on Server Price is bound to this mapping yet.') }}</span>
         <div v-if="!isSmart" class="flex items-center gap-2">
           <span class="text-xs font-medium text-gray-600">{{ $t('Order') }}</span>
           <div class="inline-flex overflow-hidden rounded-md border border-gray-300">
@@ -85,12 +88,12 @@
           <div v-for="(page, p) in vendingPages" :key="p" class="flex-none">
             <div class="vm-screen">
               <div class="vm-status">
-                <span class="text-amber-300">MachineID: ----</span>
+                <span class="text-amber-300">MachineID: {{ machine ? machine.machine_label : '----' }}</span>
                 <span class="text-gray-300">Powered By HappyIce</span>
               </div>
               <div class="vm-grid">
                 <div v-for="(tile, i) in page" :key="tile ? tile.key : 'blank' + i" class="vm-cell">
-                  <div v-if="tile" class="vm-tile" :class="tile.price === null ? 'ring-2 ring-amber-400' : ''">
+                  <div v-if="tile" class="vm-tile" :class="tile.price === null || tile.fallback ? 'ring-2 ring-amber-400' : ''">
                     <span class="vm-chip">{{ tile.code }}</span>
                     <div class="vm-photo">
                       <img v-if="tile.photo" :src="tile.photo" alt="" loading="lazy" class="h-full w-full object-contain" />
@@ -99,6 +102,7 @@
                     <div class="vm-name" :title="tile.name">{{ tile.name }}</div>
                     <div class="flex items-center justify-between">
                       <span v-if="tile.price !== null" class="vm-price">{{ money(tile.price) }}</span>
+                      <span v-else-if="machine" class="vm-noprice">{{ $t('No price') }}</span>
                       <span v-else class="vm-noprice">{{ $t('No :rp price, sells at the VMC price', { rp: typeLabel }) }}</span>
                       <span class="vm-plus">+</span>
                     </div>
@@ -128,7 +132,7 @@
       <div v-else class="overflow-x-auto pb-2">
         <div class="sf-screen">
           <div class="sf-status">
-            <span class="sf-id">SF ID <b>-----</b></span>
+            <span class="sf-id">SF ID <b>{{ machine ? machine.machine_label : '-----' }}</b></span>
             <span class="flex items-center gap-1.5">
               <span class="sf-badge bg-white text-gray-800">{{ todayLabel }}</span>
               <span class="sf-badge bg-teal-800 text-white">-24.0°C</span>
@@ -188,7 +192,8 @@
       <!-- What to fix before the mapping goes on a machine. -->
       <div v-if="tiles.length" class="rounded-md px-3 py-2 text-xs ring-1 ring-inset" :class="problems.length ? 'bg-amber-50 text-amber-900 ring-amber-200' : 'bg-green-50 text-green-800 ring-green-200'">
         <div v-if="!problems.length" class="font-semibold">
-          {{ $t('All :count items have a :rp price and a photo.', { count: tiles.length, rp: typeLabel }) }}
+          <template v-if="machine">{{ $t('All :count items have a price and a photo.', { count: tiles.length }) }}</template>
+          <template v-else>{{ $t('All :count items have a :rp price and a photo.', { count: tiles.length, rp: typeLabel }) }}</template>
         </div>
         <template v-else>
           <div class="font-semibold">{{ tc(':count thing to check|:count things to check', problems.length) }}</div>
@@ -219,9 +224,12 @@ const props = defineProps({
   // MenuPreviewPrices: { default_type, prices: {product_id: {type: cents}}, site_types: [{type, label, machines}] }
   preview: { type: Object, default: () => ({ default_type: 2, prices: {}, site_types: [] }) },
   priceTypeOptions: { type: Object, default: () => ({}) },
+  // One machine (Setting/Edit, MachineMenuPreview): { machine_label, mapping_name, price_source server|machine|no_site,
+  // price_label, channel_prices: { code: { cents, from rp|board|null } } }. Its prices replace the RP picker.
+  machine: { type: Object, default: null },
 })
 
-const OPEN_KEY = 'mapping-menu-preview-open'
+const OPEN_KEY = props.machine ? 'machine-menu-preview-open' : 'mapping-menu-preview-open'
 const open = ref(localStorage.getItem(OPEN_KEY) !== '0')
 function toggleOpen() {
   open.value = !open.value
@@ -232,7 +240,16 @@ const priceType = ref(Number(props.preview?.default_type) || 2)
 watch(() => props.preview?.default_type, (v) => { if (v && !priceType.value) priceType.value = Number(v) })
 
 const typeOptions = computed(() => Object.entries(props.priceTypeOptions || {}).map(([type, label]) => ({ type: Number(type), label })))
-const typeLabel = computed(() => (props.priceTypeOptions || {})[priceType.value] || ('RP' + priceType.value))
+const typeLabel = computed(() => props.machine
+  ? (props.machine.price_label || t('the Site\'s RP'))
+  : ((props.priceTypeOptions || {})[priceType.value] || ('RP' + priceType.value)))
+const machinePriceLine = computed(() => {
+  const m = props.machine
+  if (!m) return ''
+  if (m.price_source === 'server') return t('Prices: the Site\'s :rp (Server Price).', { rp: m.price_label })
+  if (m.price_source === 'no_site') return t('Prices: Server Price is on, but no Site is bound.')
+  return t('Prices: this machine\'s own board prices (Machine Price).')
+})
 const siteTypes = computed(() => props.preview?.site_types || [])
 const vendingOrder = ref('sequence')
 
@@ -272,7 +289,8 @@ const tiles = computed(() => (props.items || [])
   .map(i => {
     const product = i.product || null
     const productId = product?.id ?? i.product_id ?? null
-    const price = productId ? props.preview?.prices?.[productId]?.[priceType.value] : undefined
+    const own = props.machine ? (props.machine.channel_prices || {})[String(i.channel_code)] : null
+    const price = props.machine ? own?.cents : (productId ? props.preview?.prices?.[productId]?.[priceType.value] : undefined)
     return {
       key: (i.id ?? '') + ':' + i.channel_code,
       code: String(i.channel_code),
@@ -281,6 +299,8 @@ const tiles = computed(() => (props.items || [])
       name: product?.name || product?.code || t('No product'),
       photo: product?.thumbnail?.full_url || null,
       price: price === undefined || price === null ? null : Number(price),
+      // A Server Price board with no RP price sells at its own channel price (machine card only).
+      fallback: !!props.machine && props.machine.price_source === 'server' && own?.from === 'board',
       inactive: product ? product.is_active === false : false,
     }
   }))
@@ -341,11 +361,20 @@ const problems = computed(() => {
     return [...map.values()]
   }
   for (const g of byProduct(tiles.value.filter(tl => tl.price === null))) {
+    let text
+    if (props.isSmart) {
+      text = t(':name has no :rp price: the freezer shows it as “Unavailable” and it cannot be bought.', { name: g.tile.name, rp: typeLabel.value })
+    } else if (props.machine) {
+      text = t(':name has no price on this machine\'s board.', { name: g.tile.name })
+    } else {
+      text = t(':name has no :rp price: a machine on Server Price sells it at its VMC price.', { name: g.tile.name, rp: typeLabel.value })
+    }
+    out.push({ key: 'price' + g.tile.key, codes: g.codes, productId: g.tile.productId, text })
+  }
+  for (const g of byProduct(tiles.value.filter(tl => tl.fallback))) {
     out.push({
-      key: 'price' + g.tile.key, codes: g.codes, productId: g.tile.productId,
-      text: props.isSmart
-        ? t(':name has no :rp price: the freezer shows it as “Unavailable” and it cannot be bought.', { name: g.tile.name, rp: typeLabel.value })
-        : t(':name has no :rp price: a machine on Server Price sells it at its VMC price.', { name: g.tile.name, rp: typeLabel.value }),
+      key: 'fallback' + g.tile.key, codes: g.codes, productId: g.tile.productId,
+      text: t(':name has no :rp price: a machine on Server Price sells it at its VMC price.', { name: g.tile.name, rp: typeLabel.value }),
     })
   }
   for (const g of byProduct(tiles.value.filter(tl => tl.productId && !tl.photo))) {

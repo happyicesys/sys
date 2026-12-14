@@ -9,6 +9,7 @@ use App\Models\ProductMappingItem;
 use App\Models\SellingPrice;
 use App\Models\User;
 use App\Models\Vend;
+use App\Services\ProductMapping\MachineMenuPreview;
 use App\Services\ProductMapping\MenuPreviewPrices;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -132,5 +133,92 @@ class ProductMappingMenuPreviewTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('menuPreview.default_type', 2)
                 ->where("menuPreview.prices.{$product->id}.2", 450));
+    }
+
+    /** The board's own channel price, cents (what a Machine Price board charges). */
+    private function channel(Vend $vend, string $code, ?int $cents): void
+    {
+        DB::table('vend_channels')->insert(['vend_id' => $vend->id, 'code' => $code, 'amount' => $cents, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    /** Setting/Edit's mock card (Brian, 2026-12-15): one machine's saved mapping at the prices that machine charges. */
+    public function test_machine_card_machine_price_uses_the_boards_own_prices(): void
+    {
+        $mapping = $this->mapping(Vend::MACHINE_TYPE_VENDING_MACHINE);
+        $a = $this->product('A', [SellingPrice::TYPE_5 => 200]);
+        $b = $this->product('B');
+        $this->item($mapping, $a, '31');
+        $this->item($mapping, $b, '32');
+        // 2113's case: Machine Price at an RP5 Site — the RP is NOT what it sells at.
+        $vend = $this->machine(2113, $mapping, SellingPrice::TYPE_5, Vend::MACHINE_TYPE_VENDING_MACHINE, false);
+        $this->channel($vend, '31', 480);
+
+        $card = app(MachineMenuPreview::class)->forVend($vend);
+
+        $this->assertSame('machine', $card['price_source']);
+        $this->assertNull($card['price_type']);
+        $this->assertSame('2113', $card['machine_label']);
+        $this->assertSame(['cents' => 480, 'from' => 'board'], $card['channel_prices']['31']);
+        $this->assertSame(['cents' => null, 'from' => null], $card['channel_prices']['32']);
+        $this->assertCount(2, $card['items']);
+        $this->assertFalse($card['is_smart']);
+    }
+
+    public function test_machine_card_server_price_uses_the_sites_rp_and_falls_back_to_the_board(): void
+    {
+        $mapping = $this->mapping(Vend::MACHINE_TYPE_VENDING_MACHINE);
+        $a = $this->product('A', [SellingPrice::TYPE_2 => 180, SellingPrice::TYPE_3 => 220]);
+        $b = $this->product('B', [SellingPrice::TYPE_2 => 150]);
+        $this->item($mapping, $a, '11');
+        $this->item($mapping, $b, '12');
+        $this->price($a, SellingPrice::TYPE_3, 230); // newest row wins
+        $vend = $this->machine(2001, $mapping, SellingPrice::TYPE_3, Vend::MACHINE_TYPE_VENDING_MACHINE, true);
+        $this->channel($vend, '11', 999);
+        $this->channel($vend, '12', 300);
+
+        $card = app(MachineMenuPreview::class)->forVend($vend);
+
+        $this->assertSame('server', $card['price_source']);
+        $this->assertSame('RP3', $card['price_label']);
+        $this->assertSame(['cents' => 230, 'from' => 'rp'], $card['channel_prices']['11']);
+        // No RP3 row for B: the board sells it at its own price.
+        $this->assertSame(['cents' => 300, 'from' => 'board'], $card['channel_prices']['12']);
+    }
+
+    public function test_machine_card_freezer_has_no_board_fallback_and_chiller_gets_none(): void
+    {
+        $mapping = $this->mapping(Vend::MACHINE_TYPE_SMART_FREEZER);
+        $this->item($mapping, $this->product('EZ-1', [SellingPrice::TYPE_2 => 390]), '11');
+        $this->item($mapping, $this->product('EZ-2'), '12');
+        $freezer = $this->machine(50002, $mapping, SellingPrice::TYPE_2, Vend::MACHINE_TYPE_SMART_FREEZER, true);
+
+        $card = app(MachineMenuPreview::class)->forVend($freezer);
+        $this->assertTrue($card['is_smart']);
+        $this->assertSame(['cents' => 390, 'from' => 'rp'], $card['channel_prices']['11']);
+        $this->assertSame(['cents' => null, 'from' => null], $card['channel_prices']['12']);
+
+        $chillerMapping = $this->mapping(Vend::MACHINE_TYPE_SMART_CHILLER);
+        $chiller = $this->machine(6003, $chillerMapping, SellingPrice::TYPE_2, Vend::MACHINE_TYPE_SMART_CHILLER, true);
+        $this->assertNull(app(MachineMenuPreview::class)->forVend($chiller));
+
+        $unmapped = Vend::forceCreate(['code' => 2999, 'operator_id' => 1, 'machine_type' => Vend::MACHINE_TYPE_VENDING_MACHINE, 'is_active' => 1]);
+        $this->assertNull(app(MachineMenuPreview::class)->forVend($unmapped));
+    }
+
+    public function test_the_setting_page_carries_the_machine_card(): void
+    {
+        $mapping = $this->mapping(Vend::MACHINE_TYPE_VENDING_MACHINE);
+        $this->item($mapping, $this->product('A'), '31');
+        $vend = $this->machine(2113, $mapping, SellingPrice::TYPE_5, Vend::MACHINE_TYPE_VENDING_MACHINE, false);
+        $this->channel($vend, '31', 480);
+        $user = User::factory()->create(['operator_id' => 1]);
+        Permission::findOrCreate('read machine-settings', 'web');
+        Permission::findOrCreate('update machine-settings', 'web');
+        $user->givePermissionTo(['read machine-settings', 'update machine-settings']);
+
+        $this->actingAs($user)->get("/settings/vend/{$vend->id}/update")->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('machineMenuPreview.price_source', 'machine')
+                ->where('machineMenuPreview.channel_prices.31.cents', 480));
     }
 }

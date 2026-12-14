@@ -1111,6 +1111,17 @@
               </SmartFreezerPlanogramGrid>
             </div>
 
+            <!-- Mock menu card (Brian, 2026-12-15): the SAVED mapping drawn as this machine's menu screen, at the prices
+                 it charges (MachineMenuPreview). Every machine but a chiller; the freezer's real picture follows. -->
+            <div v-if="machineMenuPreview && !isChiller" class="sm:col-span-6">
+              <MenuScreenPreview
+                :items="machineMenuPreview.items || []"
+                :isSmart="!!machineMenuPreview.is_smart"
+                :basketLayout="machineMenuPreview.basket_layout || []"
+                :machine="machineMenuPreview"
+              />
+            </div>
+
             <!-- The freezer's own picture of its shop page, taken after each mapping push (app 70+). -->
             <FreezerMenuScreenshot
               v-if="isSmartFreezer && vend && vend.id"
@@ -2032,6 +2043,7 @@ import SearchAddressInput from '@/Components/SearchAddressInput.vue';
 import FreezerPasscodeButton from '@/Components/FreezerPasscodeButton.vue';
 import SmartFreezerPlanogramGrid from '@/Components/SmartFreezerPlanogramGrid.vue';
 import FreezerMenuScreenshot from '@/Components/SmartFreezer/FreezerMenuScreenshot.vue';
+import MenuScreenPreview from '@/Components/ProductMapping/MenuScreenPreview.vue';
 import SmartFreezerRemoteControls from '@/Components/SmartFreezerRemoteControls.vue';
 import RemoteCardTerminalPanel from '@/Components/RemoteCardTerminalPanel.vue';
 import { ArrowPathIcon, ArrowUpTrayIcon, ArrowTopRightOnSquareIcon, ArrowUturnLeftIcon, CheckCircleIcon, MinusCircleIcon, CheckIcon, LockClosedIcon, LockOpenIcon, ExclamationCircleIcon, ExclamationTriangleIcon, PaperClipIcon, XCircleIcon, XMarkIcon } from '@heroicons/vue/20/solid';
@@ -2082,6 +2094,8 @@ const props = defineProps({
     screenshotUnavailableReason: { type: String, default: null },
     chillerUnrecognisable: { type: Array, default: () => [] },
     chillerUnrecognisableUpcoming: { type: Array, default: () => [] },
+    // MachineMenuPreview::forVend — the mock menu card; null for a chiller or no mapping.
+    machineMenuPreview: { type: Object, default: null },
   })
 
 // One question, asked once: is this a CityBox Smart Chiller? Every

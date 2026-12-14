@@ -568,6 +568,9 @@ class SettingController extends Controller
             // "View Screen": null when this machine answers a SCREENSHOT frame, else why not —
             // the button is disabled with this text (ScreenshotEligibility, the one rule).
             'screenshotUnavailableReason' => $vendInit ? ScreenshotEligibility::reason($vendInit) : 'Machine not found.',
+            // Mock menu card (Brian, 2026-12-15): the saved mapping drawn as this machine's menu, at the prices it
+            // charges (MachineMenuPreview). Null for a chiller or a machine with no mapping.
+            'machineMenuPreview' => fn () => $vendInit ? app(\App\Services\ProductMapping\MachineMenuPreview::class)->forVend($vendInit) : null,
             // CityBox-side status layer (their ops status / heartbeat / online),
             // read from the last poll on the row — no API call. Null for other kinds.
             'chillerStatus' => $vend->chillerStatus()?->toArray(),
