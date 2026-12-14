@@ -25,21 +25,20 @@
       <!-- One filter bar for Results and Codes -->
       <div v-if="tab !== 'settings'" class="-mx-3 sm:-mx-6 lg:-mx-8 bg-white border border-t-0 rounded-b-md px-3 py-2">
         <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-end gap-2">
-          <div>
-            <label class="block text-xs text-gray-500">{{ $t('Codes given from') }}</label>
-            <input type="date" v-model="range.from" :class="inputClass" />
+          <!-- The app's shared DatePicker (yyyy-MM-dd), as on Sales Transactions (Brian, 2026-12-14): a native date box shows mm/dd/yyyy on a US-locale phone. -->
+          <div class="col-span-2 sm:col-span-1">
+            <DatePicker v-model="range.from" :maxDate="range.to || undefined" :clearable="false">{{ $t('Codes given from') }}</DatePicker>
           </div>
-          <div>
-            <label class="block text-xs text-gray-500">{{ $t('to') }}</label>
-            <input type="date" v-model="range.to" :class="inputClass" />
+          <div class="col-span-2 sm:col-span-1">
+            <DatePicker v-model="range.to" :minDate="range.from || undefined" :clearable="false">{{ $t('To') }}</DatePicker>
           </div>
           <div class="col-span-2 sm:w-72">
-            <label class="block text-xs text-gray-500">{{ $t('Machine') }}</label>
+            <label class="block text-sm font-medium text-gray-700">{{ $t('Machine') }}</label>
             <MultiSelect v-model="pickedMachine" :options="machines" mode="single" valueProp="id" label="label" :canClear="true"
               :placeholder="$t('All')" open-direction="bottom" class="mt-1" />
           </div>
           <div>
-            <label class="block text-xs text-gray-500">{{ $t('Paid by') }}</label>
+            <label class="block text-sm font-medium text-gray-700">{{ $t('Paid by') }}</label>
             <select v-model="range.rail" :class="inputClass">
               <option value="">{{ $t('All') }}</option>
               <option value="qr">{{ $t('QR') }}</option>
@@ -48,14 +47,14 @@
           </div>
           <template v-if="tab === 'codes'">
             <div>
-              <label class="block text-xs text-gray-500">{{ $t('Status') }}</label>
+              <label class="block text-sm font-medium text-gray-700">{{ $t('Status') }}</label>
               <select v-model="search.status" :class="inputClass">
                 <option value="">{{ $t('All') }}</option>
                 <option v-for="(label, key) in filterLabels" :key="key" :value="key">{{ label }}</option>
               </select>
             </div>
             <div>
-              <label class="block text-xs text-gray-500">{{ $t('Code') }}</label>
+              <label class="block text-sm font-medium text-gray-700">{{ $t('Code') }}</label>
               <input type="text" v-model="search.code" :class="inputClass" :placeholder="$t('e.g. KKKR5Q')" @keyup.enter="apply()" />
             </div>
           </template>
@@ -375,6 +374,7 @@
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue';
 import CashBackDailyChart from '@/Components/CashBack/CashBackDailyChart.vue';
 import Button from '@/Components/Button.vue';
+import DatePicker from '@/Components/DatePicker.vue';
 import MachineIdLink from '@/Components/MachineIdLink.vue';
 import MultiSelect from '@/Components/MultiSelect.vue';
 import Paginator from '@/Components/Paginator.vue';
