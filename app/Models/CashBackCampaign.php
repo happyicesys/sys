@@ -48,6 +48,11 @@ class CashBackCampaign extends Model
 
     public const SOURCE_KEYPAD = 'keypad';
 
+    /** A smart freezer's touch screen (Brian, 2026-12-16): counted apart from the vending machines. */
+    public const SOURCE_FREEZER = 'freezer';
+
+    public const SOURCES = [self::SOURCE_TOUCH, self::SOURCE_KEYPAD, self::SOURCE_FREEZER];
+
     public function operator(): BelongsTo
     {
         return $this->belongsTo(Operator::class);

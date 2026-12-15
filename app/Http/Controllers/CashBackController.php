@@ -419,7 +419,9 @@ class CashBackController extends Controller
      */
     private function source(Request $request): string
     {
-        return $request->input('source') === CashBackCampaign::SOURCE_KEYPAD ? CashBackCampaign::SOURCE_KEYPAD : CashBackCampaign::SOURCE_TOUCH;
+        $source = (string) $request->input('source');
+
+        return in_array($source, CashBackCampaign::SOURCES, true) ? $source : CashBackCampaign::SOURCE_TOUCH;
     }
 
     /**
@@ -510,7 +512,8 @@ class CashBackController extends Controller
         $ids = OperatorScope::groupOf($ownerId) ?: [$ownerId];
 
         return Vend::withoutGlobalScopes()
-            ->where('machine_type', Vend::MACHINE_TYPE_VENDING_MACHINE)
+            // Smart freezers too (Brian 2026-12-16): CashBackProgram::boardReason decides which are ready.
+            ->whereIn('machine_type', [Vend::MACHINE_TYPE_VENDING_MACHINE, Vend::MACHINE_TYPE_SMART_FREEZER])
             ->where('is_active', 1)
             ->whereIn('operator_id', $ids)
             ->with(['customer' => fn ($q) => $q->select('id', 'name')])

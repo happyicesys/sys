@@ -33,7 +33,7 @@
               {{ s.label }}
             </button>
           </div>
-          <span class="text-[11px] text-gray-500">{{ source === 'keypad' ? $t('Codes the screen showed after a keypad or cash sale.') : $t('Codes earned by paying on the touch screen.') }}</span>
+          <span class="text-[11px] text-gray-500">{{ source === 'keypad' ? $t('Codes the screen showed after a keypad or cash sale.') : (source === 'freezer' ? $t('Codes earned on a smart freezer.') : $t('Codes earned by paying on the touch screen.')) }}</span>
         </div>
         <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-end gap-2">
           <!-- The app's shared DatePicker (yyyy-MM-dd), as on Sales Transactions (Brian, 2026-12-14): a native date box shows mm/dd/yyyy on a US-locale phone. -->
@@ -389,7 +389,7 @@
                 <td class="px-2 py-1.5 whitespace-nowrap">
                   <div>{{ c.earned_at }}</div>
                   <div class="text-xs text-gray-600">
-                    <MachineIdLink v-if="c.vend" :code="c.vend" /> · {{ railLabel(c.pay_rail) }}<template v-if="c.source === 'keypad'"> · <span class="font-semibold text-amber-700">{{ $t('Keypad') }}</span></template> · {{ $t('paid :amount', { amount: money(c.paid_cents) }) }}
+                    <MachineIdLink v-if="c.vend" :code="c.vend" /> · {{ railLabel(c.pay_rail) }}<template v-if="c.source === 'keypad'"> · <span class="font-semibold text-amber-700">{{ $t('Keypad') }}</span></template><template v-else-if="c.source === 'freezer'"> · <span class="font-semibold text-sky-700">{{ $t('Smart Freezer') }}</span></template> · {{ $t('paid :amount', { amount: money(c.paid_cents) }) }}
                   </div>
                   <div v-if="c.vend_site" class="text-xs text-gray-500 max-w-[14rem] truncate">{{ c.vend_site }}</div>
                   <div v-if="c.order_id" class="text-xs text-gray-500">
@@ -449,7 +449,7 @@
             <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
               <a :href="'/cash-backs?tab=codes&code=' + encodeURIComponent(c.code)" target="_blank" class="font-mono font-semibold text-sm text-blue-700 hover:underline">{{ c.code }}</a>
               <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold border" :class="statusClass(c.status)">{{ statusLabels[c.status] ?? c.status }}</span>
-              <span class="text-gray-600">{{ money(c.amount_cents) }}<template v-if="c.amount2_cents !== null"> → {{ money(c.amount2_cents) }}</template> · {{ railLabel(c.pay_rail) }}<template v-if="c.source === 'keypad'"> · <span class="font-semibold text-amber-700">{{ $t('Keypad') }}</span></template></span>
+              <span class="text-gray-600">{{ money(c.amount_cents) }}<template v-if="c.amount2_cents !== null"> → {{ money(c.amount2_cents) }}</template> · {{ railLabel(c.pay_rail) }}<template v-if="c.source === 'keypad'"> · <span class="font-semibold text-amber-700">{{ $t('Keypad') }}</span></template><template v-else-if="c.source === 'freezer'"> · <span class="font-semibold text-sky-700">{{ $t('Smart Freezer') }}</span></template></span>
               <span v-if="c.visits.length > 2" class="rounded bg-violet-100 text-violet-800 px-1.5 py-0.5 text-[10px] font-bold">{{ $t(':n visits in a row', { n: c.visits.length }) }}</span>
             </div>
             <ol class="mt-1 flex flex-col sm:flex-row sm:flex-wrap sm:items-stretch gap-1 text-xs">
@@ -672,11 +672,14 @@ function toggleEarning() {
 
 const range = ref({ from: props.results.from ?? '', to: props.results.to ?? '', rail: props.results.rail ?? '' })
 // Touch screen or Keypad Cash Back (Brian, 2026-12-15): one at a time, every figure and graph follows it.
-const source = ref(props.filters.source === 'keypad' ? 'keypad' : 'touch')
+// Smart freezer (Brian, 2026-12-16): a third source, never counted with the vending machines.
+const source = ref(['keypad', 'freezer'].includes(props.filters.source) ? props.filters.source : 'touch')
 const sources = computed(() => [
   { key: 'touch', label: t('Touch screen') },
   { key: 'keypad', label: t('Keypad Cash Back') },
+  { key: 'freezer', label: t('Smart Freezer') },
 ])
+const sourceParam = () => (source.value === 'touch' ? undefined : source.value)
 function setSource(key) {
   if (source.value === key) return
   source.value = key
@@ -807,7 +810,7 @@ function query(extra = {}) {
     to: range.value.to || undefined,
     vend_id: pickedMachine.value?.id || undefined,
     rail: range.value.rail || undefined,
-    source: source.value === 'keypad' ? 'keypad' : undefined,
+    source: sourceParam(),
     operators: operatorParam(),
     ...extra,
   }
@@ -822,7 +825,7 @@ function resetFilters() {
   search.value = { code: '', status: '' }
   range.value = { from: '', to: '', rail: '' }
   pickedMachine.value = null
-  router.get('/cash-backs', { tab: tab.value, source: source.value === 'keypad' ? 'keypad' : undefined }, {
+  router.get('/cash-backs', { tab: tab.value, source: sourceParam() }, {
     preserveState: true, preserveScroll: true, only: ['results', 'codes', 'filters', 'summary'],
     onSuccess: () => {
       range.value.from = props.results.from

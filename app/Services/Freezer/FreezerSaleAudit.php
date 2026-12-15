@@ -204,6 +204,9 @@ class FreezerSaleAudit
             ])->save();
         }
 
+        // A T05 refund lowers what was paid: the code this sale earned follows it (void when nothing is left).
+        app(\App\Services\CashBack\CashBackSales::class)->followFreezerCharge($sale, max(0, $netCents), false);
+
         $this->lateTrades->noteLanded($sale);
         if ($vend = $sale->vend) {
             $this->refreshFigures($vend, $sale);
@@ -348,6 +351,10 @@ class FreezerSaleAudit
                 $this->rewriteBasket($sale, $basket, $unitPrices);
             }
         });
+
+        // Cash Back follows the money (Brian 2026-12-16): the code this sale earned is worth its share of the charge,
+        // and a code it spent comes back when nothing was charged. Never throws.
+        app(\App\Services\CashBack\CashBackSales::class)->followFreezerCharge($sale, $chargedCents);
 
         Log::info('freezer sale settled by its AI audit', [
             'sale' => $sale->id, 'intent' => $intent?->id, 'cart_cents' => $cart,

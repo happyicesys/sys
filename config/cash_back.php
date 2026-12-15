@@ -7,6 +7,11 @@ return [
 
     // First big-board app that gives a code after a KEYPAD or cash sale (Brian 2026-12-15, apk 334): it shows the code
     // on its screen once the VMC reports the drop. Below it a board never earns that way, whatever the settings say.
+    // First smart-freezer app (sg.mark1.freezer) with Cash Back (Brian 2026-12-16, freezer 71,
+    // apk/smart-freezer/CASH_BACK_FREEZER_PLAN_2026-12-16.md). 999 until 71 is on OTA: HI-SCF's freezers are switched on
+    // with the HIPL group and would otherwise earn at once on an app that cannot show a code.
+    'min_freezer_apk_version' => (int) env('CASH_BACK_MIN_FREEZER_APK', 999),
+
     'keypad_min_vending_apk_version' => (int) env('CASH_BACK_KEYPAD_MIN_VENDING_APK', 334),
 
     // Trial list (Brian 2026-12-12: "temporarily just allow 2031 and 2003"): machine codes, comma-separated. When set,

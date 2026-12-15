@@ -104,6 +104,17 @@ Route::prefix('v1')->group(function () {
             Route::post('/cash-backs/{id}/release', 'release')->whereNumber('id');
         });
 
+    // The same four calls for a smart freezer (app 71+, Brian 2026-12-16), signed the freezer's way (device.signed).
+    Route::prefix('/vends/{code}/freezer')
+        ->middleware(['device.signed', 'throttle:cash-back'])
+        ->controller(\App\Http\Controllers\Api\V1\CashBackMachineController::class)
+        ->group(function () {
+            Route::get('/cash-back', 'config');
+            Route::post('/cash-backs/lookup', 'lookup');
+            Route::post('/cash-backs/{id}/reserve', 'reserve')->whereNumber('id');
+            Route::post('/cash-backs/{id}/release', 'release')->whereNumber('id');
+        });
+
     // Device -> mark1 card rail for a machine on a remote (cloud) terminal — the smart
     // freezer's Payrallel rail. Moves money, so every call is signed by the machine.
     Route::prefix('/vends/{code}/card')

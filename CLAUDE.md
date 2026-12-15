@@ -1406,6 +1406,20 @@ one per operator (an HIPL row covers the group), `cash_backs` one code per earni
   page's "Touch screen | Keypad & cash" switch); a code belongs to the source that EARNED it. Sales Transactions: "Earned
   a code on the keypad" filter option (`meta_json.cash_back.earned.src`) and a "Keypad" chip; the exports carry a 7th
   Cash Back column "Cash Back Earned On".
+- **Smart freezers earn and spend too, source `freezer`** (Brian 2026-12-16, `apk/smart-freezer/CASH_BACK_FREEZER_PLAN_2026-12-16.md`,
+  freezer app 71). A freezer is ready only at app ≥ `cash_back.min_freezer_apk_version` (`CASH_BACK_MIN_FREEZER_APK`,
+  default **999** = no freezer yet; HI-SCF and TEST freezers already sit under switched-on operators, so never lower it
+  before 71 is on OTA). Its own signed routes `/api/v1/vends/{code}/freezer/cash-back`, `…/cash-backs/lookup`,
+  `…/{id}/reserve`, `…/{id}/release` (`device.signed` + `throttle:cash-back`; big boards keep `vending.signed`), same
+  controller. `CashBackIssuer` writes `source` = `freezer` for a freezer `CB` (no keypad `src`), and neither earning nor
+  spending happens on a Testing Mode sale (TRADE `TEST`). **Happy Hour items neither earn nor are paid for by a code** on
+  the freezer (the app sends `hh`; a code takes at most `cart − HH items − S$1`), stricter than the big board, where a code
+  may come off a Happy Hour item. **A code follows the T05 charge** (`CashBackSales::followFreezerCharge`, from
+  `FreezerSaleAudit` on every final amount): an earned, unspent code is voided when nothing was charged and scaled down
+  `floor(code × final ÷ paid)` when less was; a code spent on a sale whose hold is released to 0 is given back. The AI
+  judged amount (and so a person's suggestion) takes off the Cash Back the sale used (`CardPaymentService::lessCashBack`),
+  and the freezer receipt shows a "Cash Back" line. Results reads the freezer apart (third source). Tests:
+  `tests/Feature/FreezerCashBackTest.php`.
 Regression coverage: `tests/Feature/CashBackTest.php`.
 
 ## Menu NEW badge: new to THIS machine, no expiry

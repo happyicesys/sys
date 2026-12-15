@@ -206,6 +206,15 @@ class FreezerReceipt
         $rate = (float) ($sale?->gst_vat_rate ?? $vend->operator?->gst_vat_rate ?? 0);
         $lines = $sale !== null ? $this->lines($sale) : [];
         $adjustment = $total - array_sum(array_column($lines, 'amount_cents'));
+        // A Cash Back code keyed in on the freezer (app 71+) took money off the items: the invoice names it.
+        $spent = ((array) $sale?->meta_json)['cash_back']['spent'] ?? null;
+        $cashBack = is_array($spent) && in_array($spent['outcome'] ?? null, ['redeemed', 'partly_restored'], true)
+            ? max(0, (int) ($spent['used'] ?? 0)) : 0;
+        if ($lines !== [] && $cashBack > 0 && $adjustment < 0) {
+            $off = min($cashBack, -$adjustment);
+            $lines[] = ['name' => 'Cash Back', 'photo' => null, 'qty' => null, 'unit_cents' => null, 'amount_cents' => -$off, 'badge' => null];
+            $adjustment += $off;
+        }
         if ($lines !== [] && $adjustment !== 0) {
             // The charge and the basket only part when Payrallel refused to go above the hold
             // (the hold was charged instead) — the invoice states what was actually charged.

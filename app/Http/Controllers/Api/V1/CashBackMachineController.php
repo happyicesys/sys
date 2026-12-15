@@ -11,7 +11,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * The big board's Cash Back API (CASH_BACK_PLAN_2026-12-08.md §3), every call signed by the machine (vending.signed):
+ * The machines' Cash Back API (CASH_BACK_PLAN_2026-12-08.md §3), every call signed by the machine: the big board
+ * (vending.signed, /vends/{code}/…) and the smart freezer (device.signed, /vends/{code}/freezer/…, app 71+):
  * the settings it earns with, and the three redemption steps — look a code up, hold it, let it go. Error codes are for
  * the machine's screens, not for people: not_found / too_soon / expired / used / in_use / locked / not_available.
  */
@@ -77,6 +78,13 @@ class CashBackMachineController extends Controller
 
     private function vend(Request $request): Vend
     {
-        return $request->attributes->get(VerifyDeviceSignature::VEND_ATTRIBUTE);
+        /** @var Vend $vend */
+        $vend = $request->attributes->get(VerifyDeviceSignature::VEND_ATTRIBUTE);
+        // Each path serves its own kind of machine (Brian 2026-12-16): freezers share one fleet signing key, so the
+        // freezer path must never answer for a vending machine, nor a vending path for a freezer.
+        $freezerPath = str_ends_with((string) $request->route()?->getPrefix(), '/freezer');
+        abort_if($freezerPath !== $vend->isSmartFreezer(), 404);
+
+        return $vend;
     }
 }

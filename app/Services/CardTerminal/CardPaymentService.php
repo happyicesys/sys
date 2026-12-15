@@ -1014,7 +1014,7 @@ class CardPaymentService
             $lines = (array) $recognition->verdict_lines;
             $productIds = array_values(array_filter(array_map(fn ($l) => (int) ($l['product_id'] ?? 0), $lines)));
 
-            return [AiCaptureDecision::decide(
+            $decision = AiCaptureDecision::decide(
                 $intent->amount_cents,
                 $cart,
                 $recognition->verdict,
@@ -1024,7 +1024,9 @@ class CardPaymentService
                 FreezerTestSale::is($sale)
                     ? array_fill_keys($productIds, FreezerTestSale::UNIT_PRICE_CENTS)
                     : $this->shelfPrices($intent->vend_id, $productIds, $intent->door_closed_at ?? $intent->created_at),
-            ), $recognition->id];
+            );
+
+            return [$this->lessCashBack($decision, $sale), $recognition->id];
         }
 
         // No verdict: never charged on its own (Brian, 2026-10-09 for an answer without a verdict,
@@ -1042,6 +1044,28 @@ class CardPaymentService
     {
         return $intent->session_ref === null ? null
             : app(CameraDropInSession::class)->find($intent->vend_id, $intent->session_ref, $intent->door_closed_at);
+    }
+
+    /**
+     * A person's suggestion values what the AI saw at item prices, before any Cash Back. The customer keyed in a code on
+     * this order (freezer 71+, `meta_json.cash_back.spent`), so the hold is the cart less that code: the suggestion
+     * takes it off too, or a person charging "what the AI saw" would charge the code back (Brian 2026-12-16). A match
+     * already captures the hold and needs nothing.
+     */
+    private function lessCashBack(AiCaptureDecision $decision, VendTransaction $sale): AiCaptureDecision
+    {
+        $spent = ((array) $sale->meta_json)['cash_back']['spent'] ?? null;
+        $used = is_array($spent) && in_array($spent['outcome'] ?? null, ['redeemed', 'partly_restored'], true)
+            ? max(0, (int) ($spent['used'] ?? 0)) : 0;
+        if ($used === 0 || $decision->action !== AiCaptureDecision::PERSON || ! $decision->judgedCents) {
+            return $decision;
+        }
+
+        return AiCaptureDecision::person(
+            $decision->reason.sprintf(' (less Cash Back $%s)', number_format($used / 100, 2)),
+            max(0, $decision->judgedCents - $used),
+            $decision->basket,
+        );
     }
 
     /** A freezer TRADE says how it was paid: TXN_SRC 1 = card (Mark1SaleUploader.TXN_SRC_CARD). */

@@ -544,7 +544,7 @@ class OperatorController extends Controller
     private function cashBackVends(Operator $operator)
     {
         return Vend::withoutGlobalScopes()->where('operator_id', $operator->id)->where('is_active', 1)
-            ->where('machine_type', Vend::MACHINE_TYPE_VENDING_MACHINE)
+            ->whereIn('machine_type', [Vend::MACHINE_TYPE_VENDING_MACHINE, Vend::MACHINE_TYPE_SMART_FREEZER])
             ->get(['id', 'code', 'machine_type', 'is_active', 'apk_version_code', 'apk_ver_json', 'apk_checked_in_at', 'operator_id']);
     }
 

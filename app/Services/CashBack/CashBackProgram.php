@@ -20,7 +20,8 @@ use Illuminate\Support\Carbon;
  *   machines take the operator's own settings row, failing that an HIPL-group machine takes HIPL's. Switched off = no
  *   settings at all: no earning, no spending.
  * - EARNING needs the row active, the machine not excluded and a big touchscreen board on app
- *   `cash_back.min_vending_apk_version`+ (999 until the board side ships). Small boards never qualify.
+ *   `cash_back.min_vending_apk_version`+ (999 until the board side ships), or a smart freezer on app
+ *   `cash_back.min_freezer_apk_version`+ (Brian 2026-12-16, freezer 71). Small boards never qualify.
  * - REDEEMING needs the same board and `is_redeem_enabled`; switching earning off never stops it. A code is spent
  *   on any machine of its owner's operator group.
  * - One program per operator: Cash Back and the next-visit voucher are never active together (Brian, 2026-12-08).
@@ -32,6 +33,12 @@ final class CashBackProgram
     public static function minVendingApk(): int
     {
         return (int) config('cash_back.min_vending_apk_version', 999);
+    }
+
+    /** First smart-freezer app with Cash Back (freezer 71; 999 until it is published). */
+    public static function minFreezerApk(): int
+    {
+        return (int) config('cash_back.min_freezer_apk_version', 999);
     }
 
     public static function keypadMinVendingApk(): int
@@ -51,12 +58,20 @@ final class CashBackProgram
         if (! (bool) $vend->is_active) {
             return 'inactive';
         }
-        if ($vend->machine_type !== Vend::MACHINE_TYPE_VENDING_MACHINE) {
-            return 'not a touchscreen vending machine';
+        $freezer = $vend->machine_type === Vend::MACHINE_TYPE_SMART_FREEZER;
+        if ($vend->machine_type !== Vend::MACHINE_TYPE_VENDING_MACHINE && ! $freezer) {
+            return 'not a touchscreen vending machine or smart freezer';
         }
         $only = self::onlyVends();
         if ($only !== [] && ! in_array((string) $vend->code, $only, true)) {
             return 'not on the trial list ('.implode(', ', $only).')';
+        }
+        if ($freezer) {
+            // A freezer reports its app on the OTA check-in only (no PWRON device type): no small-board rule.
+            $app = (int) $vend->apk_version_code;
+
+            return $app >= self::minFreezerApk() ? null
+                : sprintf('freezer app %s — needs %d or later', $app ?: 'unknown', self::minFreezerApk());
         }
         $reported = $vend->reportedApkVersionDetail();
         if ($reported->deviceType !== null
@@ -117,6 +132,7 @@ final class CashBackProgram
         $campaign ??= $this->campaignFor($vend);
 
         return $campaign !== null
+            && ! $vend->isSmartFreezer()
             && (bool) $campaign->is_keypad_earn
             && $this->earns($vend, $campaign)
             && $vend->reportedApkVersionDetail()->code >= self::keypadMinVendingApk();

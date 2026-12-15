@@ -50,7 +50,9 @@ final class CashBackExportCells
             $spent && isset($spent['code']) ? CashBack::grouped((string) $spent['code']) : '',
             $spent && isset($spent['used']) ? ((int) $spent['used']) / 100 : '',
             (string) ($spent['from_order'] ?? ''),
-            $earned ? ((($earned['src'] ?? null) === 'keypad') ? 'Keypad' : 'Touch screen') : '',
+            $earned ? match ($earned['src'] ?? null) {
+                'keypad' => 'Keypad', 'freezer' => 'Smart freezer', default => 'Touch screen'
+            } : '',
         ];
     }
 

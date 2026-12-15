@@ -33,6 +33,9 @@ use Illuminate\Support\Facades\Log;
  *   (`interface_type` 0) of a machine whose settings switch keypad earning on, and is the only way cash earns. It
  *   earns the keypad reward (`CashBackCampaign::forKeypad`) and is written with `source` keypad, so every figure
  *   keeps it apart from the touch screen.
+ * - Smart freezer (Brian, 2026-12-16, freezer app 71+): written with `source` freezer and counted apart. On a T05 card
+ *   sale `amount` at TRADE time is the hold's cart; the code then follows the final charge
+ *   ({@see CashBackSales::followFreezerCharge}). A Testing Mode sale (`TEST`) earns nothing.
  */
 final class CashBackIssuer
 {
@@ -63,7 +66,14 @@ final class CashBackIssuer
 
             return null;
         }
-        $keypad = self::isKeypad($cb);
+        // Testing Mode on a freezer (TRADE `TEST`, $0.20 units) is not a real sale: it earns nothing.
+        if (\App\Support\FreezerTestSale::is($sale)) {
+            Log::info('cash back: a Testing Mode sale earns no Cash Back', $context);
+
+            return null;
+        }
+        $freezer = $vend->isSmartFreezer();
+        $keypad = ! $freezer && self::isKeypad($cb);
         if ($keypad) {
             $context['src'] = CashBackCampaign::SOURCE_KEYPAD;
             if ((int) $sale->interface_type !== 0) {
@@ -76,7 +86,7 @@ final class CashBackIssuer
 
                 return null;
             }
-        } elseif ((int) $sale->interface_type === 0) {
+        } elseif (! $freezer && (int) $sale->interface_type === 0) {
             // A touch-screen code on a keypad order: the board never splices one there. Logged, still settled as before.
             Log::warning('cash back: a touch-screen code on a keypad order', $context);
         }
@@ -181,7 +191,8 @@ final class CashBackIssuer
                 'balance2_cents' => $void ? ($amount2 === null ? null : 0) : $amount2,
                 'paid_cents' => $paid,
                 'pay_rail' => $rail,
-                'source' => $keypad ? CashBackCampaign::SOURCE_KEYPAD : CashBackCampaign::SOURCE_TOUCH,
+                'source' => $freezer ? CashBackCampaign::SOURCE_FREEZER
+                    : ($keypad ? CashBackCampaign::SOURCE_KEYPAD : CashBackCampaign::SOURCE_TOUCH),
                 'earned_at' => $earnedAt,
                 'usable_from' => $earnedAt->copy()->addMinutes(max(0, (int) $campaign->wait_minutes)),
                 'tier1_until' => $amount2 !== null ? $tier1Until : null,
