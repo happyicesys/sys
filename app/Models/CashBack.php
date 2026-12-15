@@ -26,9 +26,12 @@ class CashBack extends Model
 
     public const RAIL_CARD = 'card';
 
+    /** Cash at the machine: earns only from the keypad (Brian, 2026-12-15); the touch screen takes no cash. */
+    public const RAIL_CASH = 'cash';
+
     protected $fillable = [
         'operator_id', 'cash_back_campaign_id', 'vend_id', 'order_id', 'vend_transaction_id', 'code', 'amount_cents',
-        'balance_cents', 'amount2_cents', 'balance2_cents', 'paid_cents', 'pay_rail', 'earned_at', 'usable_from',
+        'balance_cents', 'amount2_cents', 'balance2_cents', 'paid_cents', 'pay_rail', 'source', 'earned_at', 'usable_from',
         'tier1_until', 'expires_at', 'status', 'reserved_vend_id', 'reserved_token', 'reserved_until', 'reserved_cents', 'redeemed_at', 'redeemed_vend_id', 'redeemed_order_id',
         'redeemed_vend_transaction_id', 'used_cents', 'forfeited_cents', 'last_failed_order_id', 'restored_at',
         'voided_at', 'voided_by', 'void_reason',

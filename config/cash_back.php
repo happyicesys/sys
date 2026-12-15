@@ -5,6 +5,10 @@ return [
     // PREPAID_VOUCHER_MIN_VENDING_APK): no machine offers or redeems it before then.
     'min_vending_apk_version' => (int) env('CASH_BACK_MIN_VENDING_APK', 999),
 
+    // First big-board app that gives a code after a KEYPAD or cash sale (Brian 2026-12-15, apk 334): it shows the code
+    // on its screen once the VMC reports the drop. Below it a board never earns that way, whatever the settings say.
+    'keypad_min_vending_apk_version' => (int) env('CASH_BACK_KEYPAD_MIN_VENDING_APK', 334),
+
     // Trial list (Brian 2026-12-12: "temporarily just allow 2031 and 2003"): machine codes, comma-separated. When set,
     // ONLY these machines earn or redeem, whatever the app version and settings say. Empty = every machine that
     // qualifies. Clear it once Cash Back is meant for the whole operator.

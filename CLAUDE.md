@@ -1388,6 +1388,18 @@ one per operator (an HIPL row covers the group), `cash_backs` one code per earni
   `scopeFilterTransactionIndex`, so the CSV jobs follow it) and **six Cash Back columns in the Excel and both CSVs**
   (`App\Support\Sales\CashBackExportCells`: earned code / amount / order that used it, used code / amount / order that
   gave it). In the CSVs they sit before Card Last 4 / Credit From Card, which stay last.
+- **Keypad and cash sales earn too, counted apart** (Brian 2026-12-15, `apk/mark1-apk-wt-334/KEYPAD_CASH_BACK_PLAN_2026-12-15.md`).
+  The campaign's "Keypad and cash sales earn too" switch (`is_keypad_earn`, off by default) with its own reward
+  (`keypad_percent` / `keypad_fixed_cents` / `_2`; NULL = the touch screen's figure, `CashBackCampaign::forKeypad()`);
+  cap, minimum, days and wait are shared. `/cash-back` sends `keypad_earn` only when the switch is on and the board runs
+  ≥ `cash_back.keypad_min_vending_apk_version` (`CASH_BACK_KEYPAD_MIN_VENDING_APK`, 334) (`CashBackProgram::earnsOnKeypad`).
+  The board splices `CB` with `src: keypad` into the VMC's TRADE and shows the code for 30 s. `CashBackIssuer` takes a
+  keypad `CB` only on an `interface_type` 0 sale (and a touch `CB` never on one), allows the cash rail
+  (`CashBack::RAIL_CASH`) for keypad only, and writes `cash_backs.source` (`touch` | `keypad`). **Never in the same
+  figures**: Results, the codes list and the summary read one source at a time (request `source`, default touch, the
+  page's "Touch screen | Keypad & cash" switch); a code belongs to the source that EARNED it. Sales Transactions: "Earned
+  a code on the keypad" filter option (`meta_json.cash_back.earned.src`) and a "Keypad" chip; the exports carry a 7th
+  Cash Back column "Cash Back Earned On".
 Regression coverage: `tests/Feature/CashBackTest.php`.
 
 ## Menu NEW badge: new to THIS machine, no expiry

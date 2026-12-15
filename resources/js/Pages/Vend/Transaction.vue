@@ -1173,7 +1173,7 @@
                                 </template>
                                 <template v-if="vendTransaction.cash_back_earned">
                                     <div :title="cashBackEarnedTooltip(vendTransaction.cash_back_earned)" :class="vendTransaction.cash_back_spent ? 'border-t border-emerald-200 pt-0.5' : ''">
-                                        <span class="font-semibold" :class="cashBackEarnedBadge(vendTransaction.cash_back_earned).text">{{ cashBackEarnedBadge(vendTransaction.cash_back_earned).label }}</span>
+                                        <span class="font-semibold" :class="cashBackEarnedBadge(vendTransaction.cash_back_earned).text">{{ cashBackEarnedBadge(vendTransaction.cash_back_earned).label }}</span><span v-if="vendTransaction.cash_back_earned.src === 'keypad'" class="ml-1 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-800">{{ $t('Keypad') }}</span>
                                         <template v-if="vendTransaction.cash_back_earned.code">
                                             · <a v-if="permissions.includes('read cash-backs')" :href="cashBackLink(vendTransaction.cash_back_earned.code)" target="_blank" class="font-mono font-semibold text-blue-700 underline">{{ groupedCode(vendTransaction.cash_back_earned.code) }}</a><span v-else class="font-mono font-semibold">{{ groupedCode(vendTransaction.cash_back_earned.code) }}</span>
                                         </template>
@@ -1644,6 +1644,7 @@ onMounted(() => {
     cashBackOptions.value = [
         {id: '', value: t('All')},
         {id: 'earned', value: t('Earned a code')},
+        {id: 'earned_keypad', value: t('Earned a code on the keypad')},
         {id: 'spent', value: t('Used a code')},
         {id: 'any', value: t('Earned or used')},
         {id: 'none', value: t('No Cash Back')},

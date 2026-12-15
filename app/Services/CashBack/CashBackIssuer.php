@@ -3,6 +3,7 @@
 namespace App\Services\CashBack;
 
 use App\Models\CashBack;
+use App\Models\CashBackCampaign;
 use App\Models\PaymentMethod;
 use App\Models\Vend;
 use App\Models\VendChannelError;
@@ -28,6 +29,10 @@ use Illuminate\Support\Facades\Log;
  * - Once per (machine, order) and once per (machine, sale minute): a TRADE delivered twice writes nothing new.
  * - Happy Hour items earn nothing (Brian, 2026-12-12): the amount is worked out on what was paid for the other items
  *   only, and never more than that figure. A single Happy Hour item earns no Cash Back at all.
+ * - Keypad and cash (Brian, 2026-12-15, app 334+): a `CB` with `src` keypad is accepted only on a keypad sale
+ *   (`interface_type` 0) of a machine whose settings switch keypad earning on, and is the only way cash earns. It
+ *   earns the keypad reward (`CashBackCampaign::forKeypad`) and is written with `source` keypad, so every figure
+ *   keeps it apart from the touch screen.
  */
 final class CashBackIssuer
 {
@@ -58,19 +63,38 @@ final class CashBackIssuer
 
             return null;
         }
-        $rail = $this->rail($sale);
+        $keypad = self::isKeypad($cb);
+        if ($keypad) {
+            $context['src'] = CashBackCampaign::SOURCE_KEYPAD;
+            if ((int) $sale->interface_type !== 0) {
+                Log::warning('cash back: a keypad code on an order that was not made on the keypad', $context);
+
+                return null;
+            }
+            if (! $this->program->earnsOnKeypad($vend, $campaign)) {
+                Log::warning('cash back: keypad code, but keypad sales do not earn on this machine now', $context);
+
+                return null;
+            }
+        } elseif ((int) $sale->interface_type === 0) {
+            // A touch-screen code on a keypad order: the board never splices one there. Logged, still settled as before.
+            Log::warning('cash back: a touch-screen code on a keypad order', $context);
+        }
+        $rail = $this->rail($sale, $keypad);
         if ($rail === null) {
-            Log::warning('cash back: only QR and card orders earn Cash Back', $context);
+            Log::warning('cash back: only QR and card orders earn Cash Back (cash: keypad only)', $context);
 
             return null;
         }
+        // The reward the screen worked out with: the keypad's own, else the touch screen's.
+        $rewards = $keypad ? $campaign->forKeypad() : $campaign;
         $paid = max(0, (int) $sale->amount);
         $happyHour = $this->happyHourCentsFor($sale, $cb, $paid);
         if ($orderSpentCashBack) {
             $context['spent_cash_back'] = true;
         }
         $earning = max(0, $paid - $happyHour);
-        $mark1 = $campaign->rewardFor($earning);
+        $mark1 = $rewards->rewardFor($earning);
         $shown = (int) ($cb['cents'] ?? 0);
         $amount = $this->settle($shown, $mark1, $earning, $campaign->max_cents);
         if ($happyHour > 0) {
@@ -88,9 +112,9 @@ final class CashBackIssuer
         $amount2 = null;
         if ($campaign->hasLevel2()) {
             $shown2 = (int) ($cb['cents2'] ?? 0);
-            $amount2 = ($shown2 > 0 && $shown2 <= $amount) ? $shown2 : min($amount, $campaign->reward2For($earning));
+            $amount2 = ($shown2 > 0 && $shown2 <= $amount) ? $shown2 : min($amount, $rewards->reward2For($earning));
             if ($happyHour > 0) {
-                $amount2 = min($amount2, $campaign->reward2For($earning));
+                $amount2 = min($amount2, $rewards->reward2For($earning));
             }
             if ($amount2 !== $shown2) {
                 Log::warning('cash back: the board showed another level-2 amount than mark1 allows', $context + ['shown' => $shown2, 'kept' => $amount2]);
@@ -157,6 +181,7 @@ final class CashBackIssuer
                 'balance2_cents' => $void ? ($amount2 === null ? null : 0) : $amount2,
                 'paid_cents' => $paid,
                 'pay_rail' => $rail,
+                'source' => $keypad ? CashBackCampaign::SOURCE_KEYPAD : CashBackCampaign::SOURCE_TOUCH,
                 'earned_at' => $earnedAt,
                 'usable_from' => $earnedAt->copy()->addMinutes(max(0, (int) $campaign->wait_minutes)),
                 'tier1_until' => $amount2 !== null ? $tier1Until : null,
@@ -264,8 +289,14 @@ final class CashBackIssuer
         return $sane ? $shown : $mark1;
     }
 
-    /** qr | card, or null for anything that earns nothing (cash, a free vend). */
-    private function rail(VendTransaction $sale): ?string
+    /** The TRADE's `CB` came from a keypad sale (`src` keypad, app 334+); no `src` = the touch screen. */
+    public static function isKeypad(array $cb): bool
+    {
+        return ($cb['src'] ?? null) === CashBackCampaign::SOURCE_KEYPAD;
+    }
+
+    /** qr | card | cash (keypad only), or null for anything that earns nothing (touch-screen cash, a free vend). */
+    private function rail(VendTransaction $sale, bool $keypad): ?string
     {
         $method = $sale->payment_method_id ? PaymentMethod::query()->find($sale->payment_method_id) : null;
         if (! $method) {
@@ -275,6 +306,10 @@ final class CashBackIssuer
             return CashBack::RAIL_QR;
         }
 
-        return (int) $method->code === PaymentMethod::CODE_CARD_TERMINAL ? CashBack::RAIL_CARD : null;
+        if ((int) $method->code === PaymentMethod::CODE_CARD_TERMINAL) {
+            return CashBack::RAIL_CARD;
+        }
+
+        return $keypad && (int) $method->code === PaymentMethod::CODE_CASH ? CashBack::RAIL_CASH : null;
     }
 }

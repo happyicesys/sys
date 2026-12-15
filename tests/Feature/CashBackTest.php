@@ -1164,11 +1164,139 @@ class CashBackTest extends TestCase
         $this->assertSame(['B1', 'E1', 'N1', 'P1'], $listed(''));
 
         $cells = \App\Support\Sales\CashBackExportCells::class;
-        $this->assertSame(['AB3D5F', 1.6, 'U9', '', '', ''], $cells::for($earned->fresh()->meta_json));
-        $this->assertSame(['', '', '', 'ZZ9K2M', 1.13, 'E0'], $cells::for($spent->fresh()->meta_json));
-        $this->assertSame(['RR3T4Y (voided)', 0.72, '', 'QQ1W2E', 0.5, ''], $cells::for(json_encode($both->fresh()->meta_json)));
-        $this->assertSame(['', '', '', '', '', ''], $cells::for(null));
-        $this->assertCount(6, $cells::HEADERS);
+        $this->assertSame(['AB3D5F', 1.6, 'U9', '', '', '', 'Touch screen'], $cells::for($earned->fresh()->meta_json));
+        $this->assertSame(['', '', '', 'ZZ9K2M', 1.13, 'E0', ''], $cells::for($spent->fresh()->meta_json));
+        $this->assertSame(['RR3T4Y (voided)', 0.72, '', 'QQ1W2E', 0.5, '', 'Touch screen'], $cells::for(json_encode($both->fresh()->meta_json)));
+        $this->assertSame(['', '', '', '', '', '', ''], $cells::for(null));
+        $this->assertSame('Keypad', $cells::for(['cash_back' => ['earned' => ['code' => 'ab3d5f', 'cents' => 50, 'src' => 'keypad']]])[6]);
+        $this->assertCount(7, $cells::HEADERS);
         $this->assertSame($cells::KEYS, array_keys($cells::keyed(null)));
+    }
+
+    /** A keypad TRADE as the VMC builds it (TXN_SRC 0, one item), cash by default, with the board's spliced `CB`. */
+    private function keypadTrade(Vend $vend, string $orderId, array $extra): ?VendTransaction
+    {
+        PaymentMethod::firstOrCreate(['code' => 0], ['name' => 'Cash', 'is_active' => true]);
+        app(VendTransactionService::class)->create($vend->fresh(), array_merge([
+            'ORDRID' => $orderId, 'PAY_TYPE' => 0, 'TIME' => now()->format('Y-m-d H:i:s'), 'SErr' => 0, 'SId' => 11,
+            'Price' => 300, 'TXN_SRC' => 0, 'ISOK' => 1, 'TId' => 7, 'Type' => 'TRADE',
+        ], $extra));
+
+        return VendTransaction::withoutGlobalScopes()->where('order_id', $orderId)->first();
+    }
+
+    /** Brian 2026-12-15: keypad and cash sales earn on app 334+, when switched on, tracked apart from the touch screen. */
+    public function test_keypad_and_cash_sales_earn_only_when_switched_on_and_are_kept_apart(): void
+    {
+        config(['cash_back.keypad_min_vending_apk_version' => 334]);
+        $this->operator(1, 'HIPL');
+        $vend = $this->vending(2245, 1, 334);
+        $old = $this->vending(2301, 1, 333);
+        $campaign = $this->campaign();
+        $kb = fn (Vend $v, string $mdHi) => [...$this->cb($v, $mdHi), 'cents' => 24, 'src' => 'keypad'];
+
+        // Switched off: the board offers nothing and a keypad code is refused.
+        $this->signed('GET', '/api/v1/vends/2245/cash-back')->assertOk()->assertJsonPath('keypad_earn', false)->assertJsonPath('keypad_percent', 8);
+        $this->keypadTrade($vend, 'K0', ['CB' => $kb($vend, '12081300')]);
+        $this->assertSame(0, CashBack::count());
+
+        $campaign->update(['is_keypad_earn' => true]);
+        $this->signed('GET', '/api/v1/vends/2245/cash-back')->assertJsonPath('keypad_earn', true)->assertJsonPath('earn', true);
+        $old->forceFill(['private_key' => '123456789110138'])->save();
+        $this->signed('GET', '/api/v1/vends/2301/cash-back')->assertJsonPath('keypad_earn', false);
+
+        // Cash on the keypad earns (8% of $3.00 = 24¢), written as a keypad code on the cash rail.
+        $sale = $this->keypadTrade($vend, 'K1', ['CB' => $kb($vend, '12081330')]);
+        $row = CashBack::where('order_id', 'K1')->firstOrFail();
+        $this->assertSame(['keypad', 'cash', 24, 'active'], [$row->source, $row->pay_rail, $row->amount_cents, $row->status]);
+        $this->assertSame('keypad', $sale->fresh()->meta_json['cash_back']['earned']['src']);
+        // A keypad card sale, and the outbox delivering it again: one code.
+        $this->keypadTrade($vend, 'K2', ['PAY_TYPE' => 1, 'CB' => $kb($vend, '12081331')]);
+        $this->keypadTrade($vend, 'K2', ['PAY_TYPE' => 1, 'CB' => $kb($vend, '12081331')]);
+        $this->assertSame('card', CashBack::where('order_id', 'K2')->sole()->pay_rail);
+
+        // A board below 334 never earns this way; a keypad code on a touch-screen order is refused; touch cash earns nothing.
+        $this->keypadTrade($old, 'K3', ['CB' => $kb($old, '12081332')]);
+        $this->trade($vend, 'K4', ['CB' => $kb($vend, '12081333')]);
+        $this->trade($vend, 'K5', ['PAY_TYPE' => 0, 'CB' => [...$this->cb($vend, '12081334'), 'cents' => 160]]);
+        $this->assertSame(0, CashBack::whereIn('order_id', ['K3', 'K4', 'K5'])->count());
+
+        // A touch-screen card sale still earns as before, as a touch code.
+        $this->trade($vend, 'T1', ['CB' => [...$this->cb($vend, '12081335'), 'cents' => 160]]);
+        $this->assertSame('touch', CashBack::where('order_id', 'T1')->value('source'));
+
+        // Its own reward, settable (Brian: "for now the same percentage"): 5% on the keypad.
+        $campaign->update(['keypad_percent' => 5]);
+        $this->signed('GET', '/api/v1/vends/2245/cash-back')->assertJsonPath('keypad_percent', 5)->assertJsonPath('percent', 8);
+        // A screen showing more than half of what was paid is cut to mark1's keypad figure (5% of $3.00).
+        $this->keypadTrade($vend, 'K6', ['CB' => [...$this->cb($vend, '12081336'), 'cents' => 200, 'src' => 'keypad']]);
+        $this->assertSame(15, CashBack::where('order_id', 'K6')->value('amount_cents'));
+    }
+
+    /** Results, Codes and the figures show one source at a time; Sales Transactions filters keypad codes. */
+    public function test_results_codes_and_sales_transactions_keep_keypad_codes_apart(): void
+    {
+        config(['cash_back.keypad_min_vending_apk_version' => 334]);
+        $this->operator(1, 'HIPL');
+        $vend = $this->vending(2245, 1, 334);
+        $this->campaign(1, ['is_keypad_earn' => true]);
+        $this->trade($vend, 'T1', ['CB' => [...$this->cb($vend, '12081330'), 'cents' => 160]]);
+        $this->keypadTrade($vend, 'K1', ['CB' => [...$this->cb($vend, '12081331'), 'cents' => 24, 'src' => 'keypad']]);
+        $this->keypadTrade($vend, 'K2', ['PAY_TYPE' => 1, 'CB' => [...$this->cb($vend, '12081332'), 'cents' => 24, 'src' => 'keypad']]);
+        $this->assertSame(3, CashBack::count());
+
+        $user = User::factory()->create(['operator_id' => 1]);
+        $this->seed(RolePermissionSyncSeeder::class);
+        $user->assignRole('admin');
+        $this->actingAs($user);
+        $range = ['from' => '2026-12-08', 'to' => '2026-12-08'];
+
+        $this->get('/cash-backs?'.http_build_query($range))->assertInertia(fn ($page) => $page
+            ->where('results.source', 'touch')->where('results.total.given_count', 1)->where('results.total.given_cents', 160)
+            ->where('codes.meta.total', 1)->where('filters.source', 'touch'));
+        $this->get('/cash-backs?'.http_build_query($range + ['source' => 'keypad']))->assertInertia(fn ($page) => $page
+            ->where('results.source', 'keypad')->where('results.total.given_count', 2)->where('results.total.given_cents', 48)
+            ->where('codes.meta.total', 2)->where('summary.issued_30d_count', 2));
+        $this->get('/cash-backs?'.http_build_query($range + ['source' => 'keypad', 'rail' => 'cash']))->assertInertia(fn ($page) => $page
+            ->where('results.total.given_count', 1));
+        $this->getJson('/cash-backs/results/codes?'.http_build_query($range + ['source' => 'keypad', 'bucket' => 'open']))
+            ->assertOk()->assertJsonPath('total', 2);
+
+        $listed = fn (string $f) => VendTransaction::withoutGlobalScopes()
+            ->filterTransactionIndex(new \Illuminate\Http\Request(['cash_back' => $f]), true)
+            ->pluck('vend_transactions.order_id')->sort()->values()->all();
+        $this->assertSame(['K1', 'K2'], $listed('earned_keypad'));
+        $this->assertSame(['K1', 'K2', 'T1'], $listed('earned'));
+    }
+
+    /** The settings page saves the keypad switch and its own reward; blank = the touch screen's. */
+    public function test_the_settings_page_saves_the_keypad_switch_and_reward(): void
+    {
+        $this->operator(1, 'HIPL');
+        $campaign = $this->campaign(1, ['percent_2' => 4, 'expiry_days_2' => 9]);
+        $user = User::factory()->create(['operator_id' => 1]);
+        $this->seed(RolePermissionSyncSeeder::class);
+        $user->assignRole('admin');
+        $base = [
+            'name' => 'Cash Back', 'is_active' => true, 'is_redeem_enabled' => true, 'reward_type' => 'percent', 'percent' => 8,
+            'expiry_days' => 5, 'expiry_days_2' => 9, 'percent_2' => 4, 'wait_minutes' => 10,
+        ];
+
+        $this->actingAs($user)->post('/cash-backs/settings', $base + ['is_keypad_earn' => true])->assertSessionHasNoErrors();
+        $campaign->refresh();
+        $this->assertTrue($campaign->is_keypad_earn);
+        $this->assertFalse($campaign->hasOwnKeypadReward());
+        $this->assertSame(160, $campaign->forKeypad()->rewardFor(2000));
+
+        $this->post('/cash-backs/settings', $base + ['is_keypad_earn' => true, 'keypad_percent' => 5, 'keypad_percent_2' => 2])->assertSessionHasNoErrors();
+        $campaign->refresh();
+        $this->assertSame([5, 2], [$campaign->keypad_percent, $campaign->keypad_percent_2]);
+        $this->assertSame(100, $campaign->forKeypad()->rewardFor(2000));
+        $this->assertSame(40, $campaign->forKeypad()->reward2For(2000));
+        $this->assertSame(160, $campaign->rewardFor(2000)); // the touch screen is untouched
+
+        // The keypad's level 2 must give less than its level 1.
+        $this->post('/cash-backs/settings', $base + ['is_keypad_earn' => true, 'keypad_percent' => 3, 'keypad_percent_2' => 3])
+            ->assertSessionHasErrors('keypad_percent_2');
     }
 }

@@ -20,6 +20,7 @@ class CashBackCampaign extends Model
         'name', 'operator_id', 'is_active', 'is_redeem_enabled', 'reward_type', 'percent', 'fixed_cents', 'percent_2',
         'fixed_cents_2', 'max_cents', 'min_spend_cents', 'expiry_days', 'expiry_days_2', 'wait_minutes',
         'excluded_vend_ids', 'created_by', 'updated_by',
+        'is_keypad_earn', 'keypad_percent', 'keypad_fixed_cents', 'keypad_percent_2', 'keypad_fixed_cents_2',
     ];
 
     protected $casts = [
@@ -35,7 +36,17 @@ class CashBackCampaign extends Model
         'expiry_days_2' => 'integer',
         'wait_minutes' => 'integer',
         'excluded_vend_ids' => 'array',
+        'is_keypad_earn' => 'boolean',
+        'keypad_percent' => 'integer',
+        'keypad_fixed_cents' => 'integer',
+        'keypad_percent_2' => 'integer',
+        'keypad_fixed_cents_2' => 'integer',
     ];
+
+    /** Where a code was earned (`cash_backs.source`): the touch screen, or the keypad / cash (Brian, 2026-12-15). */
+    public const SOURCE_TOUCH = 'touch';
+
+    public const SOURCE_KEYPAD = 'keypad';
 
     public function operator(): BelongsTo
     {
@@ -94,5 +105,30 @@ class CashBackCampaign extends Model
         }
 
         return min($level1, max(0, $reward));
+    }
+
+    /** Keypad and cash have their own reward (Brian, 2026-12-15: "make it settable"); none set = the touch screen's. */
+    public function hasOwnKeypadReward(): bool
+    {
+        return $this->keypad_percent !== null || $this->keypad_fixed_cents !== null
+            || $this->keypad_percent_2 !== null || $this->keypad_fixed_cents_2 !== null;
+    }
+
+    /**
+     * These settings as a keypad or cash sale earns them: the same row with the keypad reward in place of the touch
+     * screen's, each figure left NULL meaning "as the touch screen". Never saved; type, cap, minimum, days and wait
+     * are shared.
+     */
+    public function forKeypad(): self
+    {
+        $copy = clone $this;
+        foreach (['percent', 'fixed_cents', 'percent_2', 'fixed_cents_2'] as $field) {
+            $own = $this->getAttribute('keypad_'.$field);
+            if ($own !== null) {
+                $copy->setAttribute($field, (int) $own);
+            }
+        }
+
+        return $copy;
     }
 }

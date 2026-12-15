@@ -170,6 +170,7 @@ class CashBackChains
             'amount_cents' => (int) $first->amount_cents,
             'amount2_cents' => $first->amount2_cents === null ? null : (int) $first->amount2_cents,
             'pay_rail' => $first->pay_rail,
+            'source' => $first->source ?? 'touch',
             'expires_at' => CashBack::shownAt($this->at($first->expires_at)),
             'visits' => $visits,
             // Cut here: the last sale shown earned a code this list does not follow.
@@ -293,7 +294,7 @@ class CashBackChains
     {
         return DB::table('cash_backs')->whereIn('id', $ids)->whereIn('operator_id', $operatorIds)
             ->get(['id', 'operator_id', 'vend_id', 'order_id', 'vend_transaction_id', 'code', 'amount_cents', 'amount2_cents',
-                'paid_cents', 'pay_rail', 'earned_at', 'expires_at', 'status', 'redeemed_at', 'redeemed_vend_id',
+                'paid_cents', 'pay_rail', 'source', 'earned_at', 'expires_at', 'status', 'redeemed_at', 'redeemed_vend_id',
                 'redeemed_order_id', 'redeemed_vend_transaction_id', 'used_cents'])
             ->keyBy('id');
     }

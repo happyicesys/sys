@@ -870,6 +870,8 @@ class VendTransaction extends Model
             ->when($request->cash_back, function ($query, $search) {
                 match ($search) {
                     'earned' => $query->whereNotNull('vend_transactions.meta_json->cash_back->earned'),
+                    // A code the screen showed after a keypad / cash sale (Brian 2026-12-15).
+                    'earned_keypad' => $query->where('vend_transactions.meta_json->cash_back->earned->src', 'keypad'),
                     'spent' => $query->whereNotNull('vend_transactions.meta_json->cash_back->spent'),
                     'any' => $query->whereNotNull('vend_transactions.meta_json->cash_back'),
                     'none' => $query->whereNull('vend_transactions.meta_json->cash_back'),

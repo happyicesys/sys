@@ -7,7 +7,7 @@ use App\Models\CashBack;
 /**
  * The Cash Back columns of the Sales Transactions exports (Brian 2026-12-15: "Excel, contains no CB info"), read from
  * the sale's `meta_json.cash_back` — the same keys the row's Cash Back box shows. Six cells, so the chain can be
- * followed in the sheet: the code this sale gave and the order that used it, the code keyed in here and the order
+ * followed in the sheet (and a seventh: where the code was earned): the code this sale gave and the order that used it, the code keyed in here and the order
  * that gave it. Amounts in dollars like the rest of the export; blank when there is none.
  */
 final class CashBackExportCells
@@ -19,6 +19,8 @@ final class CashBackExportCells
         'Cash Back Used Code',
         'Cash Back Used',
         'Cash Back Used From Order',
+        // Brian 2026-12-15: keypad / cash codes are tracked apart from the touch screen. Last, so the six keep their place.
+        'Cash Back Earned On',
     ];
 
     /** Keys for the Excel export, whose header is its array keys. */
@@ -29,9 +31,10 @@ final class CashBackExportCells
         'cash_back_used_code',
         'cash_back_used',
         'cash_back_used_from_order',
+        'cash_back_earned_on',
     ];
 
-    /** @return array<int, string|float> six cells */
+    /** @return array<int, string|float> seven cells */
     public static function for($metaJson): array
     {
         $meta = is_array($metaJson) ? $metaJson : (json_decode((string) $metaJson, true) ?: []);
@@ -47,6 +50,7 @@ final class CashBackExportCells
             $spent && isset($spent['code']) ? CashBack::grouped((string) $spent['code']) : '',
             $spent && isset($spent['used']) ? ((int) $spent['used']) / 100 : '',
             (string) ($spent['from_order'] ?? ''),
+            $earned ? ((($earned['src'] ?? null) === 'keypad') ? 'Keypad' : 'Touch screen') : '',
         ];
     }
 
@@ -56,7 +60,7 @@ final class CashBackExportCells
         return array_combine(self::KEYS, self::for($metaJson));
     }
 
-    /** @return array<string, string> six blank cells for an item or gateway row */
+    /** @return array<string, string> blank cells for an item or gateway row */
     public static function blankKeyed(): array
     {
         return array_fill_keys(self::KEYS, '');

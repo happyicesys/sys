@@ -26,6 +26,7 @@ class CashBackResource extends JsonResource
             // The Site's name under the machine ID (Brian, 2026-12-13); null when the list did not load it.
             'vend_site' => $this->vend?->relationLoaded('customer') ? $this->vend->customer?->name : null,
             'pay_rail' => $this->pay_rail,
+            'source' => $this->source ?? 'touch',
             'paid_cents' => $this->paid_cents,
             'amount_cents' => $this->amount_cents,
             'balance_cents' => $this->balance_cents,

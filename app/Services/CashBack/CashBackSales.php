@@ -51,6 +51,8 @@ final class CashBackSales
                 $meta['earned'] = $earned ? array_filter([
                     'id' => $earned->id, 'code' => $earned->code, 'cents' => $earned->amount_cents, 'status' => $earned->status,
                     'full' => $this->issuer->lastFullCents, 'void_reason' => $earned->void_reason,
+                    // Keypad / cash code (Brian 2026-12-15): Sales Transactions labels it and filters on it.
+                    'src' => $earned->source === \App\Models\CashBackCampaign::SOURCE_KEYPAD ? $earned->source : null,
                 ], fn ($v) => $v !== null) : null;
             } catch (\Throwable $e) {
                 report($e);

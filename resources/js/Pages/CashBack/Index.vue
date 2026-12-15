@@ -24,6 +24,17 @@
 
       <!-- One filter bar for Results and Codes -->
       <div v-if="tab !== 'settings'" class="-mx-3 sm:-mx-6 lg:-mx-8 bg-white border border-t-0 rounded-b-md px-3 py-2">
+        <!-- Touch screen and keypad codes are never counted together (Brian, 2026-12-15). -->
+        <div class="mb-2 flex flex-wrap items-center gap-2">
+          <div class="inline-flex rounded-md border border-gray-300 overflow-hidden text-sm" role="group">
+            <button v-for="s in sources" :key="s.key" type="button" @click="setSource(s.key)"
+              class="px-3 py-1.5 font-semibold min-h-[36px]"
+              :class="source === s.key ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'">
+              {{ s.label }}
+            </button>
+          </div>
+          <span class="text-[11px] text-gray-500">{{ source === 'keypad' ? $t('Codes the screen showed after a keypad or cash sale.') : $t('Codes earned by paying on the touch screen.') }}</span>
+        </div>
         <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-end gap-2">
           <!-- The app's shared DatePicker (yyyy-MM-dd), as on Sales Transactions (Brian, 2026-12-14): a native date box shows mm/dd/yyyy on a US-locale phone. -->
           <div class="col-span-2 sm:col-span-1">
@@ -43,6 +54,7 @@
               <option value="">{{ $t('All') }}</option>
               <option value="qr">{{ $t('QR') }}</option>
               <option value="card">{{ $t('Card') }}</option>
+              <option v-if="source === 'keypad'" value="cash">{{ $t('Cash') }}</option>
             </select>
           </div>
           <template v-if="tab === 'codes'">
@@ -166,6 +178,49 @@
           <div class="md:col-span-6 rounded-md bg-indigo-50 border border-indigo-200 px-3 py-2 text-sm text-indigo-900">
             <span class="font-semibold">{{ $t('Example') }}:</span>
             {{ example }}
+          </div>
+
+          <!-- Keypad and cash sales (Brian, 2026-12-15): their own switch and reward, counted apart on Results. -->
+          <div class="md:col-span-6 rounded-md border border-amber-200 bg-amber-50/50 px-3 py-2">
+            <label class="inline-flex items-center gap-2 text-sm font-semibold text-gray-800">
+              <input type="checkbox" v-model="form.is_keypad_earn" class="rounded border-gray-300" :disabled="!canEdit" />
+              <span>{{ $t('Keypad and cash sales earn too') }}</span>
+            </label>
+            <p class="text-xs text-gray-600 mt-1">
+              {{ $t('After a customer buys with the keypad (cash, card or QR at the machine), the touch screen shows a Cash Back code for 30 seconds, with a Close button. Machines on app :version or later only. These codes are counted apart: pick Keypad & cash on Results.', { version: keypadMinVendingApkVersion }) }}
+            </p>
+            <div v-if="form.is_keypad_earn" class="mt-2 grid grid-cols-1 md:grid-cols-6 gap-3">
+              <label class="md:col-span-6 inline-flex items-center gap-2 text-sm text-gray-700">
+                <input type="checkbox" v-model="keypadSame" class="rounded border-gray-300" :disabled="!canEdit" />
+                <span>{{ $t('Same reward as the touch screen') }}</span>
+              </label>
+              <template v-if="!keypadSame">
+                <div v-if="form.reward_type === 'percent'">
+                  <label class="block text-sm font-medium text-gray-700">{{ $t('Keypad level 1 percent') }}</label>
+                  <input type="number" min="1" max="50" v-model.number="form.keypad_percent" :class="inputClass" :placeholder="String(form.percent ?? '')" :disabled="!canEdit" />
+                  <p v-if="form.errors.keypad_percent" class="text-red-600 text-xs mt-1">{{ form.errors.keypad_percent }}</p>
+                </div>
+                <div v-else>
+                  <label class="block text-sm font-medium text-gray-700">{{ $t('Keypad level 1 amount') }}</label>
+                  <input type="number" min="0" step="0.01" v-model="money_.keypadFixed" :class="inputClass" :placeholder="String(money_.fixed ?? '')" :disabled="!canEdit" />
+                  <p v-if="form.errors.keypad_fixed_cents" class="text-red-600 text-xs mt-1">{{ form.errors.keypad_fixed_cents }}</p>
+                </div>
+                <div v-if="(Number(level2Days) || 0) > 0 && form.reward_type === 'percent'">
+                  <label class="block text-sm font-medium text-gray-700">{{ $t('Keypad level 2 percent') }}</label>
+                  <input type="number" min="1" max="50" v-model.number="form.keypad_percent_2" :class="inputClass" :placeholder="String(form.percent_2 ?? '')" :disabled="!canEdit" />
+                  <p v-if="form.errors.keypad_percent_2" class="text-red-600 text-xs mt-1">{{ form.errors.keypad_percent_2 }}</p>
+                </div>
+                <div v-else-if="(Number(level2Days) || 0) > 0">
+                  <label class="block text-sm font-medium text-gray-700">{{ $t('Keypad level 2 amount') }}</label>
+                  <input type="number" min="0" step="0.01" v-model="money_.keypadFixed2" :class="inputClass" :placeholder="String(money_.fixed2 ?? '')" :disabled="!canEdit" />
+                  <p v-if="form.errors.keypad_fixed_cents_2" class="text-red-600 text-xs mt-1">{{ form.errors.keypad_fixed_cents_2 }}</p>
+                </div>
+                <p class="md:col-span-6 text-xs text-gray-500">{{ $t('A blank box takes the touch screen figure. Most per order, minimum, days and wait are the same for both.') }}</p>
+              </template>
+              <div class="md:col-span-6 text-sm text-amber-900">
+                <span class="font-semibold">{{ $t('Example') }}:</span> {{ keypadExample }}
+              </div>
+            </div>
           </div>
 
           <div class="md:col-span-6 flex flex-wrap items-center gap-6">
@@ -330,7 +385,7 @@
                 <td class="px-2 py-1.5 whitespace-nowrap">
                   <div>{{ c.earned_at }}</div>
                   <div class="text-xs text-gray-600">
-                    <MachineIdLink v-if="c.vend" :code="c.vend" /> · {{ c.pay_rail === 'card' ? $t('Card') : $t('QR') }} · {{ $t('paid :amount', { amount: money(c.paid_cents) }) }}
+                    <MachineIdLink v-if="c.vend" :code="c.vend" /> · {{ railLabel(c.pay_rail) }}<template v-if="c.source === 'keypad'"> · <span class="font-semibold text-amber-700">{{ $t('Keypad') }}</span></template> · {{ $t('paid :amount', { amount: money(c.paid_cents) }) }}
                   </div>
                   <div v-if="c.vend_site" class="text-xs text-gray-500 max-w-[14rem] truncate">{{ c.vend_site }}</div>
                   <div v-if="c.order_id" class="text-xs text-gray-500">
@@ -390,7 +445,7 @@
             <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
               <a :href="'/cash-backs?tab=codes&code=' + encodeURIComponent(c.code)" target="_blank" class="font-mono font-semibold text-sm text-blue-700 hover:underline">{{ c.code }}</a>
               <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold border" :class="statusClass(c.status)">{{ statusLabels[c.status] ?? c.status }}</span>
-              <span class="text-gray-600">{{ money(c.amount_cents) }}<template v-if="c.amount2_cents !== null"> → {{ money(c.amount2_cents) }}</template> · {{ c.pay_rail === 'card' ? $t('Card') : $t('QR') }}</span>
+              <span class="text-gray-600">{{ money(c.amount_cents) }}<template v-if="c.amount2_cents !== null"> → {{ money(c.amount2_cents) }}</template> · {{ railLabel(c.pay_rail) }}<template v-if="c.source === 'keypad'"> · <span class="font-semibold text-amber-700">{{ $t('Keypad') }}</span></template></span>
               <span v-if="c.visits.length > 2" class="rounded bg-violet-100 text-violet-800 px-1.5 py-0.5 text-[10px] font-bold">{{ $t(':n visits in a row', { n: c.visits.length }) }}</span>
             </div>
             <ol class="mt-1 flex flex-col sm:flex-row sm:flex-wrap sm:items-stretch gap-1 text-xs">
@@ -453,6 +508,7 @@ const props = defineProps({
   machines: { type: Array, default: () => [] },
   operatorSwitches: { type: Array, default: () => [] },
   minVendingApkVersion: Number,
+  keypadMinVendingApkVersion: { type: Number, default: 334 },
   voucherActive: Boolean,
   currency: { type: Object, default: () => ({ symbol: '$', exponent: 2, hidden: false }) },
   summary: { type: Object, default: () => ({}) },
@@ -491,6 +547,11 @@ const form = useForm({
   expiry_days_2: c?.expiry_days_2 ?? 0,
   wait_minutes: c?.wait_minutes ?? 10,
   excluded_vend_ids: c?.excluded_vend_ids ?? [],
+  is_keypad_earn: c?.is_keypad_earn ?? false,
+  keypad_percent: c?.keypad_percent ?? null,
+  keypad_fixed_cents: c?.keypad_fixed_cents ?? null,
+  keypad_percent_2: c?.keypad_percent_2 ?? null,
+  keypad_fixed_cents_2: c?.keypad_fixed_cents_2 ?? null,
 })
 // Amounts are typed in dollars (or rupiah) and stored in cents.
 const toMajor = (cents) => (cents === null || cents === undefined ? '' : cents / 100)
@@ -500,16 +561,21 @@ const money_ = reactive({
   fixed2: toMajor(form.fixed_cents_2),
   max: toMajor(form.max_cents),
   minSpend: toMajor(form.min_spend_cents),
+  keypadFixed: toMajor(form.keypad_fixed_cents),
+  keypadFixed2: toMajor(form.keypad_fixed_cents_2),
 })
+// Keypad reward: none of its own = the touch screen's (Brian 2026-12-15: "same percentage for both, for now").
+const keypadSame = ref(![c?.keypad_percent, c?.keypad_fixed_cents, c?.keypad_percent_2, c?.keypad_fixed_cents_2].some(v => v !== null && v !== undefined))
 const selectedExcludedVends = ref(props.machines.filter(m => (c?.excluded_vend_ids ?? []).includes(m.id)))
 const readyCount = computed(() => props.machines.filter(m => m.ready).length)
 
 // The same rule as CashBackCampaign::rewardFor, for the live example line.
-function rewardFor(paid) {
+function rewardFor(paid, keypad = false) {
   const min = toCents(money_.minSpend)
   if (paid <= 0 || (min !== null && paid < min)) return 0
-  if (form.reward_type === 'fixed') return Math.min(paid, Math.max(0, toCents(money_.fixed) ?? 0))
-  let r = Math.floor((paid * (Number(form.percent) || 0) + 50) / 100)
+  const own = (v) => keypad && !keypadSame.value && v !== '' && v !== null && v !== undefined
+  if (form.reward_type === 'fixed') return Math.min(paid, Math.max(0, (own(money_.keypadFixed) ? toCents(money_.keypadFixed) : toCents(money_.fixed)) ?? 0))
+  let r = Math.floor((paid * (Number(own(form.keypad_percent) ? form.keypad_percent : form.percent) || 0) + 50) / 100)
   const cap = toCents(money_.max)
   if (cap !== null) r = Math.min(r, cap)
   return Math.min(paid, Math.max(0, r))
@@ -519,27 +585,30 @@ function rewardFor(paid) {
 const level2Days = ref((Number(c?.expiry_days_2) || 0) > (Number(c?.expiry_days) || 0)
   ? Number(c.expiry_days_2) - Number(c.expiry_days) : 0)
 // The same rule as CashBackCampaign::reward2For: level 2, capped the same way, never above level 1.
-function reward2For(paid) {
-  const one = rewardFor(paid)
+function reward2For(paid, keypad = false) {
+  const one = rewardFor(paid, keypad)
   if (one <= 0 || !((Number(level2Days.value) || 0) > 0)) return 0
+  const own = (v) => keypad && !keypadSame.value && v !== '' && v !== null && v !== undefined
   let r = form.reward_type === 'fixed'
-    ? Math.max(0, toCents(money_.fixed2) ?? 0)
-    : Math.floor((paid * (Number(form.percent_2) || 0) + 50) / 100)
+    ? Math.max(0, (own(money_.keypadFixed2) ? toCents(money_.keypadFixed2) : toCents(money_.fixed2)) ?? 0)
+    : Math.floor((paid * (Number(own(form.keypad_percent_2) ? form.keypad_percent_2 : form.percent_2) || 0) + 50) / 100)
   const cap = form.reward_type === 'fixed' ? null : toCents(money_.max)
   if (cap !== null) r = Math.min(r, cap)
   return Math.min(one, Math.max(0, r))
 }
-const example = computed(() => {
+function exampleFor(keypad) {
   const paid = props.currency.hidden ? 2000000 : 2000
-  const earned = rewardFor(paid)
-  const earned2 = reward2For(paid)
+  const earned = rewardFor(paid, keypad)
+  const earned2 = reward2For(paid, keypad)
   if (earned <= 0) return t('A :paid purchase earns nothing (under the minimum).', { paid: money(paid) })
   return earned2 > 0
     ? t('A :paid purchase earns :earned if used within :days days, or :earned2 in the :days2 days after.', {
       paid: money(paid), earned: money(earned), days: form.expiry_days, earned2: money(earned2), days2: level2Days.value,
     })
     : t('A :paid purchase earns :earned.', { paid: money(paid), earned: money(earned) })
-})
+}
+const example = computed(() => exampleFor(false))
+const keypadExample = computed(() => exampleFor(true))
 
 const expiryHint = computed(() => {
   const days = Number(form.expiry_days) || 0
@@ -577,6 +646,11 @@ function save() {
   form.max_cents = toCents(money_.max)
   form.min_spend_cents = toCents(money_.minSpend)
   form.excluded_vend_ids = selectedExcludedVends.value.map(m => m.id ?? m)
+  const blankNull = (v) => (v === '' || v === undefined ? null : v)
+  form.keypad_percent = keypadSame.value ? null : blankNull(form.keypad_percent)
+  form.keypad_percent_2 = keypadSame.value ? null : blankNull(form.keypad_percent_2)
+  form.keypad_fixed_cents = keypadSame.value ? null : toCents(money_.keypadFixed)
+  form.keypad_fixed_cents_2 = keypadSame.value ? null : toCents(money_.keypadFixed2)
   const extra = Number(level2Days.value) || 0
   form.expiry_days_2 = extra > 0 ? (Number(form.expiry_days) || 0) + extra : 0
   form.post('/cash-backs/settings', { preserveScroll: true })
@@ -592,6 +666,19 @@ function toggleEarning() {
 }
 
 const range = ref({ from: props.results.from ?? '', to: props.results.to ?? '', rail: props.results.rail ?? '' })
+// Touch screen or Keypad & cash (Brian, 2026-12-15): one at a time, every figure and graph follows it.
+const source = ref(props.filters.source === 'keypad' ? 'keypad' : 'touch')
+const sources = computed(() => [
+  { key: 'touch', label: t('Touch screen') },
+  { key: 'keypad', label: t('Keypad & cash') },
+])
+function setSource(key) {
+  if (source.value === key) return
+  source.value = key
+  if (key !== 'keypad' && range.value.rail === 'cash') range.value.rail = ''
+  apply()
+}
+const railLabel = (r) => (r === 'card' ? t('Card') : (r === 'cash' ? t('Cash') : t('QR')))
 const pickedMachine = ref(props.machines.find(m => m.id === props.results.vend_id) ?? null)
 const rt = computed(() => props.results.total ?? {})
 
@@ -658,6 +745,7 @@ async function openBucket(p) {
       to: props.results.to || undefined,
       vend_id: props.results.vend_id || undefined,
       rail: props.results.rail || undefined,
+      source: props.results.source || undefined,
     } })
     if (mine !== detailRequest) return
     Object.assign(detail, { total: data.total, codes: data.codes })
@@ -689,21 +777,22 @@ function query(extra = {}) {
     to: range.value.to || undefined,
     vend_id: pickedMachine.value?.id || undefined,
     rail: range.value.rail || undefined,
+    source: source.value === 'keypad' ? 'keypad' : undefined,
     ...extra,
   }
 }
 
 // One filter bar: Results and Codes both follow it.
 function apply() {
-  router.get('/cash-backs', query(), { preserveState: true, preserveScroll: true, only: ['results', 'codes', 'filters'] })
+  router.get('/cash-backs', query(), { preserveState: true, preserveScroll: true, only: ['results', 'codes', 'filters', 'summary'] })
 }
 
 function resetFilters() {
   search.value = { code: '', status: '' }
   range.value = { from: '', to: '', rail: '' }
   pickedMachine.value = null
-  router.get('/cash-backs', { tab: tab.value }, {
-    preserveState: true, preserveScroll: true, only: ['results', 'codes', 'filters'],
+  router.get('/cash-backs', { tab: tab.value, source: source.value === 'keypad' ? 'keypad' : undefined }, {
+    preserveState: true, preserveScroll: true, only: ['results', 'codes', 'filters', 'summary'],
     onSuccess: () => { range.value.from = props.results.from; range.value.to = props.results.to },
   })
 }

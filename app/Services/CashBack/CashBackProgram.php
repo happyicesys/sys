@@ -34,6 +34,11 @@ final class CashBackProgram
         return (int) config('cash_back.min_vending_apk_version', 999);
     }
 
+    public static function keypadMinVendingApk(): int
+    {
+        return (int) config('cash_back.keypad_min_vending_apk_version', 334);
+    }
+
     /** @return list<string> the trial list (`CASH_BACK_ONLY_VENDS`): when not empty, no other machine runs Cash Back. */
     public static function onlyVends(): array
     {
@@ -102,6 +107,21 @@ final class CashBackProgram
             && self::boardReason($vend) === null;
     }
 
+    /**
+     * A keypad or cash sale earns too (Brian, 2026-12-15): the settings switch it on, and the board is on app
+     * `cash_back.keypad_min_vending_apk_version` (334), which shows the code on its screen after the VMC's drop.
+     * Tracked apart from the touch screen (`cash_backs.source` keypad).
+     */
+    public function earnsOnKeypad(Vend $vend, ?CashBackCampaign $campaign = null): bool
+    {
+        $campaign ??= $this->campaignFor($vend);
+
+        return $campaign !== null
+            && (bool) $campaign->is_keypad_earn
+            && $this->earns($vend, $campaign)
+            && $vend->reportedApkVersionDetail()->code >= self::keypadMinVendingApk();
+    }
+
     public function redeems(Vend $vend, ?CashBackCampaign $campaign = null): bool
     {
         $campaign ??= $this->campaignFor($vend);
@@ -158,6 +178,7 @@ final class CashBackProgram
         $campaign = $this->campaignFor($vend);
 
         $machineNo = CashBackCode::machineNo((int) $vend->id);
+        $keypad = $campaign?->forKeypad();
 
         return [
             // A machine whose id does not fit the code's 4 digits earns nothing (redeeming still works).
@@ -174,6 +195,12 @@ final class CashBackProgram
             'fixed_cents_2' => (int) ($campaign?->fixed_cents_2 ?? 0),
             'expiry_days_2' => $campaign?->hasLevel2() ? (int) $campaign->expiry_days_2 : 0,
             'wait_minutes' => (int) ($campaign?->wait_minutes ?? 0),
+            // Keypad and cash sales (app 334+, Brian 2026-12-15): their own reward, the touch screen's when none is set.
+            'keypad_earn' => $campaign !== null && $machineNo !== null && $this->earnsOnKeypad($vend, $campaign),
+            'keypad_percent' => (int) ($keypad?->percent ?? 0),
+            'keypad_fixed_cents' => (int) ($keypad?->fixed_cents ?? 0),
+            'keypad_percent_2' => (int) ($keypad?->percent_2 ?? 0),
+            'keypad_fixed_cents_2' => (int) ($keypad?->fixed_cents_2 ?? 0),
             'cfg' => $campaign?->updated_at?->format('YmdHis'),
             // The board makes the 6-character code from this, its sale minute and code_key (CashBackCode).
             'machine_no' => $machineNo,

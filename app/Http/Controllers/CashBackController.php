@@ -38,9 +38,10 @@ class CashBackController extends Controller
             'machines' => fn () => $this->machineOptions($ownerId),
             'operatorSwitches' => fn () => $this->operatorSwitches($ownerId),
             'minVendingApkVersion' => CashBackProgram::minVendingApk(),
+            'keypadMinVendingApkVersion' => CashBackProgram::keypadMinVendingApk(),
             'voucherActive' => fn () => CashBackProgram::conflict($ownerId, 'cash_back') !== null,
             'currency' => fn () => $this->currency($ownerId),
-            'summary' => fn () => $this->summary(),
+            'summary' => fn () => $this->summary($request),
             'results' => fn () => $this->results($request),
             'codes' => fn () => CashBackResource::collection($this->codeQuery($request)
                 ->with([
@@ -50,7 +51,7 @@ class CashBackController extends Controller
                 ->orderByDesc('earned_at')->orderByDesc('id')
                 ->paginate(50)
                 ->withQueryString()),
-            'filters' => $request->only(['code', 'status', 'from', 'to', 'vend_id', 'rail', 'tab']),
+            'filters' => $request->only(['code', 'status', 'from', 'to', 'vend_id', 'rail', 'tab']) + ['source' => $this->source($request)],
         ]);
     }
 
@@ -71,6 +72,12 @@ class CashBackController extends Controller
             'percent_2' => ['nullable', 'integer', 'min:1', 'max:50'],
             'fixed_cents_2' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'wait_minutes' => ['required', 'integer', 'min:0', 'max:1440'],
+            // Keypad and cash sales (Brian, 2026-12-15): off by default; blank figures = the same as the touch screen.
+            'is_keypad_earn' => ['sometimes', 'boolean'],
+            'keypad_percent' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'keypad_fixed_cents' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'keypad_percent_2' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'keypad_fixed_cents_2' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'excluded_vend_ids' => ['array'],
             'excluded_vend_ids.*' => ['integer'],
         ]);
@@ -85,6 +92,12 @@ class CashBackController extends Controller
             }
             if ($data['reward_type'] === 'fixed' && ! (($data['fixed_cents_2'] ?? 0) > 0 && $data['fixed_cents_2'] < ($data['fixed_cents'] ?? 0))) {
                 $errors['fixed_cents_2'] = __('Level 2 must give less than level 1.');
+            }
+            // The keypad's own level 2 against its own level 1 (a blank figure = the touch screen's).
+            $kp1 = $data['reward_type'] === 'percent' ? ($data['keypad_percent'] ?? $data['percent'] ?? 0) : ($data['keypad_fixed_cents'] ?? $data['fixed_cents'] ?? 0);
+            $kp2 = $data['reward_type'] === 'percent' ? ($data['keypad_percent_2'] ?? $data['percent_2'] ?? 0) : ($data['keypad_fixed_cents_2'] ?? $data['fixed_cents_2'] ?? 0);
+            if (! isset($errors['percent_2']) && ! isset($errors['fixed_cents_2']) && ! ($kp2 > 0 && $kp2 < $kp1)) {
+                $errors[$data['reward_type'] === 'percent' ? 'keypad_percent_2' : 'keypad_fixed_cents_2'] = __('Level 2 must give less than level 1.');
             }
             if ($errors !== []) {
                 throw ValidationException::withMessages($errors);
@@ -103,6 +116,11 @@ class CashBackController extends Controller
             'expiry_days_2' => $days2,
             'percent_2' => $data['percent_2'] ?? $campaign->percent_2,
             'fixed_cents_2' => $data['fixed_cents_2'] ?? $campaign->fixed_cents_2,
+            'is_keypad_earn' => (bool) ($data['is_keypad_earn'] ?? $campaign->is_keypad_earn ?? false),
+            'keypad_percent' => $data['keypad_percent'] ?? null,
+            'keypad_fixed_cents' => $data['keypad_fixed_cents'] ?? null,
+            'keypad_percent_2' => $data['keypad_percent_2'] ?? null,
+            'keypad_fixed_cents_2' => $data['keypad_fixed_cents_2'] ?? null,
             'excluded_vend_ids' => array_values(array_unique(array_map('intval', $data['excluded_vend_ids'] ?? []))),
             'updated_by' => auth()->id(),
         ]);
@@ -182,6 +200,10 @@ class CashBackController extends Controller
         if (in_array($rail = $request->input('rail'), self::RAILS, true)) {
             $query->where('pay_rail', $rail);
         }
+        // Touch screen and keypad are never shown together (Brian, 2026-12-15); a code search finds either.
+        if (! $request->filled('code')) {
+            $query->where('source', $this->source($request));
+        }
         $now = Carbon::now();
         match ($request->input('status')) {
             'active' => $query->open($now),
@@ -208,12 +230,13 @@ class CashBackController extends Controller
      *
      * @return array<string, int>
      */
-    private function summary(): array
+    private function summary(Request $request): array
     {
         $now = Carbon::now();
         $since = $now->copy()->subDays(30);
-        $base = fn () => $this->scoped(CashBack::query())->where('status', '!=', CashBack::STATUS_VOIDED);
-        $open = $this->scoped(CashBack::query())->open($now);
+        $source = $this->source($request);
+        $base = fn () => $this->scoped(CashBack::query())->where('source', $source)->where('status', '!=', CashBack::STATUS_VOIDED);
+        $open = $this->scoped(CashBack::query())->where('source', $source)->open($now);
 
         return [
             'issued_30d_count' => $base()->where('earned_at', '>=', $since)->count(),
@@ -314,6 +337,7 @@ class CashBackController extends Controller
             'to' => $to->format('Y-m-d'),
             'vend_id' => $vendId,
             'rail' => $rail,
+            'source' => $this->source($request),
             'total' => $total,
             'machines' => $machines,
             'days' => $days,
@@ -358,11 +382,21 @@ class CashBackController extends Controller
             ->where('cb.earned_at', '>=', $from->format('Y-m-d H:i:s'))
             ->where('cb.earned_at', '<', $to->copy()->addDay()->format('Y-m-d H:i:s'))
             ->when($vendId, fn ($q) => $q->where('cb.vend_id', $vendId))
-            ->when($rail, fn ($q) => $q->where('cb.pay_rail', $rail));
+            ->when($rail, fn ($q) => $q->where('cb.pay_rail', $rail))
+            ->where('cb.source', $this->source($request));
     }
 
-    /** The two pay rails a code is earned on, for the "Paid by" filter. */
-    private const RAILS = ['qr', 'card'];
+    /** The pay rails a code is earned on, for the "Paid by" filter (cash: keypad only). */
+    private const RAILS = ['qr', 'card', 'cash'];
+
+    /**
+     * Which codes the page shows: the touch screen's (default, the figures as they always were) or the keypad and
+     * cash ones. Never both in one figure or graph (Brian, 2026-12-15).
+     */
+    private function source(Request $request): string
+    {
+        return $request->input('source') === CashBackCampaign::SOURCE_KEYPAD ? CashBackCampaign::SOURCE_KEYPAD : CashBackCampaign::SOURCE_TOUCH;
+    }
 
     /**
      * The filter bar's dates (both tabs): the days codes were given, default the last 30 days to today (from the first
@@ -431,6 +465,11 @@ class CashBackController extends Controller
             'fixed_cents_2' => $c->fixed_cents_2,
             'expiry_days_2' => (int) $c->expiry_days_2,
             'wait_minutes' => $c->wait_minutes,
+            'is_keypad_earn' => (bool) $c->is_keypad_earn,
+            'keypad_percent' => $c->keypad_percent,
+            'keypad_fixed_cents' => $c->keypad_fixed_cents,
+            'keypad_percent_2' => $c->keypad_percent_2,
+            'keypad_fixed_cents_2' => $c->keypad_fixed_cents_2,
             'excluded_vend_ids' => $c->excludedVendIds(),
             'updated_at' => CashBack::shownAt($c->updated_at),
         ];
