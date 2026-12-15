@@ -1350,6 +1350,16 @@ one per operator (an HIPL row covers the group), `cash_backs` one code per earni
   machine holds now = conflict. A TRADE that never comes leaves the code unspent (the hold lapses).
 - **A full refund voids an unspent code** (`OmiseRefundRecorder`, `CardSettlementRefundReconciler`); a used one is left.
 - Settings save nudges only boards at or above the gate, paced (`MachineNudgePacer::CASH_BACK`, bare `CASHBACK` frame).
+- **Each Results pill opens its codes** (Brian 2026-12-15: "show the connection from first txn to next and next next").
+  `GET /cash-backs/results/codes?bucket=` (`read cash-backs`), `App\Services\CashBack\CashBackChains`: the SAME SQL
+  fragments as the figures (`fragments()` / `bucketSql()`), so a pill lists exactly what it counts; newest 200; each code
+  followed by primary key only (code → `redeemed_vend_transaction_id` → that sale's `meta_json.cash_back.earned.id` →
+  next code, up to 5 codes; `cash_backs.vend_transaction_id` has no index, never walk by it), codes read within the
+  viewer's operators. A new pill = a bucket in `BUCKETS` + `bucketSql` + the page's `pills`.
+- **Sales Transactions "Cash Back?" filter** (request `cash_back` = earned / spent / any / none on `meta_json.cash_back`,
+  `scopeFilterTransactionIndex`, so the CSV jobs follow it) and **six Cash Back columns in the Excel and both CSVs**
+  (`App\Support\Sales\CashBackExportCells`: earned code / amount / order that used it, used code / amount / order that
+  gave it). In the CSVs they sit before Card Last 4 / Credit From Card, which stay last.
 Regression coverage: `tests/Feature/CashBackTest.php`.
 
 ## Menu NEW badge: new to THIS machine, no expiry
