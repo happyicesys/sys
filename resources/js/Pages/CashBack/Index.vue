@@ -307,7 +307,7 @@
           </div>
         </div>
 
-        <CashBackDailyChart v-if="results.days?.length" class="mt-3" :days="results.days" :money="money" />
+        <CashBackDailyChart v-if="results.days?.length" class="mt-3" :days="results.days" :money="money" :labels="usedLabels" />
 
         <div v-if="results.machines.length" class="mt-3">
           <div class="flex flex-wrap items-baseline justify-between gap-2 mb-1">
@@ -733,12 +733,29 @@ function pickMachine(vendId) {
   apply()
 }
 
+// The used categories with their days (Brian, 2026-12-16): the sale day is day 0, level 1 runs to the settings' last
+// level-1 day (3: day 1–3 after day 0), level 2 from the next day to the last day (day 4–7). The days come from the
+// settings, which is how each code's own end of level 1 and expiry were fixed when it was given.
+const usedLabels = computed(() => {
+  const l1 = Number(props.campaign?.expiry_days) || 0
+  const last = Number(props.campaign?.expiry_days_2) || 0
+  const l1Days = l1 > 1 ? t('day 1–:last', { last: l1 }) : t('day 1')
+  const l2Days = last > l1 + 1 ? t('day :first–:last', { first: l1 + 1, last }) : t('day :first', { first: l1 + 1 })
+  return {
+    within2h: t('Used within 2 h'),
+    sameDay: l1 ? t('Used the same day (:days)', { days: t('day 0') }) : t('Used the same day'),
+    sameDayAfter2h: l1 ? t('Used the same day, after 2 h (:days)', { days: t('day 0') }) : t('Used the same day, after 2 h'),
+    level1: l1 ? t('Used later in level 1 (:days)', { days: l1Days }) : t('Used later in level 1'),
+    level2: l1 && last > l1 ? t('Used in level 2 (:days)', { days: l2Days }) : t('Used in level 2'),
+  }
+})
+
 // The pills under "1. From the sale that gave the code to the sale that used it"; each opens its codes.
 const pills = computed(() => [
-  { bucket: 'used_2h', label: t('Used within 2 h'), count: rt.value.used_2h, green: true },
-  { bucket: 'used_same_day', label: t('Used the same day'), count: rt.value.used_same_day, green: true },
-  { bucket: 'used_level1', label: t('Used later in level 1'), count: rt.value.used_level1 },
-  { bucket: 'used_level2', label: t('Used in level 2'), count: rt.value.used_level2 },
+  { bucket: 'used_2h', label: usedLabels.value.within2h, count: rt.value.used_2h, green: true },
+  { bucket: 'used_same_day', label: usedLabels.value.sameDay, count: rt.value.used_same_day, green: true },
+  { bucket: 'used_level1', label: usedLabels.value.level1, count: rt.value.used_level1 },
+  { bucket: 'used_level2', label: usedLabels.value.level2, count: rt.value.used_level2 },
   { bucket: 'expired', label: t('Expired unused'), count: rt.value.expired_count },
   { bucket: 'used_same_machine', label: t('Used on the same machine'), count: rt.value.used_same_machine, of: rt.value.used_count },
 ])
