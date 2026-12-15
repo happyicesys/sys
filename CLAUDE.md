@@ -1385,6 +1385,11 @@ one per operator (an HIPL row covers the group), `cash_backs` one code per earni
   Sales Transactions order (time, order, machine · full site, paid, code used, code given) and ends with what the sale
   sold: photo × qty per product (a basket = its item rows grouped, a single sale its own product; "n failed" = machine
   fault only, 99 is not), products read through the viewer's product scope.
+- **Operator filter and the graph's Used parts** (Brian 2026-12-16). Results and Codes take request `operators` (ids or
+  `all`) through `OperatorScope::narrow`; not sent = the usual default (own operator, plus `defaultFilterIds()` for an
+  HIPL viewer, inside the ceiling; `CashBackController::operatorIds`), and the page shows what was applied
+  (`filters.operators`). "Used within 2 h" is within 2 h AND the same calendar day, so the graph's Used bar stacks four
+  parts that add up to Used: within 2 h, the rest of the same day (`used_same_day − used_2h`), later in level 1, level 2.
 - **Sales Transactions "Cash Back?" filter** (request `cash_back` = earned / spent / any / none on `meta_json.cash_back`,
   `scopeFilterTransactionIndex`, so the CSV jobs follow it) and **six Cash Back columns in the Excel and both CSVs**
   (`App\Support\Sales\CashBackExportCells`: earned code / amount / order that used it, used code / amount / order that

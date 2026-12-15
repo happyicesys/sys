@@ -27,7 +27,8 @@ import { t } from '@/i18n';
 Chart.register(...registerables);
 
 const props = defineProps({
-  // results.days: [{ date, given_count, used_count, open_count, expired_count, given_cents, used_cents, take_up_pct }]
+  // results.days: [{ date, given_count, used_count, used_2h, used_same_day, used_level1, used_level2, open_count,
+  // expired_count, given_cents, used_cents, take_up_pct }]
   days: { type: Array, default: () => [] },
   money: { type: Function, required: true },
   // Rupiah has no cents on screen.
@@ -35,6 +36,11 @@ const props = defineProps({
 });
 
 const USED = '#16a34a';
+// Used, in the four parts of the Results pills (Brian, 2026-12-16): greens for level 1, fastest darkest; amber for level 2.
+const USED_2H = '#166534';
+const USED_SAME_DAY = '#22c55e';
+const USED_LEVEL1 = '#86efac';
+const USED_LEVEL2 = '#f59e0b';
 const OPEN = '#3b82f6';
 const EXPIRED = '#d1d5db';
 const GIVEN = '#93c5fd';
@@ -46,7 +52,10 @@ let chart = null;
 
 const legend = computed(() => (view.value === 'codes'
   ? [
-    { label: t('Used'), color: USED },
+    { label: t('Used within 2 h'), color: USED_2H },
+    { label: t('Used the same day, after 2 h'), color: USED_SAME_DAY },
+    { label: t('Used later in level 1'), color: USED_LEVEL1 },
+    { label: t('Used in level 2'), color: USED_LEVEL2 },
     { label: t('Not used yet'), color: OPEN },
     { label: t('Expired unused'), color: EXPIRED },
     { label: t('Take-up % (right axis)'), color: LINE, line: true },
@@ -64,7 +73,11 @@ function datasets() {
   const bar = { type: 'bar', borderRadius: 2, maxBarThickness: 28, barPercentage: 0.9, yAxisID: 'y', order: 2 };
   if (view.value === 'codes') {
     return [
-      { ...bar, label: t('Used'), data: props.days.map(d => d.used_count), stack: 's', backgroundColor: USED },
+      // The four parts add up to Used: 2 h is inside the same day, the same day and later in level 1 are level 1.
+      { ...bar, label: t('Used within 2 h'), data: props.days.map(d => d.used_2h), stack: 's', backgroundColor: USED_2H },
+      { ...bar, label: t('Used the same day, after 2 h'), data: props.days.map(d => Math.max(0, (d.used_same_day ?? 0) - (d.used_2h ?? 0))), stack: 's', backgroundColor: USED_SAME_DAY },
+      { ...bar, label: t('Used later in level 1'), data: props.days.map(d => d.used_level1), stack: 's', backgroundColor: USED_LEVEL1 },
+      { ...bar, label: t('Used in level 2'), data: props.days.map(d => d.used_level2), stack: 's', backgroundColor: USED_LEVEL2 },
       { ...bar, label: t('Not used yet'), data: props.days.map(d => d.open_count), stack: 's', backgroundColor: OPEN },
       { ...bar, label: t('Expired unused'), data: props.days.map(d => d.expired_count), stack: 's', backgroundColor: EXPIRED },
       { type: 'line', label: t('Take-up'), data: props.days.map(d => d.take_up_pct), yAxisID: 'pct', order: 1,
@@ -124,7 +137,9 @@ function draw() {
             },
             footer: (items) => {
               const d = props.days[items[0].dataIndex];
-              return d ? t(':n codes given · :amount', { n: d.given_count, amount: props.money(d.given_cents) }) : '';
+              if (!d) return '';
+              const given = t(':n codes given · :amount', { n: d.given_count, amount: props.money(d.given_cents) });
+              return codes ? [t('Used: :n', { n: d.used_count }), given] : given;
             },
           },
         },

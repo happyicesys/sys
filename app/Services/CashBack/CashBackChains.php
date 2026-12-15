@@ -52,7 +52,8 @@ class CashBackChains
 
         return match ($bucket) {
             'used' => "({$used})",
-            'used_2h' => "({$used} AND NOT ({$level2}) AND {$secs} < 7200)",
+            // Within 2 h AND the same day, so it is part of the same-day figure (the graph stacks the parts).
+            'used_2h' => "({$used} AND NOT ({$level2}) AND {$sameDay} AND {$secs} < 7200)",
             'used_same_day' => "({$used} AND NOT ({$level2}) AND {$sameDay})",
             'used_level1' => "({$used} AND NOT ({$level2}) AND NOT ({$sameDay}))",
             'used_level2' => "({$used} AND {$level2})",

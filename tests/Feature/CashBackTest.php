@@ -867,7 +867,7 @@ class CashBackTest extends TestCase
         $this->code($vend, '2026-12-01 10:00:00', $used('2026-12-01 11:59:59')); // 1 h 59 m 59 s
         $this->code($vend, '2026-12-02 10:00:00', $used('2026-12-02 12:00:00')); // exactly 2 h: same day, not 2 h
         $this->code($vend, '2026-12-03 00:01:00', $used('2026-12-03 23:59:00')); // ~24 h, still the same day
-        $this->code($vend, '2026-12-04 23:30:00', $used('2026-12-05 00:30:00')); // 1 h but past midnight: 2 h, later in level 1
+        $this->code($vend, '2026-12-04 23:30:00', $used('2026-12-05 00:30:00')); // 1 h but past midnight: later in level 1 only
         $this->code($vend, '2026-12-05 10:00:00', $used('2026-12-06 09:00:00')); // 23 h, next day: later in level 1
 
         $user = User::factory()->create(['operator_id' => 1]);
@@ -875,12 +875,56 @@ class CashBackTest extends TestCase
 
         $this->actingAs($user)->get('/cash-backs')->assertOk()->assertInertia(fn ($page) => $page
             ->where('results.total.used_count', 5)
-            ->where('results.total.used_2h', 2)
+            // 2 h is part of the same day (2026-12-16), so the graph's four parts add up to Used.
+            ->where('results.total.used_2h', 1)
             ->where('results.total.used_same_day', 3)
             ->where('results.total.used_level1', 2)
+            ->where('results.total.used_level2', 0)
             ->where('results.days.0.used_2h', 1)
+            ->where('results.days.3.used_2h', 0) // 2026-12-04 23:30, used past midnight
+            ->where('results.days.3.used_level1', 1)
             ->where('results.days.6.used_2h', 0) // 2026-12-07: no code that day
         );
+    }
+
+    public function test_results_and_codes_follow_the_operator_filter_inside_the_viewers_operators(): void
+    {
+        $this->operator(1, 'HIPL');
+        $this->operator(2, 'HIMD');
+        $this->operator(3, 'OTHER');
+        $this->seed(RolePermissionSyncSeeder::class);
+        $hipl = $this->vending(2245);
+        $himd = $this->vending(2301, 2);
+        $foreign = $this->vending(3001, 3);
+        $this->code($hipl, '2026-12-01 10:00:00');
+        $this->code($himd, '2026-12-02 10:00:00');
+        $this->code($himd, '2026-12-03 10:00:00');
+        $this->code($foreign, '2026-12-03 10:00:00');
+        $range = ['from' => '2026-11-30', 'to' => '2026-12-08'];
+
+        $user = User::factory()->create(['operator_id' => 1]);
+        $user->assignRole('admin');
+        $this->actingAs($user);
+
+        // Not sent: the usual default (HIPL + its default list), never another group's operator.
+        $this->get('/cash-backs?'.http_build_query($range))->assertOk()->assertInertia(fn ($page) => $page
+            ->where('filters.operators', [1, 2])
+            ->where('results.operators', [1, 2])
+            ->where('results.total.given_count', 3));
+        // One operator: Results and Codes both narrow.
+        $this->get('/cash-backs?'.http_build_query($range + ['operators' => [2], 'tab' => 'codes']))->assertInertia(fn ($page) => $page
+            ->where('filters.operators', [2])
+            ->where('results.total.given_count', 2)
+            ->has('codes.data', 2));
+        // All = every operator the viewer may see; an operator outside it shows nothing.
+        $this->get('/cash-backs?'.http_build_query($range + ['operators' => 'all']))->assertInertia(fn ($page) => $page
+            ->where('results.total.given_count', 3));
+        $this->get('/cash-backs?'.http_build_query($range + ['operators' => [3]]))->assertInertia(fn ($page) => $page
+            ->where('results.total.given_count', 0)
+            ->has('codes.data', 0));
+        // A pill's list follows it too.
+        $this->getJson('/cash-backs/results/codes?'.http_build_query($range + ['bucket' => 'open', 'operators' => [1]]))
+            ->assertOk()->assertJsonPath('total', 1);
     }
 
     public function test_the_tabs_share_one_filter_bar_and_the_graph_has_every_day(): void

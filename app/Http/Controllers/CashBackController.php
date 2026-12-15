@@ -51,7 +51,8 @@ class CashBackController extends Controller
                 ->orderByDesc('earned_at')->orderByDesc('id')
                 ->paginate(50)
                 ->withQueryString()),
-            'filters' => $request->only(['code', 'status', 'from', 'to', 'vend_id', 'rail', 'tab']) + ['source' => $this->source($request)],
+            'filters' => $request->only(['code', 'status', 'from', 'to', 'vend_id', 'rail', 'tab'])
+                + ['source' => $this->source($request), 'operators' => $this->operatorIds($request)],
         ]);
     }
 
@@ -184,7 +185,8 @@ class CashBackController extends Controller
 
     private function codeQuery(Request $request)
     {
-        $query = $this->scoped(CashBack::query());
+        $ids = $this->operatorIds($request);
+        $query = CashBack::query()->whereIn('operator_id', $ids === [] ? [0] : $ids);
         if ($request->filled('code')) {
             // A code is looked up wherever it is: the dates do not hide it.
             $query->where('code', CashBackCode::clean((string) $request->input('code')));
@@ -284,8 +286,9 @@ class CashBackController extends Controller
             "MIN(CASE WHEN {$used} THEN {$secs} END) AS min_seconds",
             "MAX(CASE WHEN {$used} THEN {$secs} END) AS max_seconds",
             // 2 h counts inside the same-day figure, not beside it (Brian 2026-12-14: how fast a code comes back; 12 h and
-            // 24 h became one "same day" pill 2026-12-15). Later in level 1 = level 1, another day.
-            "COALESCE(SUM({$used} AND NOT ({$level2}) AND {$secs} < 7200), 0) AS used_2h",
+            // 24 h became one "same day" pill 2026-12-15). Later in level 1 = level 1, another day. 2 h is the same day
+            // too (2026-12-16), so 2 h + the rest of the day + later in level 1 + level 2 = used: the graph's four parts.
+            "COALESCE(SUM({$used} AND NOT ({$level2}) AND {$sameDay} AND {$secs} < 7200), 0) AS used_2h",
             "COALESCE(SUM({$used} AND NOT ({$level2}) AND {$sameDay}), 0) AS used_same_day",
             "COALESCE(SUM({$used} AND NOT ({$level2}) AND NOT ({$sameDay})), 0) AS used_level1",
             "COALESCE(SUM({$used} AND {$level2}), 0) AS used_level2",
@@ -338,6 +341,7 @@ class CashBackController extends Controller
             'vend_id' => $vendId,
             'rail' => $rail,
             'source' => $this->source($request),
+            'operators' => $this->operatorIds($request),
             'total' => $total,
             'machines' => $machines,
             'days' => $days,
@@ -373,7 +377,7 @@ class CashBackController extends Controller
         [$from, $to] = $this->dateRange($request);
         $vendId = (int) $request->input('vend_id') ?: null;
         $rail = in_array($request->input('rail'), self::RAILS, true) ? $request->input('rail') : null;
-        $ids = OperatorScope::current();
+        $ids = $this->operatorIds($request);
 
         return DB::table('cash_backs as cb')
             ->leftJoin('vend_transactions as rvt', 'rvt.id', '=', 'cb.redeemed_vend_transaction_id')
@@ -384,6 +388,26 @@ class CashBackController extends Controller
             ->when($vendId, fn ($q) => $q->where('cb.vend_id', $vendId))
             ->when($rail, fn ($q) => $q->where('cb.pay_rail', $rail))
             ->where('cb.source', $this->source($request));
+    }
+
+    /**
+     * The Operator filter of Results and Codes (Brian, 2026-12-16), always inside the viewer's ceiling. Not sent = the
+     * default every Operator filter opens with: the viewer's own operator, plus OperatorScope's default list for an
+     * HIPL viewer. `all` = every operator the viewer may see.
+     *
+     * @return array<int, int>
+     */
+    private function operatorIds(Request $request): array
+    {
+        if ($request->has('operators')) {
+            return OperatorScope::narrow($request->input('operators'));
+        }
+        $ceiling = OperatorScope::current();
+        $own = (int) auth()->user()?->operator_id;
+        $isHipl = $own && Operator::withoutGlobalScopes()->whereKey($own)->value('code') === OperatorScope::PARENT_CODE;
+        $default = $isHipl ? array_merge([$own], OperatorScope::defaultFilterIds()) : [$own];
+
+        return array_values(array_intersect($ceiling, $default)) ?: $ceiling;
     }
 
     /** The pay rails a code is earned on, for the "Paid by" filter (cash: keypad only). */

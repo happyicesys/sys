@@ -43,6 +43,10 @@
           <div class="col-span-2 sm:col-span-1">
             <DatePicker v-model="range.to" :minDate="range.from || undefined" :clearable="false">{{ $t('To') }}</DatePicker>
           </div>
+          <!-- Operator (Brian, 2026-12-16): opens on the usual default, as every Operator filter does. -->
+          <div class="col-span-2 sm:w-80">
+            <OperatorFilter v-model="pickedOperators" />
+          </div>
           <div class="col-span-2 sm:w-72">
             <label class="block text-sm font-medium text-gray-700">{{ $t('Machine') }}</label>
             <MultiSelect v-model="pickedMachine" :options="machines" mode="single" valueProp="id" label="label" :canClear="true"
@@ -496,6 +500,7 @@ import MachineIdLink from '@/Components/MachineIdLink.vue';
 import Modal from '@/Components/Modal.vue';
 import axios from 'axios';
 import MultiSelect from '@/Components/MultiSelect.vue';
+import OperatorFilter from '@/Components/OperatorFilter.vue';
 import Paginator from '@/Components/Paginator.vue';
 import TableHead from '@/Components/TableHead.vue';
 import { CheckIcon, MagnifyingGlassIcon, PauseIcon, PlayIcon } from '@heroicons/vue/20/solid';
@@ -680,6 +685,14 @@ function setSource(key) {
 }
 const railLabel = (r) => (r === 'card' ? t('Card') : (r === 'cash' ? t('Cash') : t('QR')))
 const pickedMachine = ref(props.machines.find(m => m.id === props.results.vend_id) ?? null)
+// The operators in force, as the server applied them (its default when the address names none).
+const operatorObjects = (ids) => (ids ?? []).map(id => (usePage().props.operatorFilterOptions ?? []).find(o => o.id === id)).filter(Boolean)
+const pickedOperators = ref(operatorObjects(props.filters.operators))
+// Nothing picked, or "All" = every operator the viewer may see.
+const operatorParam = () => {
+  const ids = pickedOperators.value.map(o => o?.id)
+  return ids.length === 0 || ids.includes('all') ? 'all' : ids
+}
 const rt = computed(() => props.results.total ?? {})
 
 // By machine: sorted by a heading (client-side), the first rows only until "Show all".
@@ -745,6 +758,7 @@ async function openBucket(p) {
       vend_id: props.results.vend_id || undefined,
       rail: props.results.rail || undefined,
       source: props.results.source || undefined,
+      operators: props.results.operators?.length ? props.results.operators : 'all',
     } })
     if (mine !== detailRequest) return
     Object.assign(detail, { total: data.total, codes: data.codes })
@@ -777,6 +791,7 @@ function query(extra = {}) {
     vend_id: pickedMachine.value?.id || undefined,
     rail: range.value.rail || undefined,
     source: source.value === 'keypad' ? 'keypad' : undefined,
+    operators: operatorParam(),
     ...extra,
   }
 }
@@ -792,7 +807,11 @@ function resetFilters() {
   pickedMachine.value = null
   router.get('/cash-backs', { tab: tab.value, source: source.value === 'keypad' ? 'keypad' : undefined }, {
     preserveState: true, preserveScroll: true, only: ['results', 'codes', 'filters', 'summary'],
-    onSuccess: () => { range.value.from = props.results.from; range.value.to = props.results.to },
+    onSuccess: () => {
+      range.value.from = props.results.from
+      range.value.to = props.results.to
+      pickedOperators.value = operatorObjects(props.filters.operators)
+    },
   })
 }
 
