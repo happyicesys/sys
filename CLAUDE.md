@@ -1380,7 +1380,8 @@ one per operator (an HIPL row covers the group), `cash_backs` one code per earni
   fragments as the figures (`fragments()` / `bucketSql()`), so a pill lists exactly what it counts; newest 200; each code
   followed by primary key only (code → `redeemed_vend_transaction_id` → that sale's `meta_json.cash_back.earned.id` →
   next code, up to 5 codes; `cash_backs.vend_transaction_id` has no index, never walk by it), codes read within the
-  viewer's operators. A new pill = a bucket in `BUCKETS` + `bucketSql` + the page's `pills`. Each visit box follows the
+  viewer's operators. A new pill = a bucket in `BUCKETS` + `bucketSql` + the page's `pills`. Pills (Brian 2026-12-15):
+  within 2 h, the same day (calendar day, app local time; was 12 h + 24 h), later in level 1 (= level 1, another day), level 2. Each visit box follows the
   Sales Transactions order (time, order, machine · full site, paid, code used, code given) and ends with what the sale
   sold: photo × qty per product (a basket = its item rows grouped, a single sale its own product; "n failed" = machine
   fault only, 99 is not), products read through the viewer's product scope.
