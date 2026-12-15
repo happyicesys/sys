@@ -28,6 +28,8 @@ class SyncFeatureApkSetting implements ShouldQueue
         'isEnableSoftKeyboardCreditCardPay' => 'is_enable_soft_keyboard_credit_card_pay',
         'isEnableSoftKeyboardHidPay' => 'is_enable_soft_keyboard_hid_pay',
         'hasDisplayScreen' => 'has_display_screen',
+        // Big board 334+: the most items per purchase it applies (0 = no limit), its own tick-box or ConnectVend's.
+        'cartLimit' => 'apk_cart_limit',
     ];
 
     protected $input;

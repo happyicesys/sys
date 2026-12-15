@@ -611,6 +611,10 @@ Route::middleware(['auth', 'cors'])->group(function () {
             ->middleware('can:read operators');
         Route::post('/{id}/payment-menu/push', [OperatorController::class, 'pushPaymentMenu'])->name('operators.payment-menu.push')
             ->middleware('can:update operators');
+        Route::post('/{id}/payment-menu/qr', [OperatorController::class, 'setMachineQrOff'])->name('operators.payment-menu.qr')
+            ->middleware('can:update operators');
+        Route::post('/{id}/payment-menu/controls', [OperatorController::class, 'setMachineControls'])->name('operators.payment-menu.controls')
+            ->middleware('can:update operators');
         Route::get('/{id}/freezer-passcode', [OperatorController::class, 'freezerPasscode'])->name('operators.freezer-passcode')
             ->middleware('can:read operators');
         Route::post('/{id}/freezer-passcode', [OperatorController::class, 'setFreezerPasscode'])->name('operators.freezer-passcode.set')

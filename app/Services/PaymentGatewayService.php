@@ -8,6 +8,7 @@ use App\Models\PaymentGateways\Fiuu;
 use App\Models\PaymentGateways\Midtrans;
 use App\Models\PaymentGateways\Omise;
 use App\Models\Vend;
+use App\Services\Payment\OperatorPaymentMenu;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
@@ -206,6 +207,12 @@ class PaymentGatewayService
      */
     public function createPaymentRequest(Vend $vend, $params): array
     {
+        // QR switched off for the operator's machines (Operator → Edit, Brian 2026-12-15): a board still holding an old
+        // wallet list gets no code. Refunds of earlier QR sales do not come through here, so they still work.
+        if ($vend->operator_id && app(OperatorPaymentMenu::class)->machineQrOff((int) $vend->operator_id)) {
+            $this->errorService->throwErrorWithMqtt('QR payment is switched off for this operator', $vend);
+        }
+
         $paymentGateway = $this->getOperatorPaymentGateway($vend);
         $operatorPaymentGateway = $paymentGateway->getOperatorPaymentGateway();
         if (! $params['amount']) {

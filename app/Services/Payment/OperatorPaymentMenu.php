@@ -67,7 +67,7 @@ class OperatorPaymentMenu
         // PaymentGatewayService ("Payment Gateway is not set within operator"). Serving it wallets put a QR button on
         // the screen that never produced a code. From app 322 (Brian, 2026-10-31) a board offers QR only when this list
         // is not empty, so an empty answer is what takes the dead button away.
-        if ($operatorId !== null && ! $this->operatorTakesQr($operatorId)) {
+        if ($operatorId !== null && (! $this->operatorTakesQr($operatorId) || $this->machineQrOff($operatorId))) {
             return [];
         }
 
@@ -143,6 +143,85 @@ class OperatorPaymentMenu
             ->exists();
     }
 
+    /**
+     * QR switched off for the operator's machines (`operators.is_machine_qr_off`, Operator → Edit, Brian 2026-12-15:
+     * Enterprise Singapore's machines take HID cards only). Its machines are served an empty menu, which app 323+ takes
+     * as "no QR" (the machine's own menu URL always replaces the list, empty included), and no QR is created for it
+     * (PaymentGatewayService). Never throws: a board must not lose its menu over this read.
+     */
+    public function machineQrOff(int $operatorId): bool
+    {
+        try {
+            return (bool) DB::table('operators')->where('id', $operatorId)->value('is_machine_qr_off');
+        } catch (\Throwable $e) {
+            Log::warning('machine QR switch not read', ['operator_id' => $operatorId, 'error' => $e->getMessage()]);
+
+            return false;
+        }
+    }
+
+    /** Switch QR off (or back on) for all of an operator's machines; they re-read their menu at once (app 321+). */
+    public function setMachineQrOff(Operator $operator, bool $off): void
+    {
+        // forceFill: the column is not fillable, so the operator form (mass-assigned from several screens) can never
+        // write it. A model save, so UserLogger records who changed it.
+        $operator->forceFill(['is_machine_qr_off' => $off])->save();
+
+        OptionCacheBuster::forgetOperatorPaymentMenu($operator->id);
+        PushPaymentMenu::schedule($operator->id);
+    }
+
+    public const HID_ON = 'on';
+
+    public const HID_OFF = 'off';
+
+    public const CART_LIMIT_MAX = 10;
+
+    /**
+     * HID card payment and items per purchase as ConnectVend sets them for the operator's machines (Brian, 2026-12-15).
+     * `hid` null / `cart_limit` null = each machine's own Setting page decides (the default, and always on an app below
+     * `payment.machine_controls_min_vending_apk`). cart_limit 0 = no limit. Never throws: /parameters must not fail.
+     *
+     * @return array{hid: ?string, cart_limit: ?int}
+     */
+    public function machineControls(int $operatorId): array
+    {
+        try {
+            $row = DB::table('operators')->where('id', $operatorId)->first(['machine_hid_pay', 'machine_cart_limit']);
+        } catch (\Throwable $e) {
+            Log::warning('machine payment controls not read', ['operator_id' => $operatorId, 'error' => $e->getMessage()]);
+            $row = null;
+        }
+        $hid = $row?->machine_hid_pay;
+
+        return [
+            'hid' => in_array($hid, [self::HID_ON, self::HID_OFF], true) ? $hid : null,
+            'cart_limit' => $row?->machine_cart_limit === null ? null : (int) $row->machine_cart_limit,
+        ];
+    }
+
+    /**
+     * Set HID / items per purchase for all of an operator's machines; the ones on an app that applies them re-read
+     * their settings, paced. Machines below that app are left alone: their own Setting page still decides.
+     */
+    public function setMachineControls(Operator $operator, ?string $hid, ?int $cartLimit): void
+    {
+        $operator->forceFill(['machine_hid_pay' => $hid, 'machine_cart_limit' => $cartLimit])->save();
+
+        $min = (int) config('payment.machine_controls_min_vending_apk', 334);
+        $vendIds = Vend::withoutGlobalScopes()
+            ->where('operator_id', $operator->id)
+            ->where('machine_type', Vend::MACHINE_TYPE_VENDING_MACHINE)
+            ->where(fn ($q) => $q->where('is_active', true)->orWhere('is_testing', true))
+            ->get(['id', 'machine_type', 'apk_version_code', 'apk_ver_json', 'apk_checked_in_at'])
+            ->filter(fn (Vend $vend) => $vend->reportedApkVersionDetail()->code >= $min)
+            ->pluck('id');
+
+        if ($vendIds->isNotEmpty()) {
+            app(\App\Services\Vend\MachineNudgePacer::class)->schedule($vendIds, \App\Services\Vend\MachineNudgePacer::SETTINGS);
+        }
+    }
+
     /** What identifies one exact menu reply: the same JSON a machine receives. */
     public static function fingerprint(array $menu): string
     {
@@ -183,11 +262,22 @@ class OperatorPaymentMenu
         }
         $variant = $parts[2] ?? null;
         $operatorId = $variant === null ? (int) $vend->operator_id : null;
+        // QR switched off empties the menu on a variant URL too (getPaymentMerchantsApi). Read once per operator when
+        // a caller lists many machines.
+        $qrOffKey = 'qr-off|'.(int) $vend->operator_id;
+        if ($expected !== null && array_key_exists($qrOffKey, $expected)) {
+            $qrOff = $expected[$qrOffKey];
+        } else {
+            $qrOff = $vend->operator_id && $this->machineQrOff((int) $vend->operator_id);
+            if ($expected !== null) {
+                $expected[$qrOffKey] = $qrOff;
+            }
+        }
         // Every machine of one operator on one path is served the same menu, so a caller listing many machines
         // passes $expected and each fingerprint is worked out once, not per machine (audit ACC-02).
-        $key = $vend->payment_menu_path.'|'.$operatorId;
+        $key = $vend->payment_menu_path.'|'.$operatorId.'|'.($qrOff ? 'off' : 'on');
         if ($expected === null || ! array_key_exists($key, $expected)) {
-            $fingerprint = self::fingerprint($this->menu($parts[0], $parts[1], $variant, $operatorId));
+            $fingerprint = self::fingerprint($qrOff ? [] : $this->menu($parts[0], $parts[1], $variant, $operatorId));
             if ($expected !== null) {
                 $expected[$key] = $fingerprint;
             }
@@ -220,6 +310,13 @@ class OperatorPaymentMenu
                     'site' => $vend->customer?->name,
                     'apk_version' => $vend->reportedApkVersion() ?: null,
                     'instant' => PushPaymentMenu::supports($vend),
+                    // What the machine reports it offers (FEATUREAPKSETTING), and whether ConnectVend's HID / items
+                    // per purchase reach it (app 334+); below that its own Setting page decides.
+                    'hid' => $vend->is_enable_soft_keyboard_hid_pay === null ? null : (bool) $vend->is_enable_soft_keyboard_hid_pay,
+                    'card' => $vend->is_enable_soft_keyboard_credit_card_pay === null ? null : (bool) $vend->is_enable_soft_keyboard_credit_card_pay,
+                    'cash' => $vend->is_enable_soft_keyboard_cash_pay === null ? null : (bool) $vend->is_enable_soft_keyboard_cash_pay,
+                    'cart_limit' => $vend->apk_cart_limit === null ? null : (int) $vend->apk_cart_limit,
+                    'controls_apply' => $vend->reportedApkVersionDetail()->code >= (int) config('payment.machine_controls_min_vending_apk', 334),
                     'state' => $this->deliveryState($vend, $expected),
                     'fetched_at' => $vend->payment_menu_fetched_at ? Carbon::parse($vend->payment_menu_fetched_at)->toIso8601String() : null,
                     'pushed_at' => $vend->payment_menu_pushed_at ? Carbon::parse($vend->payment_menu_pushed_at)->toIso8601String() : null,

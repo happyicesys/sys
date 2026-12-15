@@ -588,6 +588,7 @@ class Vend extends Model
         'is_enable_soft_keyboard_cash_pay',
         'is_enable_soft_keyboard_credit_card_pay',
         'is_enable_soft_keyboard_hid_pay',
+        'apk_cart_limit',
         'has_display_screen',
         'key_id',
         'last_ip_address',

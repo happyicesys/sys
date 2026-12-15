@@ -366,7 +366,10 @@ class PaymentController extends Controller
         $machine = $operatorMenu->machine(request()->query('machineID'));
         $operatorId = $menuVariant === null && $machine?->operator_id ? (int) $machine->operator_id : null;
 
-        $dataArr = $operatorMenu->menu($countryCode, $paymentGatewayName, $menuVariant, $operatorId);
+        // QR switched off for the machine's operator (Operator → Edit): no wallets, whatever URL tail it carries.
+        $dataArr = $machine?->operator_id && $operatorMenu->machineQrOff((int) $machine->operator_id)
+            ? []
+            : $operatorMenu->menu($countryCode, $paymentGatewayName, $menuVariant, $operatorId);
 
         // The machine's own fetch is the proof it holds this menu (Operator → Edit shows up to date / waiting).
         if ($machine) {

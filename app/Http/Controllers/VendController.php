@@ -4159,6 +4159,19 @@ class VendController extends Controller
             })->values(),
         ];
 
+        // HID card payment / items per purchase set from ConnectVend for the machine's operator (Operator → Edit,
+        // Brian 2026-12-15). Sent only when set: big board 334+ then follows it over its own Setting page; an older app
+        // ignores both keys, so its own tick-boxes keep deciding there.
+        if ($vend->operator_id) {
+            $controls = app(\App\Services\Payment\OperatorPaymentMenu::class)->machineControls((int) $vend->operator_id);
+            if ($controls['hid'] !== null) {
+                $data['serverHidPay'] = $controls['hid'] === \App\Services\Payment\OperatorPaymentMenu::HID_ON ? 'true' : 'false';
+            }
+            if ($controls['cart_limit'] !== null) {
+                $data['serverCartLimit'] = (string) $controls['cart_limit'];
+            }
+        }
+
         if (! $apkVer && $vend->apk_ver_json && isset($vend->apk_ver_json['apkver'])) {
             $apkVer = $vend->apk_ver_json['apkver'];
         }

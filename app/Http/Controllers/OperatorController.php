@@ -305,6 +305,9 @@ class OperatorController extends Controller
             'hasSmartFreezer' => $operator !== null && app(FreezerPasscodes::class)->operatorHasFreezer((int) $operator->id),
             'paymentMenus' => fn () => $operator ? app(OperatorPaymentMenu::class)->tableFor($operator) : [],
             'paymentMenuMachines' => fn () => $operator ? app(OperatorPaymentMenu::class)->machinesFor($operator) : [],
+            'machineQrOff' => fn () => $operator ? app(OperatorPaymentMenu::class)->machineQrOff((int) $operator->id) : false,
+            'machineControls' => fn () => $operator ? app(OperatorPaymentMenu::class)->machineControls((int) $operator->id) : ['hid' => null, 'cart_limit' => null],
+            'machineControlsMinApk' => (int) config('payment.machine_controls_min_vending_apk', 334),
             'timezones' => $timezones,
             // withoutGlobalScope(ProductAccessProductScope): an admin who is
             // themselves product-restricted must still be able to grant the
@@ -423,6 +426,45 @@ class OperatorController extends Controller
 
         return response()->json([
             'paymentMenus' => $menu->tableFor($operator),
+            'paymentMenuMachines' => $menu->machinesFor($operator),
+        ]);
+    }
+
+    /**
+     * Operator → Edit → Machine Payment Menu: QR off (or back on) for all of the operator's machines (Brian,
+     * 2026-12-15: Enterprise Singapore is HID card only). Saved at once, apart from the operator form.
+     */
+    public function setMachineQrOff(Request $request, $operatorId, OperatorPaymentMenu $menu)
+    {
+        $operator = $this->paymentMenuOperator($operatorId);
+        $validated = $request->validate(['off' => ['required', 'boolean']]);
+        $menu->setMachineQrOff($operator, (bool) $validated['off']);
+
+        return response()->json([
+            'machineQrOff' => $menu->machineQrOff((int) $operator->id),
+            'paymentMenuMachines' => $menu->machinesFor($operator),
+        ]);
+    }
+
+    /**
+     * Operator → Edit → Machine Payment Menu: HID card payment and items per purchase for all of the operator's machines
+     * (Brian, 2026-12-15). Applied by big board 334+; a machine below it keeps its own Setting page tick-boxes.
+     */
+    public function setMachineControls(Request $request, $operatorId, OperatorPaymentMenu $menu)
+    {
+        $operator = $this->paymentMenuOperator($operatorId);
+        $validated = $request->validate([
+            'hid' => ['nullable', 'in:'.OperatorPaymentMenu::HID_ON.','.OperatorPaymentMenu::HID_OFF],
+            'cart_limit' => ['nullable', 'integer', 'min:0', 'max:'.OperatorPaymentMenu::CART_LIMIT_MAX],
+        ]);
+        $menu->setMachineControls(
+            $operator,
+            $validated['hid'] ?? null,
+            isset($validated['cart_limit']) ? (int) $validated['cart_limit'] : null,
+        );
+
+        return response()->json([
+            'machineControls' => $menu->machineControls((int) $operator->id),
             'paymentMenuMachines' => $menu->machinesFor($operator),
         ]);
     }

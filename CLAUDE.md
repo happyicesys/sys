@@ -1255,8 +1255,10 @@ were hidden). Now:
   PaymentMethod / PaymentGateway / PaymentMerchant save queues it for every operator (`OptionCacheBuster`).
   It is debounced 10 s, like `PushMappingMenuSync`. It sends the bare `PAYMENTMENU` frame
   (`VendJobService::nudgePaymentMenuToVend`) to active or testing big-board vending machines on app ≥
-  `payment.menu_push_min_vending_apk` (321). Big-board 321+ re-reads only its wallet list, on a background thread,
-  and keeps the old list if the reply is empty or fails. Older apps, small boards and freezers just log the frame
+  `payment.menu_push_min_vending_apk` (321). Big-board 321+ re-reads only its wallet list, on a background thread.
+  A failed read keeps the old list; from 323 an EMPTY answer to the machine's own URL (`?machineID=`) replaces it
+  (`PaymentMethodUtils.replaces()`: empty = this machine takes no QR); 321–322 kept the old list on an empty answer
+  too. Older apps, small boards and freezers just log the frame
   and update at their next start, so they are not sent it. `PAYMENT_MENU_PUSH=false` turns the push off.
 - **Proof.** The machine's own fetch (`?machineID=`) is the proof, written by `OperatorPaymentMenu::recordFetch`:
   `vends.payment_menu_fetched_at` / `_hash` (md5 of the exact reply) / `_path` (`SG/omise[/variant]`), plus
@@ -1269,6 +1271,29 @@ were hidden). Now:
 - **mqtt-config dependency.** The tracking only sees a machine whose mqtt-config URL carries `machineID`.
 
 Regression coverage: `tests/Feature/PaymentMenuPushTest.php`.
+
+**QR off for a whole operator** (Brian, 2026-12-15: Enterprise Singapore (HIESG) is HID card only, yet its machines
+showed QR because the operator holds Omise keys; 2642 took five PayNow sales 11-05 → 12-14). The "QR payment on
+machines" On / Off switch at the top of Machine Payment Menu (`operators.is_machine_qr_off`, not fillable, saved at once
+by `POST /operators/{id}/payment-menu/qr`, `update operators`) is separate from the per-method switches, because
+everything switched off there falls back to the normal menu on purpose. Off: `OperatorPaymentMenu::machineQrOff()` makes
+the machine's menu `[]` on every URL, variant tails included (`PaymentController::getPaymentMerchantsApi`), the switch
+queues `PushPaymentMenu`, app 323+ then offers no QR (a machine with HID alone goes straight to the HID card step), and
+`PaymentGatewayService::createPaymentRequest` refuses a QR for that operator. Refunds of earlier QR sales do not go
+through that path, so they still work. Keep the Omise keys: removing them would also take QR away but breaks those refunds.
+Regression coverage: `tests/Feature/OperatorMachineQrOffTest.php`.
+
+**HID card payment and items per purchase from ConnectVend** (Brian, 2026-12-15, same operator: "for those not on 334,
+the machine itself must still control it"). Two dropdowns beside the QR switch, saved at once by `POST
+/operators/{id}/payment-menu/controls` (`operators.machine_hid_pay` NULL / on / off, `operators.machine_cart_limit` NULL /
+0 = no limit / 1–10; neither fillable). NULL = "Machine decides", the default: nothing is sent and every machine keeps
+its own Setting page tick-boxes. A value goes out on `/parameters` as `serverHidPay` / `serverCartLimit`, which big board
+**334+** follows (`MachineControls` in the APK, stored apart from the ticks so "Machine decides" hands them back) and
+older apps ignore; a save nudges only 334+ boards (`payment.machine_controls_min_vending_apk`, paced `settings`). 334
+reports the limit in force as FEATUREAPKSETTING `cartLimit` → `vends.apk_cart_limit`. The machine list shows each
+machine's HID and limit, "Set on the machine (app below 334)" where ConnectVend cannot reach, and "No way to pay on the
+screen" when QR is off and a machine offers no HID, card or cash. Regression coverage:
+`tests/Feature/OperatorMachineControlsTest.php`.
 
 ## Next-visit vouchers: bought after a full-price sale, kept by phone number
 

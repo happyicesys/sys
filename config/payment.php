@@ -64,4 +64,11 @@ return [
     'menu_push' => (bool) env('PAYMENT_MENU_PUSH', true),
     'menu_push_min_vending_apk' => (int) env('PAYMENT_MENU_PUSH_MIN_VENDING_APK', 321),
 
+    /*
+    | HID card payment and items per purchase set from ConnectVend (Operator → Edit → Machine Payment Menu, Brian
+    | 2026-12-15). The first big-board app that applies `serverHidPay` / `serverCartLimit` from /parameters; a machine
+    | below it keeps its own Setting page tick-boxes and is not asked to re-read for this.
+    */
+    'machine_controls_min_vending_apk' => (int) env('MACHINE_PAYMENT_CONTROLS_MIN_VENDING_APK', 334),
+
 ];

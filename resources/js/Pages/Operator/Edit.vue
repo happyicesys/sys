@@ -414,6 +414,9 @@
               :operator-id="form.id"
               :payment-menus="props.paymentMenus || []"
               :payment-menu-machines="props.paymentMenuMachines || []"
+              :machine-qr-off="!!props.machineQrOff"
+              :machine-controls="props.machineControls || { hid: null, cart_limit: null }"
+              :machine-controls-min-apk="props.machineControlsMinApk || 334"
               :can-edit="permissions.includes('update operators')"
             />
 
@@ -868,6 +871,9 @@ const props = defineProps({
     cashBack: { type: Object, default: null },
     paymentMenus: Array,
     paymentMenuMachines: Array,
+    machineQrOff: Boolean,
+    machineControls: Object,
+    machineControlsMinApk: Number,
     unbindedProducts: [Array, Object],
   })
 

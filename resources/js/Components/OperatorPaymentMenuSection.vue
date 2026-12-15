@@ -23,12 +23,67 @@
       {{ $t('Add a QR payment gateway above to choose its payment options.') }}
     </p>
 
-    <div v-for="menu in menus" :key="menu.gateway_id" class="mt-3">
+    <!-- Brian, 2026-12-15: an operator whose machines take no QR at all (Enterprise Singapore: HID cards only). -->
+    <div v-if="menus.length" class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border px-3 py-2"
+      :class="qrOff ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-white'">
+      <span class="text-sm font-semibold text-gray-900">{{ $t('QR payment on machines') }}</span>
+      <div class="inline-flex rounded-md shadow-sm" role="group">
+        <button
+          type="button"
+          class="px-3 py-1.5 text-xs font-medium border rounded-l-md"
+          :class="!qrOff ? 'bg-green-600 border-green-600 text-white' : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'"
+          :disabled="!canEdit || qrBusy || !qrOff"
+          @click="setQrOff(false)"
+        >
+          {{ $t('On') }}
+        </button>
+        <button
+          type="button"
+          class="px-3 py-1.5 text-xs font-medium border-t border-b border-r rounded-r-md"
+          :class="qrOff ? 'bg-red-600 border-red-600 text-white' : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'"
+          :disabled="!canEdit || qrBusy || qrOff"
+          @click="setQrOff(true)"
+        >
+          {{ $t('Off') }}
+        </button>
+      </div>
+      <span v-if="qrOff" class="text-sm text-red-800">
+        {{ $t('Machines show no QR option: customers pay by card, cash or HID card only. Machines on app 323 or later stop showing QR within a minute.') }}
+      </span>
+    </div>
+
+    <!-- Brian, 2026-12-15: HID card and items per purchase from ConnectVend. App 334+ follows it; older apps keep the
+         machine's own Setting page tick-boxes, so "Machine decides" is the default and never changes a machine. -->
+    <div class="mt-3 rounded-md border border-gray-200 bg-white px-3 py-2">
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <label class="flex items-center gap-2 text-sm">
+          <span class="font-semibold text-gray-900">{{ $t('HID card payment') }}</span>
+          <select v-model="controls.hid" class="rounded-md border-gray-300 py-1 text-sm" :disabled="!canEdit || controlsBusy" @change="saveControls">
+            <option :value="null">{{ $t('Machine decides') }}</option>
+            <option value="on">{{ $t('On') }}</option>
+            <option value="off">{{ $t('Off') }}</option>
+          </select>
+        </label>
+        <label class="flex items-center gap-2 text-sm">
+          <span class="font-semibold text-gray-900">{{ $t('Items per purchase') }}</span>
+          <select v-model="controls.cart_limit" class="rounded-md border-gray-300 py-1 text-sm" :disabled="!canEdit || controlsBusy" @change="saveControls">
+            <option :value="null">{{ $t('Machine decides') }}</option>
+            <option :value="0">{{ $t('No limit') }}</option>
+            <option v-for="n in 10" :key="n" :value="n">{{ $t('At most :count', { count: n }) }}</option>
+          </select>
+        </label>
+      </div>
+      <p class="mt-1 text-xs text-gray-600">
+        {{ $t('Machines on app :version or later follow these. Older machines keep their own Setting page tick-boxes, which still work there.', { version: machineControlsMinApk }) }}
+      </p>
+    </div>
+
+    <div v-for="menu in menus" :key="menu.gateway_id" class="mt-3" :class="qrOff ? 'opacity-50' : ''">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         <span class="font-semibold text-gray-900">{{ menu.gateway }}<template v-if="menu.country"> · {{ menu.country }}</template></span>
-        <span class="text-gray-700">{{ $t('Machines show :count option(s)', { count: menu.shown_count }) }}</span>
+        <span class="text-gray-700">{{ $t('Machines show :count option(s)', { count: qrOff ? 0 : menu.shown_count }) }}</span>
       </div>
-      <p v-if="menu.falls_back" class="mt-1 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+      <p v-if="menu.falls_back && !qrOff" class="mt-1 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
         {{ $t('Every option is switched off, so the machines show the normal menu.') }}
       </p>
 
@@ -72,7 +127,7 @@
                         type="button"
                         class="px-3 py-1.5 text-xs font-medium border rounded-l-md"
                         :class="method.is_shown ? 'bg-green-600 border-green-600 text-white' : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'"
-                        :disabled="!canEdit || busyId === method.id || method.is_shown"
+                        :disabled="!canEdit || qrOff || busyId === method.id || method.is_shown"
                         @click="setShown(method, true)"
                       >
                         {{ $t('Show') }}
@@ -81,7 +136,7 @@
                         type="button"
                         class="px-3 py-1.5 text-xs font-medium border-t border-b border-r rounded-r-md"
                         :class="!method.is_shown ? 'bg-red-600 border-red-600 text-white' : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'"
-                        :disabled="!canEdit || busyId === method.id || !method.is_shown"
+                        :disabled="!canEdit || qrOff || busyId === method.id || !method.is_shown"
                         @click="setShown(method, false)"
                       >
                         {{ $t('No Show') }}
@@ -123,6 +178,8 @@
                 <tr>
                   <th scope="col" class="px-3 py-2 text-left text-sm font-semibold text-gray-900">{{ $t('Machine') }}</th>
                   <th scope="col" class="px-3 py-2 text-center text-sm font-semibold text-gray-900">{{ $t('App') }}</th>
+                  <th scope="col" class="px-3 py-2 text-center text-sm font-semibold text-gray-900">{{ $t('HID') }}</th>
+                  <th scope="col" class="px-3 py-2 text-center text-sm font-semibold text-gray-900">{{ $t('Items per purchase') }}</th>
                   <th scope="col" class="px-3 py-2 text-left text-sm font-semibold text-gray-900">{{ $t('Menu on machine') }}</th>
                   <th scope="col" class="px-3 py-2 text-left text-sm font-semibold text-gray-900">{{ $t('Last fetched') }}</th>
                   <th scope="col" class="px-3 py-2 text-left text-sm font-semibold text-gray-900">{{ $t('Last sent') }}</th>
@@ -135,6 +192,19 @@
                     <span v-if="machine.site" class="text-gray-600"> - {{ machine.site }}</span>
                   </td>
                   <td class="whitespace-nowrap px-3 py-2 text-sm text-center tabular-nums">{{ machine.apk_version || '—' }}</td>
+                  <td class="whitespace-nowrap px-3 py-2 text-sm text-center">
+                    <span v-if="machine.hid === true" class="rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-800">{{ $t('On') }}</span>
+                    <span v-else-if="machine.hid === false" class="rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-600">{{ $t('Off') }}</span>
+                    <span v-else class="text-gray-400">—</span>
+                    <div v-if="noWayToPay(machine)" class="mt-1 text-xs font-medium text-red-700">{{ $t('No way to pay on the screen') }}</div>
+                    <div v-else-if="pendingHid(machine)" class="mt-1 text-xs text-amber-700">{{ $t('Set on the machine (app below :version)', { version: machineControlsMinApk }) }}</div>
+                  </td>
+                  <td class="whitespace-nowrap px-3 py-2 text-sm text-center">
+                    <span v-if="machine.cart_limit === 0">{{ $t('No limit') }}</span>
+                    <span v-else-if="machine.cart_limit">{{ machine.cart_limit }}</span>
+                    <span v-else class="text-gray-400" :title="$t('Reported from app :version', { version: machineControlsMinApk })">—</span>
+                    <div v-if="controls.cart_limit !== null && !machine.controls_apply" class="mt-1 text-xs text-amber-700">{{ $t('Set on the machine (app below :version)', { version: machineControlsMinApk }) }}</div>
+                  </td>
                   <td class="px-3 py-2 text-sm">
                     <span v-if="machine.state === 'current'" class="rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-800">{{ $t('Up to date') }}</span>
                     <template v-else>
@@ -168,7 +238,49 @@ const props = defineProps({
   paymentMenus: { type: Array, default: () => [] },
   paymentMenuMachines: { type: Array, default: () => [] },
   canEdit: { type: Boolean, default: false },
+  machineQrOff: { type: Boolean, default: false },
+  machineControls: { type: Object, default: () => ({ hid: null, cart_limit: null }) },
+  machineControlsMinApk: { type: Number, default: 334 },
 })
+
+const controls = ref({ hid: props.machineControls?.hid ?? null, cart_limit: props.machineControls?.cart_limit ?? null })
+watch(() => props.machineControls, (value) => {
+  controls.value = { hid: value?.hid ?? null, cart_limit: value?.cart_limit ?? null }
+})
+const controlsBusy = ref(false)
+
+/** What the machine will really offer for HID: ConnectVend's choice on app 334+, else its own tick-box. */
+function effectiveHid(machine) {
+  if (machine.controls_apply && controls.value.hid !== null) return controls.value.hid === 'on'
+  return machine.hid
+}
+
+function pendingHid(machine) {
+  return controls.value.hid !== null && !machine.controls_apply && machine.hid !== (controls.value.hid === 'on')
+}
+
+/** QR off, and the machine offers neither HID, card nor cash on its screen: a customer could not pay there. */
+function noWayToPay(machine) {
+  return qrOff.value && effectiveHid(machine) === false && machine.card === false && machine.cash === false
+}
+
+async function saveControls() {
+  if (!props.canEdit) return
+  controlsBusy.value = true
+  error.value = ''
+  try {
+    const { data } = await axios.post(`/operators/${props.operatorId}/payment-menu/controls`, controls.value)
+    controls.value = { hid: data.machineControls?.hid ?? null, cart_limit: data.machineControls?.cart_limit ?? null }
+    machines.value = data.paymentMenuMachines || machines.value
+  } catch (e) {
+    error.value = e?.response?.data?.message || t('Could not save. Please try again.')
+  } finally {
+    controlsBusy.value = false
+  }
+}
+
+const qrOff = ref(props.machineQrOff)
+watch(() => props.machineQrOff, (value) => { qrOff.value = !!value })
 
 const menus = ref([...props.paymentMenus])
 watch(() => props.paymentMenus, (value) => { menus.value = [...(value || [])] })
@@ -248,6 +360,25 @@ const error = ref('')
 
 function formatTime(iso) {
   return moment(iso).format('YYMMDD h:mm a')
+}
+
+const qrBusy = ref(false)
+
+async function setQrOff(off) {
+  if (!props.canEdit) return
+  if (off && !window.confirm(t('Switch QR payment off on every machine of this operator?'))) return
+  qrBusy.value = true
+  error.value = ''
+  try {
+    const { data } = await axios.post(`/operators/${props.operatorId}/payment-menu/qr`, { off })
+    qrOff.value = !!data.machineQrOff
+    machines.value = data.paymentMenuMachines || machines.value
+    startPolling()
+  } catch (e) {
+    error.value = e?.response?.data?.message || t('Could not save. Please try again.')
+  } finally {
+    qrBusy.value = false
+  }
 }
 
 async function setShown(method, show) {
