@@ -825,8 +825,7 @@ class CashBackTest extends TestCase
             ->where('results.total.min_seconds', 1800)
             ->where('results.total.max_seconds', 259200)
             ->where('results.total.used_2h', 1)
-            ->where('results.total.used_12h', 1)
-            ->where('results.total.used_day1', 1)
+            ->where('results.total.used_same_day', 1)
             ->where('results.total.used_level1', 1)
             ->where('results.total.used_level2', 1)
             ->where('results.total.used_same_machine', 2)
@@ -866,20 +865,19 @@ class CashBackTest extends TestCase
             'redeemed_at' => $sg($at), 'redeemed_vend_id' => $vend->id];
 
         $this->code($vend, '2026-12-01 10:00:00', $used('2026-12-01 11:59:59')); // 1 h 59 m 59 s
-        $this->code($vend, '2026-12-02 10:00:00', $used('2026-12-02 12:00:00')); // exactly 2 h: 12 h, not 2 h
-        $this->code($vend, '2026-12-03 10:00:00', $used('2026-12-03 21:59:00')); // 11 h 59 m
-        $this->code($vend, '2026-12-04 10:00:00', $used('2026-12-04 22:00:00')); // exactly 12 h: 24 h only
-        $this->code($vend, '2026-12-05 10:00:00', $used('2026-12-06 11:00:00')); // 25 h: later in level 1
+        $this->code($vend, '2026-12-02 10:00:00', $used('2026-12-02 12:00:00')); // exactly 2 h: same day, not 2 h
+        $this->code($vend, '2026-12-03 00:01:00', $used('2026-12-03 23:59:00')); // ~24 h, still the same day
+        $this->code($vend, '2026-12-04 23:30:00', $used('2026-12-05 00:30:00')); // 1 h but past midnight: 2 h, later in level 1
+        $this->code($vend, '2026-12-05 10:00:00', $used('2026-12-06 09:00:00')); // 23 h, next day: later in level 1
 
         $user = User::factory()->create(['operator_id' => 1]);
         $user->assignRole('admin');
 
         $this->actingAs($user)->get('/cash-backs')->assertOk()->assertInertia(fn ($page) => $page
             ->where('results.total.used_count', 5)
-            ->where('results.total.used_2h', 1)
-            ->where('results.total.used_12h', 3)
-            ->where('results.total.used_day1', 4)
-            ->where('results.total.used_level1', 1)
+            ->where('results.total.used_2h', 2)
+            ->where('results.total.used_same_day', 3)
+            ->where('results.total.used_level1', 2)
             ->where('results.days.0.used_2h', 1)
             ->where('results.days.6.used_2h', 0) // 2026-12-07: no code that day
         );
@@ -1127,16 +1125,19 @@ class CashBackTest extends TestCase
         $this->assertSame([['A', 2, 0], ['B', 1, 1]], array_map(fn ($x) => [$x['code'], $x['qty'], $x['failed']], $p[1]['products']));
         $this->assertSame([], $p[2]['products']);
 
-        // B is the 24 h pill's second code; its own chain starts at S2 and says S2 itself was paid with A.
-        $day = $this->actingAs($user)->getJson('/cash-backs/results/codes?'.http_build_query(['bucket' => 'used_day1'] + $range))->assertOk();
-        $day->assertJsonPath('total', 2);
-        $this->assertSame([strtoupper($b->code), strtoupper($a->code)], array_column($day->json('codes'), 'code'));
+        // B (given 12-01, used 12-02 within 24 h) is not the same day: later in level 1. Its own chain starts at S2 and
+        // says S2 itself was paid with A.
+        $this->actingAs($user)->getJson('/cash-backs/results/codes?'.http_build_query(['bucket' => 'used_same_day'] + $range))
+            ->assertOk()->assertJsonPath('total', 1)->assertJsonPath('codes.0.code', strtoupper($a->code));
+        $day = $this->actingAs($user)->getJson('/cash-backs/results/codes?'.http_build_query(['bucket' => 'used_level1'] + $range))->assertOk();
+        $day->assertJsonPath('total', 1);
+        $this->assertSame([strtoupper($b->code)], array_column($day->json('codes'), 'code'));
         $this->assertSame(strtoupper($a->code), $day->json('codes.0.visits.0.used_code'));
         $this->assertSame(['S2', 'S3'], array_column($day->json('codes.0.visits'), 'order_id'));
 
         // The counts on the page and the lists agree.
         $this->actingAs($user)->get('/cash-backs?'.http_build_query($range))->assertInertia(fn ($page) => $page
-            ->where('results.total.used_2h', 1)->where('results.total.used_day1', 2));
+            ->where('results.total.used_2h', 1)->where('results.total.used_same_day', 1)->where('results.total.used_level1', 1));
 
         $this->actingAs($user)->getJson('/cash-backs/results/codes?bucket=nope')->assertStatus(422);
         $driver = User::factory()->create(['operator_id' => 1]);

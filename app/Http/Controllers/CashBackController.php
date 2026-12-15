@@ -271,7 +271,7 @@ class CashBackController extends Controller
         $at = DB::getPdo()->quote($now->copy()->setTimezone($tz)->format('Y-m-d H:i:s'));
 
         $query = $this->resultsQuery($request);
-        ['used' => $used, 'secs' => $secs, 'level2' => $level2, 'unused' => $unused] = CashBackChains::fragments();
+        ['used' => $used, 'secs' => $secs, 'level2' => $level2, 'unused' => $unused, 'same_day' => $sameDay] = CashBackChains::fragments();
         $select = [
             'COUNT(*) AS given_count',
             'COALESCE(SUM(cb.amount_cents), 0) AS given_cents',
@@ -283,11 +283,11 @@ class CashBackController extends Controller
             "AVG(CASE WHEN {$used} THEN {$secs} END) AS avg_seconds",
             "MIN(CASE WHEN {$used} THEN {$secs} END) AS min_seconds",
             "MAX(CASE WHEN {$used} THEN {$secs} END) AS max_seconds",
-            // 2 h and 12 h count inside the 24 h figure, not beside it (Brian 2026-12-14: how fast a code comes back).
+            // 2 h counts inside the same-day figure, not beside it (Brian 2026-12-14: how fast a code comes back; 12 h and
+            // 24 h became one "same day" pill 2026-12-15). Later in level 1 = level 1, another day.
             "COALESCE(SUM({$used} AND NOT ({$level2}) AND {$secs} < 7200), 0) AS used_2h",
-            "COALESCE(SUM({$used} AND NOT ({$level2}) AND {$secs} < 43200), 0) AS used_12h",
-            "COALESCE(SUM({$used} AND NOT ({$level2}) AND {$secs} < 86400), 0) AS used_day1",
-            "COALESCE(SUM({$used} AND NOT ({$level2}) AND {$secs} >= 86400), 0) AS used_level1",
+            "COALESCE(SUM({$used} AND NOT ({$level2}) AND {$sameDay}), 0) AS used_same_day",
+            "COALESCE(SUM({$used} AND NOT ({$level2}) AND NOT ({$sameDay})), 0) AS used_level1",
             "COALESCE(SUM({$used} AND {$level2}), 0) AS used_level2",
             "COALESCE(SUM({$used} AND cb.redeemed_vend_id = cb.vend_id), 0) AS used_same_machine",
             "COALESCE(SUM({$unused} AND cb.expires_at > {$at}), 0) AS open_count",
@@ -435,7 +435,7 @@ class CashBackController extends Controller
         return [
             'given_count' => 0, 'given_cents' => 0, 'earning_sales_cents' => 0, 'used_count' => 0, 'used_cents' => 0,
             'forfeited_cents' => 0, 'return_spend_cents' => 0, 'avg_seconds' => null, 'min_seconds' => null,
-            'max_seconds' => null, 'used_2h' => 0, 'used_12h' => 0, 'used_day1' => 0, 'used_level1' => 0, 'used_level2' => 0, 'used_same_machine' => 0,
+            'max_seconds' => null, 'used_2h' => 0, 'used_same_day' => 0, 'used_level1' => 0, 'used_level2' => 0, 'used_same_machine' => 0,
             'open_count' => 0, 'open_cents' => 0, 'expired_count' => 0, 'expired_cents' => 0, 'take_up_pct' => null,
         ];
     }

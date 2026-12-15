@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 class CashBackChains
 {
     /** The pills, by the request's `bucket`. Each is the same condition the Results figures count with. */
-    public const BUCKETS = ['used', 'used_2h', 'used_12h', 'used_day1', 'used_level1', 'used_level2', 'used_same_machine', 'expired', 'open'];
+    public const BUCKETS = ['used', 'used_2h', 'used_same_day', 'used_level1', 'used_level2', 'used_same_machine', 'expired', 'open'];
 
     /** Codes listed per pill: the newest first; the total says how many more there are. */
     public const MAX_CODES = 200;
@@ -38,6 +38,8 @@ class CashBackChains
         return [
             'used' => 'cb.redeemed_at IS NOT NULL AND cb.used_cents > 0',
             'secs' => 'TIMESTAMPDIFF(SECOND, cb.earned_at, cb.redeemed_at)',
+            // Both times are the app's local wall time, so the calendar day is the date part (Brian 2026-12-15).
+            'same_day' => 'DATE(cb.redeemed_at) = DATE(cb.earned_at)',
             'level2' => 'cb.tier1_until IS NOT NULL AND cb.redeemed_at > cb.tier1_until',
             'unused' => "cb.status IN ('active', 'reserved') AND cb.balance_cents > 0",
         ];
@@ -46,14 +48,13 @@ class CashBackChains
     /** @param  string  $at  the current moment, already quoted for SQL */
     public static function bucketSql(string $bucket, string $at): string
     {
-        ['used' => $used, 'secs' => $secs, 'level2' => $level2, 'unused' => $unused] = self::fragments();
+        ['used' => $used, 'secs' => $secs, 'level2' => $level2, 'unused' => $unused, 'same_day' => $sameDay] = self::fragments();
 
         return match ($bucket) {
             'used' => "({$used})",
             'used_2h' => "({$used} AND NOT ({$level2}) AND {$secs} < 7200)",
-            'used_12h' => "({$used} AND NOT ({$level2}) AND {$secs} < 43200)",
-            'used_day1' => "({$used} AND NOT ({$level2}) AND {$secs} < 86400)",
-            'used_level1' => "({$used} AND NOT ({$level2}) AND {$secs} >= 86400)",
+            'used_same_day' => "({$used} AND NOT ({$level2}) AND {$sameDay})",
+            'used_level1' => "({$used} AND NOT ({$level2}) AND NOT ({$sameDay}))",
             'used_level2' => "({$used} AND {$level2})",
             'used_same_machine' => "({$used} AND cb.redeemed_vend_id = cb.vend_id)",
             'expired' => "({$unused} AND cb.expires_at <= {$at})",

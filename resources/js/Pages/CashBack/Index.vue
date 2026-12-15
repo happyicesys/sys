@@ -723,8 +723,7 @@ function pickMachine(vendId) {
 // The pills under "1. From the sale that gave the code to the sale that used it"; each opens its codes.
 const pills = computed(() => [
   { bucket: 'used_2h', label: t('Used within 2 h'), count: rt.value.used_2h, green: true },
-  { bucket: 'used_12h', label: t('Used within 12 h'), count: rt.value.used_12h, green: true },
-  { bucket: 'used_day1', label: t('Used within 24 h'), count: rt.value.used_day1, green: true },
+  { bucket: 'used_same_day', label: t('Used the same day'), count: rt.value.used_same_day, green: true },
   { bucket: 'used_level1', label: t('Used later in level 1'), count: rt.value.used_level1 },
   { bucket: 'used_level2', label: t('Used in level 2'), count: rt.value.used_level2 },
   { bucket: 'expired', label: t('Expired unused'), count: rt.value.expired_count },
