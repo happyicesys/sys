@@ -865,6 +865,17 @@ class VendTransaction extends Model
             ->when($request->refund_request, function ($query, $search) {
                 $query->where('vend_transactions.refund_request_reference', 'LIKE', "%{$search}%");
             })
+            // "Cash Back?" (Brian 2026-12-15): a sale that gave a code (`meta_json.cash_back.earned`, voided ones too),
+            // one where a code was keyed in (`.spent`), either, or neither. Same keys the Cash Back box on the row reads.
+            ->when($request->cash_back, function ($query, $search) {
+                match ($search) {
+                    'earned' => $query->whereNotNull('vend_transactions.meta_json->cash_back->earned'),
+                    'spent' => $query->whereNotNull('vend_transactions.meta_json->cash_back->spent'),
+                    'any' => $query->whereNotNull('vend_transactions.meta_json->cash_back'),
+                    'none' => $query->whereNull('vend_transactions.meta_json->cash_back'),
+                    default => null,
+                };
+            })
             ->when($request->is_voucher, function ($query, $search) {
                 if ($search != 'all') {
                     if ($search == 'true') {

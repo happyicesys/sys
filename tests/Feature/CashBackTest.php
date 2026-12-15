@@ -1048,4 +1048,110 @@ class CashBackTest extends TestCase
         $this->assertSame(8, strlen($code));
         $this->assertFalse(CashBackCode::isVoucherClash($code));
     }
+
+    /** A sale row carrying the Cash Back part of its meta, as CashBackSales writes it. */
+    private function cbSale(Vend $vend, string $orderId, int $cents, array $cashBack): VendTransaction
+    {
+        return tap((new VendTransaction)->forceFill([
+            'order_id' => $orderId, 'vend_id' => $vend->id, 'operator_id' => $vend->operator_id,
+            'transaction_datetime' => now(), 'amount' => $cents, 'qty' => 1, 'vend_channel_id' => 0, 'gst_vat_rate' => 0,
+            'meta_json' => ['cash_back' => $cashBack],
+        ]))->save();
+    }
+
+    public function test_a_pill_opens_its_codes_each_followed_along_the_sales_it_led_to(): void
+    {
+        $this->operator(1, 'HIPL');
+        $this->operator(2, 'OTHER');
+        $this->seed(RolePermissionSyncSeeder::class);
+        $this->campaign();
+        $vend = $this->vending(2245);
+        $other = $this->vending(2599);
+        $sg = fn (string $at) => Carbon::parse($at, 'Asia/Singapore');
+
+        // S1 gave A; A used 30 min later on S2, which gave B; B used the next morning on S3 (other machine), which gave C.
+        $s1 = $this->cbSale($vend, 'S1', 2000, []);
+        $a = $this->code($vend, '2026-12-01 10:00:00', ['order_id' => 'S1', 'vend_transaction_id' => $s1->id]);
+        $s2 = $this->cbSale($vend, 'S2', 1840, []);
+        $b = $this->code($vend, '2026-12-01 10:30:00', ['order_id' => 'S2', 'vend_transaction_id' => $s2->id, 'amount_cents' => 150]);
+        $s3 = $this->cbSale($other, 'S3', 1600, []);
+        $c = $this->code($other, '2026-12-02 09:00:00', ['order_id' => 'S3', 'vend_transaction_id' => $s3->id, 'amount_cents' => 120]);
+        $a->forceFill(['status' => 'redeemed', 'balance_cents' => 0, 'used_cents' => 160, 'redeemed_at' => $sg('2026-12-01 10:30:00'),
+            'redeemed_vend_id' => $vend->id, 'redeemed_order_id' => 'S2', 'redeemed_vend_transaction_id' => $s2->id])->save();
+        $b->forceFill(['status' => 'redeemed', 'balance_cents' => 0, 'used_cents' => 150, 'redeemed_at' => $sg('2026-12-02 09:00:00'),
+            'redeemed_vend_id' => $other->id, 'redeemed_order_id' => 'S3', 'redeemed_vend_transaction_id' => $s3->id])->save();
+        $s2->forceFill(['meta_json' => ['cash_back' => ['spent' => ['id' => $a->id, 'code' => $a->code, 'used' => 160],
+            'earned' => ['id' => $b->id, 'code' => $b->code, 'cents' => 150, 'status' => 'redeemed']]]])->save();
+        $s3->forceFill(['meta_json' => ['cash_back' => ['spent' => ['id' => $b->id, 'code' => $b->code, 'used' => 150],
+            'earned' => ['id' => $c->id, 'code' => $c->code, 'cents' => 120, 'status' => 'active']]]])->save();
+        // Another operator's code used within 2 h: never listed to an operator-1 viewer.
+        $this->code($this->vending(4001, 2), '2026-12-01 11:00:00', ['operator_id' => 2, 'status' => 'redeemed', 'balance_cents' => 0,
+            'used_cents' => 100, 'redeemed_at' => $sg('2026-12-01 11:10:00')]);
+
+        $user = User::factory()->create(['operator_id' => 1]);
+        $user->assignRole('admin');
+        $range = ['from' => '2026-12-01', 'to' => '2026-12-08'];
+
+        $res = $this->actingAs($user)->getJson('/cash-backs/results/codes?'.http_build_query(['bucket' => 'used_2h'] + $range))->assertOk();
+        $res->assertJsonPath('total', 1)->assertJsonCount(1, 'codes');
+        $code = $res->json('codes.0');
+        $this->assertSame(strtoupper($a->code), $code['code']);
+        $this->assertCount(3, $code['visits']); // gave A → used A (gave B) → used B (gave C)
+        $this->assertSame(['S1', 'S2', 'S3'], array_column($code['visits'], 'order_id'));
+        $this->assertSame([2000, 1840, 1600], array_column($code['visits'], 'paid_cents'));
+        $this->assertNull($code['visits'][0]['used_code']);
+        $this->assertSame(strtoupper($a->code), $code['visits'][0]['earned']['code']);
+        $this->assertSame(strtoupper($a->code), $code['visits'][1]['used_code']);
+        $this->assertSame(160, $code['visits'][1]['used_cents']);
+        $this->assertSame(1800, $code['visits'][1]['after_seconds']);
+        $this->assertSame(strtoupper($b->code), $code['visits'][1]['earned']['code']);
+        $this->assertSame(strtoupper($c->code), $code['visits'][2]['earned']['code']);
+        $this->assertSame('active', $code['visits'][2]['earned']['status']);
+        $this->assertSame('2599', $code['visits'][2]['vend']);
+        $this->assertFalse($code['continues']);
+
+        // B is the 24 h pill's second code; its own chain starts at S2 and says S2 itself was paid with A.
+        $day = $this->actingAs($user)->getJson('/cash-backs/results/codes?'.http_build_query(['bucket' => 'used_day1'] + $range))->assertOk();
+        $day->assertJsonPath('total', 2);
+        $this->assertSame([strtoupper($b->code), strtoupper($a->code)], array_column($day->json('codes'), 'code'));
+        $this->assertSame(strtoupper($a->code), $day->json('codes.0.visits.0.used_code'));
+        $this->assertSame(['S2', 'S3'], array_column($day->json('codes.0.visits'), 'order_id'));
+
+        // The counts on the page and the lists agree.
+        $this->actingAs($user)->get('/cash-backs?'.http_build_query($range))->assertInertia(fn ($page) => $page
+            ->where('results.total.used_2h', 1)->where('results.total.used_day1', 2));
+
+        $this->actingAs($user)->getJson('/cash-backs/results/codes?bucket=nope')->assertStatus(422);
+        $driver = User::factory()->create(['operator_id' => 1]);
+        $driver->assignRole('driver');
+        $this->actingAs($driver)->getJson('/cash-backs/results/codes?bucket=used_2h')->assertForbidden();
+    }
+
+    public function test_sales_transactions_filter_and_export_cells_read_the_cash_back_meta(): void
+    {
+        $this->operator(1, 'HIPL');
+        $vend = $this->vending(2245);
+        $earned = $this->cbSale($vend, 'E1', 2000, ['earned' => ['id' => 1, 'code' => 'ab3d5f', 'cents' => 160, 'status' => 'active', 'used_order' => 'U9']]);
+        $spent = $this->cbSale($vend, 'P1', 1840, ['spent' => ['id' => 2, 'code' => 'zz9k2m', 'used' => 113, 'from_order' => 'E0']]);
+        $both = $this->cbSale($vend, 'B1', 1500, ['spent' => ['id' => 3, 'code' => 'qq1w2e', 'used' => 50], 'earned' => ['id' => 4, 'code' => 'rr3t4y', 'cents' => 72, 'status' => 'voided']]);
+        $none = $this->cbSale($vend, 'N1', 900, []);
+        $none->forceFill(['meta_json' => null])->save();
+
+        $listed = fn (string $f) => VendTransaction::withoutGlobalScopes()
+            ->filterTransactionIndex(new \Illuminate\Http\Request(['cash_back' => $f]), true)
+            ->pluck('vend_transactions.order_id')->sort()->values()->all();
+        $this->assertSame(['B1', 'E1'], $listed('earned'));
+        $this->assertSame(['B1', 'P1'], $listed('spent'));
+        $this->assertSame(['B1', 'E1', 'P1'], $listed('any'));
+        $this->assertSame(['N1'], $listed('none'));
+        $this->assertSame(['B1', 'E1', 'N1', 'P1'], $listed(''));
+
+        $cells = \App\Support\Sales\CashBackExportCells::class;
+        $this->assertSame(['AB3D5F', 1.6, 'U9', '', '', ''], $cells::for($earned->fresh()->meta_json));
+        $this->assertSame(['', '', '', 'ZZ9K2M', 1.13, 'E0'], $cells::for($spent->fresh()->meta_json));
+        $this->assertSame(['RR3T4Y (voided)', 0.72, '', 'QQ1W2E', 0.5, ''], $cells::for(json_encode($both->fresh()->meta_json)));
+        $this->assertSame(['', '', '', '', '', ''], $cells::for(null));
+        $this->assertCount(6, $cells::HEADERS);
+        $this->assertSame($cells::KEYS, array_keys($cells::keyed(null)));
+    }
 }

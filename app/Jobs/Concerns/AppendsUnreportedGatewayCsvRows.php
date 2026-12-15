@@ -36,14 +36,17 @@ trait AppendsUnreportedGatewayCsvRows
      * @param  array<int, int>|null  $allowedProductIds  null = unrestricted
      * @param  string|null  $transactionAccessFrom  'Y-m-d' cut-off, null = unrestricted
      * @param  int  $columnCount  width of the CALLER's header — both callers pass
-     *                            it explicitly: the chunk export is 34 wide, the
-     *                            single-file export 31 (no Dispense Attempted?/
+     *                            it explicitly: the chunk export is 40 wide, the
+     *                            single-file export 37 (no Dispense Attempted?/
      *                            Refund Request/Refund Status columns). Without it
      *                            the appended rows spilled past a header. The
-     *                            trailing Card Last 4 / Credit From Card cells
-     *                            stay blank: a gateway row has no NETS line.
+     *                            trailing Cash Back / Card Last 4 / Credit From
+     *                            Card cells stay blank: a gateway row has no
+     *                            code and no NETS line.
+     * @param  bool  $hasDispenseColumns  false for the single-file export, whose header
+     *                                    has no Dispense Attempted? / Refund columns
      */
-    protected function appendUnreportedGatewayRows($stream, Request $request, ?User $user = null, ?array $allowedProductIds = null, ?string $transactionAccessFrom = null, int $columnCount = 34): void
+    protected function appendUnreportedGatewayRows($stream, Request $request, ?User $user = null, ?array $allowedProductIds = null, ?string $transactionAccessFrom = null, int $columnCount = 34, bool $hasDispenseColumns = true): void
     {
         if ($allowedProductIds !== null) {
             $this->putGatewayRow($stream, array_merge(
@@ -72,7 +75,7 @@ trait AppendsUnreportedGatewayCsvRows
             // viewer's CSV ends with a block of pre-cut-off revenue.
             ->when($transactionAccessFrom !== null, fn ($q) => $q->where('payment_gateway_logs.approved_at', '>=', $transactionAccessFrom))
             ->orderBy('payment_gateway_logs.approved_at')
-            ->chunk(500, function ($logs) use ($stream, $columnCount) {
+            ->chunk(500, function ($logs) use ($stream, $columnCount, $hasDispenseColumns) {
                 foreach ($logs as $log) {
                     $orderIdCell = $log->order_id !== null && $log->order_id !== ''
                         ? '="'.$log->order_id.'"'
@@ -113,9 +116,13 @@ trait AppendsUnreportedGatewayCsvRows
                         '',                                                              // HID Card ID
                         '',                                                              // Voucher
                         '',                                                              // Campaign Labels
-                        'Yes',                                                           // Dispense Attempted? (unreportedDispensed => is_dispensed=true)
-                        '',                                                              // Refund Request
-                        '',                                                              // Refund Status
+                        // The single-file export has no Dispense Attempted? / Refund columns: leave them out there, or
+                        // its "Yes" lands under the next header (Cash Back, Card Last 4).
+                        ...($hasDispenseColumns ? [
+                            'Yes',                                                       // Dispense Attempted? (unreportedDispensed => is_dispensed=true)
+                            '',                                                          // Refund Request
+                            '',                                                          // Refund Status
+                        ] : []),
                     ], $columnCount);
                 }
             });

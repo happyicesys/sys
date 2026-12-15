@@ -181,6 +181,7 @@ class ExportVendTransactionCsvChunk implements ShouldQueue
                 'Dispense Attempted?',
                 'Refund Request',
                 'Refund Status',
+                ...\App\Support\Sales\CashBackExportCells::HEADERS,
                 'Card Last 4',
                 'Credit From Card',
             ]);
@@ -459,6 +460,7 @@ class ExportVendTransactionCsvChunk implements ShouldQueue
                             $dispenseAttempted,
                             $headerRefundRef,
                             $headerRefundStatus,
+                            ...\App\Support\Sales\CashBackExportCells::for($meta_json),
                             $cards[$txn->id]['card'] ?? '',
                             $cards[$txn->id]['credit_from'] ?? '',
                         ]);
@@ -519,6 +521,7 @@ class ExportVendTransactionCsvChunk implements ShouldQueue
                                 $dispenseAttempted, // inherit parent's gateway dispense state
                                 $itemIsRefundTarget ? $txn->refund_request_reference : '',
                                 $itemIsRefundTarget ? ($txn->refund_request_status ?? '') : '',
+                                '', '', '', '', '', '', // Cash Back lives on the parent row
                                 '', // Card Last 4 lives on the parent row
                                 '',
                             ]);
@@ -529,7 +532,7 @@ class ExportVendTransactionCsvChunk implements ShouldQueue
             // Append dispensed-but-unreported gateway revenue once (first part
             // only) so the combined zip tallies with the dashboard "Total Sales".
             if ((int) $this->chunkIndex === 0) {
-                $this->appendUnreportedGatewayRows($stream, $request, $user, $this->allowedProductIds, $this->transactionAccessFrom, 34);
+                $this->appendUnreportedGatewayRows($stream, $request, $user, $this->allowedProductIds, $this->transactionAccessFrom, 40);
             }
 
             rewind($stream);

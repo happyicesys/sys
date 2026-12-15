@@ -8,10 +8,12 @@ use App\Models\CashBackCampaign;
 use App\Models\Operator;
 use App\Models\Scopes\OperatorVendFilterScope;
 use App\Models\Vend;
+use App\Services\CashBack\CashBackChains;
 use App\Services\CashBack\CashBackCode;
 use App\Services\CashBack\CashBackProgram;
 use App\Services\Vend\MachineNudgePacer;
 use App\Support\OperatorScope;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -244,21 +246,9 @@ class CashBackController extends Controller
         $rail = in_array($request->input('rail'), self::RAILS, true) ? $request->input('rail') : null;
         $now = Carbon::now();
         $at = DB::getPdo()->quote($now->copy()->setTimezone($tz)->format('Y-m-d H:i:s'));
-        $ids = OperatorScope::current();
 
-        $query = DB::table('cash_backs as cb')
-            ->leftJoin('vend_transactions as rvt', 'rvt.id', '=', 'cb.redeemed_vend_transaction_id')
-            ->whereIn('cb.operator_id', $ids === [] ? [0] : $ids)
-            ->where('cb.status', '!=', CashBack::STATUS_VOIDED)
-            ->where('cb.earned_at', '>=', $from->format('Y-m-d H:i:s'))
-            ->where('cb.earned_at', '<', $to->copy()->addDay()->format('Y-m-d H:i:s'))
-            ->when($vendId, fn ($q) => $q->where('cb.vend_id', $vendId))
-            ->when($rail, fn ($q) => $q->where('cb.pay_rail', $rail));
-
-        $used = 'cb.redeemed_at IS NOT NULL AND cb.used_cents > 0';
-        $secs = 'TIMESTAMPDIFF(SECOND, cb.earned_at, cb.redeemed_at)';
-        $level2 = 'cb.tier1_until IS NOT NULL AND cb.redeemed_at > cb.tier1_until';
-        $unused = "cb.status IN ('active', 'reserved') AND cb.balance_cents > 0";
+        $query = $this->resultsQuery($request);
+        ['used' => $used, 'secs' => $secs, 'level2' => $level2, 'unused' => $unused] = CashBackChains::fragments();
         $select = [
             'COUNT(*) AS given_count',
             'COALESCE(SUM(cb.amount_cents), 0) AS given_cents',
@@ -328,6 +318,47 @@ class CashBackController extends Controller
             'machines' => $machines,
             'days' => $days,
         ];
+    }
+
+    /**
+     * One pill of the Results tab, opened (Brian 2026-12-15: "click and show detail and the connection from first txn
+     * to next and maybe next next"): the codes behind it, same filters, each followed from the sale that gave it along
+     * the sales that used it and the codes those earned (CashBackChains).
+     */
+    public function resultsCodes(Request $request): JsonResponse
+    {
+        $bucket = (string) $request->input('bucket');
+        abort_unless(in_array($bucket, CashBackChains::BUCKETS, true), 422);
+        $tz = (string) config('app.timezone');
+        $at = DB::getPdo()->quote(Carbon::now()->setTimezone($tz)->format('Y-m-d H:i:s'));
+        $query = $this->resultsQuery($request)->whereRaw(CashBackChains::bucketSql($bucket, $at));
+        $total = (clone $query)->count();
+        $ids = (clone $query)->orderByDesc('cb.earned_at')->orderByDesc('cb.id')
+            ->limit(CashBackChains::MAX_CODES)->pluck('cb.id')->map(fn ($id) => (int) $id)->all();
+
+        return response()->json([
+            'bucket' => $bucket,
+            'total' => $total,
+            'codes' => app(CashBackChains::class)->forCodes($ids, OperatorScope::current()),
+        ]);
+    }
+
+    /** The Results tab's codes: given between the dates, not voided, the machine and rail filters; viewer's operators. */
+    private function resultsQuery(Request $request)
+    {
+        [$from, $to] = $this->dateRange($request);
+        $vendId = (int) $request->input('vend_id') ?: null;
+        $rail = in_array($request->input('rail'), self::RAILS, true) ? $request->input('rail') : null;
+        $ids = OperatorScope::current();
+
+        return DB::table('cash_backs as cb')
+            ->leftJoin('vend_transactions as rvt', 'rvt.id', '=', 'cb.redeemed_vend_transaction_id')
+            ->whereIn('cb.operator_id', $ids === [] ? [0] : $ids)
+            ->where('cb.status', '!=', CashBack::STATUS_VOIDED)
+            ->where('cb.earned_at', '>=', $from->format('Y-m-d H:i:s'))
+            ->where('cb.earned_at', '<', $to->copy()->addDay()->format('Y-m-d H:i:s'))
+            ->when($vendId, fn ($q) => $q->where('cb.vend_id', $vendId))
+            ->when($rail, fn ($q) => $q->where('cb.pay_rail', $rail));
     }
 
     /** The two pay rails a code is earned on, for the "Paid by" filter. */

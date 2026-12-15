@@ -179,6 +179,7 @@ class ExportVendTransactionCsv implements ShouldQueue
                 'HID Card ID',
                 'Voucher',
                 'Campaign Labels',
+                ...\App\Support\Sales\CashBackExportCells::HEADERS,
                 'Card Last 4',
                 'Credit From Card',
             ]);
@@ -378,6 +379,7 @@ class ExportVendTransactionCsv implements ShouldQueue
                             $meta_json['hid_card_id'] ?? '',
                             (! empty($meta_json['vouchers']) ? ($meta_json['vouchers'][0]['code'] ?? '') : ''),
                             $labelStr, // 👈 new
+                            ...\App\Support\Sales\CashBackExportCells::for($meta_json),
                             $cards[$txn->id]['card'] ?? '',
                             $cards[$txn->id]['credit_from'] ?? '',
                         ]);
@@ -430,6 +432,7 @@ class ExportVendTransactionCsv implements ShouldQueue
                                 '',
                                 '',
                                 '', // 👈 Labels for item row (leave empty or put $labelStr)
+                                '', '', '', '', '', '', // Cash Back lives on the parent row
                                 '', // Card Last 4 lives on the parent row
                                 '',
                             ]);
@@ -441,7 +444,7 @@ class ExportVendTransactionCsv implements ShouldQueue
             // tallies with the dashboard "Total Sales" (from the cutoff onward).
             // 31 = this job's header width (no Dispense Attempted?/Refund
             // Request/Refund Status columns; the chunk export has those three).
-            $this->appendUnreportedGatewayRows($stream, $request, $user, $this->allowedProductIds, $this->transactionAccessFrom, 31);
+            $this->appendUnreportedGatewayRows($stream, $request, $user, $this->allowedProductIds, $this->transactionAccessFrom, 37, false);
 
             rewind($stream);
 

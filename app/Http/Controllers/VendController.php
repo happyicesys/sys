@@ -5285,6 +5285,7 @@ class VendController extends Controller
                             : '',
                         'refund_request' => $txn->refund_request_reference ?? '',
                         'refund_status' => $txn->refund_request_status ?? '',
+                        ...\App\Support\Sales\CashBackExportCells::keyed($txn->meta_json),
                     ];
 
                     foreach ($txn->vendTransactionItems as $item) {
@@ -5336,6 +5337,7 @@ class VendController extends Controller
                                 : '',
                             'refund_request' => '',
                             'refund_status' => '',
+                            ...\App\Support\Sales\CashBackExportCells::blankKeyed(), // on the parent row
                         ];
                     }
                 }
@@ -5392,6 +5394,7 @@ class VendController extends Controller
                         'dispense_attempted' => 'Yes', // unreportedDispensed => is_dispensed=true
                         'refund_request' => '',
                         'refund_status' => '',
+                        ...\App\Support\Sales\CashBackExportCells::blankKeyed(),
                     ];
                 }
             });

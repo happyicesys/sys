@@ -365,6 +365,22 @@
             </div>
             <div class="col-span-5 md:col-span-1" v-if="showAllFilters">
                 <label for="text" class="block text-sm font-medium text-gray-700">
+                    {{ $t('Cash Back?') }}
+                </label>
+                <MultiSelect
+                    v-model="filters.cash_back"
+                    :options="cashBackOptions"
+                    trackBy="id"
+                    valueProp="id"
+                    label="value"
+                    :placeholder="$t('Select')"
+                    open-direction="bottom"
+                    class="mt-1"
+                >
+                </MultiSelect>
+            </div>
+            <div class="col-span-5 md:col-span-1" v-if="showAllFilters">
+                <label for="text" class="block text-sm font-medium text-gray-700">
                     {{ $t('Machine Model') }}
                 </label>
                 <MultiSelect
@@ -1386,6 +1402,8 @@ const props = defineProps({
 })
 const authOperator = usePage().props.auth.operator
 const booleanOptions = ref([])
+// "Cash Back?" filter (Brian 2026-12-15): request key cash_back = earned / spent / any / none.
+const cashBackOptions = ref([])
 const refundedOptions = ref([])
 
 // Refund-request status → label/colour, mirrored from the Refund pages so the
@@ -1623,6 +1641,13 @@ onMounted(() => {
         {id: 'true', value: t('Yes')},
         {id: 'false', value: t('No')},
     ]
+    cashBackOptions.value = [
+        {id: '', value: t('All')},
+        {id: 'earned', value: t('Earned a code')},
+        {id: 'spent', value: t('Used a code')},
+        {id: 'any', value: t('Earned or used')},
+        {id: 'none', value: t('No Cash Back')},
+    ]
     refundedOptions.value = [
         {id: 'all', value: t('All')},
         {id: 'true', value: t('Refunded (any)')},
@@ -1744,6 +1769,7 @@ const filters = ref({
     settle_sync: '',
     refund_request: '',
     is_voucher: '',
+    cash_back: '',
     paymentMethods: [],
     date_from: moment().format('YYYY-MM-DD'),
     date_to: moment().format('YYYY-MM-DD'),
@@ -1857,6 +1883,7 @@ function onExportCsvClicked() {
             is_refunded: filters.value.is_refunded.id,
             settle_sync: filters.value.settle_sync.id,
             is_voucher: filters.value.is_voucher ? filters.value.is_voucher.id : '',
+            cash_back: filters.value.cash_back ? filters.value.cash_back.id : '',
             paymentMethods: filters.value.paymentMethods.map(pm => pm.id),
             numberPerPage: filters.value.numberPerPage.id,
             tag: filters.value.tag ? filters.value.tag.id : '',
@@ -2009,6 +2036,7 @@ function onExportExcelClicked() {
             is_refunded: filters.value.is_refunded.id,
             settle_sync: filters.value.settle_sync.id,
             is_voucher: filters.value.is_voucher ? filters.value.is_voucher.id : '',
+            cash_back: filters.value.cash_back ? filters.value.cash_back.id : '',
             paymentMethods: filters.value.paymentMethods.map((paymentMethod) => { return paymentMethod.id }),
             numberPerPage: filters.value.numberPerPage.id,
             vendContracts: filters.value.vendContracts.map((vendContract) => { return vendContract.id }),
@@ -2043,6 +2071,7 @@ function onSearchFilterUpdated() {
         is_refunded: filters.value.is_refunded.id,
         settle_sync: filters.value.settle_sync.id,
         is_voucher: filters.value.is_voucher ? filters.value.is_voucher.id : '',
+        cash_back: filters.value.cash_back ? filters.value.cash_back.id : '',
         paymentMethods: filters.value.paymentMethods.map((paymentMethod) => { return paymentMethod.id }),
         numberPerPage: filters.value.numberPerPage.id,
         tag: filters.value.tag ? filters.value.tag.id : '',

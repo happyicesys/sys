@@ -1002,6 +1002,8 @@ Route::middleware(['auth', 'cors'])->group(function () {
     Route::prefix('cash-backs')->group(function () {
         Route::get('/', [\App\Http\Controllers\CashBackController::class, 'index'])->name('cash-backs')
             ->middleware('can:read cash-backs');
+        Route::get('/results/codes', [\App\Http\Controllers\CashBackController::class, 'resultsCodes'])->name('cash-backs.results-codes')
+            ->middleware('can:read cash-backs');
         Route::post('/settings', [\App\Http\Controllers\CashBackController::class, 'save'])
             ->middleware('can:update cash-backs');
         Route::post('/{id}/void', [\App\Http\Controllers\CashBackController::class, 'void'])->whereNumber('id')

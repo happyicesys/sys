@@ -222,14 +222,15 @@
             <div class="text-[11px] text-gray-500">{{ $t('paid on the :n orders that used a code', { n: rt.used_count }) }}</div>
           </div>
         </div>
+        <!-- Each figure opens its codes and where they led (Brian 2026-12-15). -->
         <div class="mt-2 flex flex-wrap gap-1.5 text-xs">
-          <span class="rounded border bg-emerald-50 border-emerald-200 text-emerald-800 px-2 py-0.5">{{ $t('Used within 2 h') }}: {{ rt.used_2h }}</span>
-          <span class="rounded border bg-emerald-50 border-emerald-200 text-emerald-800 px-2 py-0.5">{{ $t('Used within 12 h') }}: {{ rt.used_12h }}</span>
-          <span class="rounded border bg-emerald-50 border-emerald-200 text-emerald-800 px-2 py-0.5">{{ $t('Used within 24 h') }}: {{ rt.used_day1 }}</span>
-          <span class="rounded border bg-gray-50 px-2 py-0.5">{{ $t('Used later in level 1') }}: {{ rt.used_level1 }}</span>
-          <span class="rounded border bg-gray-50 px-2 py-0.5">{{ $t('Used in level 2') }}: {{ rt.used_level2 }}</span>
-          <span class="rounded border bg-gray-50 px-2 py-0.5">{{ $t('Expired unused') }}: {{ rt.expired_count }}</span>
-          <span class="rounded border bg-gray-50 px-2 py-0.5">{{ $t('Used on the same machine') }}: {{ rt.used_same_machine }} / {{ rt.used_count }}</span>
+          <button v-for="p in pills" :key="p.bucket" type="button" :disabled="!p.count"
+            class="rounded border px-2 py-0.5 enabled:hover:ring-2 enabled:hover:ring-blue-300 enabled:cursor-pointer disabled:cursor-default"
+            :class="p.green ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-gray-50'"
+            :title="p.count ? $t('Show these codes and where they led') : ''"
+            @click="openBucket(p)">
+            {{ p.label }}: {{ p.count }}<template v-if="p.of !== undefined"> / {{ p.of }}</template><span v-if="p.count" class="ml-1 text-blue-600">›</span>
+          </button>
         </div>
 
         <div class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-3">
@@ -369,6 +370,54 @@
         <Paginator v-if="codes.data.length" :links="codes.links" :meta="codes.meta" />
       </div>
     </div>
+
+    <!-- A pill opened: its codes, each from the sale that gave it along the sales that used it (CashBackChains). -->
+    <Modal :open="!!detail.bucket" @modalClose="closeBucket">
+      <template #header>
+        <div class="text-base sm:text-lg">
+          {{ detail.label }}
+          <span class="text-sm font-normal text-gray-500">· {{ detail.loading ? $t('Loading…') : $t(':n codes', { n: detail.total }) }}</span>
+        </div>
+      </template>
+      <div class="text-sm -mt-3">
+        <div class="text-[11px] text-gray-500 mb-2">
+          {{ $t('Each code: the sale that gave it, then the sale that used it and the code that sale gave, and so on.') }}
+          <template v-if="detail.total > detail.codes.length"> {{ $t('Newest :n shown.', { n: detail.codes.length }) }}</template>
+        </div>
+        <div v-if="detail.error" class="text-red-700 text-sm">{{ detail.error }}</div>
+        <div class="space-y-2 max-h-[70vh] overflow-y-auto pr-1">
+          <div v-for="c in detail.codes" :key="c.id" class="rounded-md border px-2 py-1.5">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+              <a :href="'/cash-backs?tab=codes&code=' + encodeURIComponent(c.code)" target="_blank" class="font-mono font-semibold text-sm text-blue-700 hover:underline">{{ c.code }}</a>
+              <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold border" :class="statusClass(c.status)">{{ statusLabels[c.status] ?? c.status }}</span>
+              <span class="text-gray-600">{{ money(c.amount_cents) }}<template v-if="c.amount2_cents !== null"> → {{ money(c.amount2_cents) }}</template> · {{ c.pay_rail === 'card' ? $t('Card') : $t('QR') }}</span>
+              <span v-if="c.visits.length > 2" class="rounded bg-violet-100 text-violet-800 px-1.5 py-0.5 text-[10px] font-bold">{{ $t(':n visits in a row', { n: c.visits.length }) }}</span>
+            </div>
+            <ol class="mt-1 flex flex-col sm:flex-row sm:flex-wrap sm:items-stretch gap-1 text-xs">
+              <template v-for="(v, i) in c.visits" :key="i">
+                <li v-if="i > 0" class="flex sm:flex-col items-center justify-center text-gray-500 px-1 leading-tight">
+                  <span class="text-emerald-700 font-semibold whitespace-nowrap">{{ $t(':time later', { time: duration(v.after_seconds) }) }}</span>
+                  <span class="sm:hidden mx-1">↓</span><span class="hidden sm:inline text-base">→</span>
+                </li>
+                <li class="rounded border px-2 py-1 min-w-[10rem]" :class="i === 0 ? 'bg-gray-50' : 'bg-emerald-50/60 border-emerald-200'">
+                  <div class="font-semibold text-gray-700">{{ i === 0 ? $t('Sale that gave it') : $t('Use :n', { n: i }) }}</div>
+                  <div class="text-gray-600 whitespace-nowrap">{{ v.at }}</div>
+                  <div class="whitespace-nowrap"><MachineIdLink v-if="v.vend" :code="v.vend" /><span v-if="v.paid_cents !== null"> · {{ $t('paid :amount', { amount: money(v.paid_cents) }) }}</span></div>
+                  <div v-if="v.site" class="text-gray-500 max-w-[13rem] truncate">{{ v.site }}</div>
+                  <div v-if="v.order_id"><a :href="saleUrl(v.order_id, v.date)" target="_blank" class="font-mono text-blue-600 hover:underline">{{ v.order_id }}</a></div>
+                  <div v-if="v.used_code" class="text-gray-700">{{ $t('Used :code · :amount off', { code: v.used_code, amount: money(v.used_cents) }) }}</div>
+                  <div v-if="v.earned" class="text-emerald-800">{{ $t('Gave :code · :amount', { code: v.earned.code, amount: money(v.earned.cents) }) }}
+                    <span v-if="v.earned.status && v.earned.status !== 'redeemed'" class="text-[10px] text-gray-500">({{ statusLabels[v.earned.status] ?? v.earned.status }})</span>
+                  </div>
+                </li>
+              </template>
+              <li v-if="c.continues" class="flex items-center text-gray-500 px-1">{{ $t('and on…') }}</li>
+            </ol>
+          </div>
+          <div v-if="!detail.loading && !detail.codes.length && !detail.error" class="text-gray-500 text-sm">{{ $t('No Cash Back codes') }}</div>
+        </div>
+      </div>
+    </Modal>
   </BreezeAuthenticatedLayout>
 </template>
 
@@ -378,6 +427,8 @@ import CashBackDailyChart from '@/Components/CashBack/CashBackDailyChart.vue';
 import Button from '@/Components/Button.vue';
 import DatePicker from '@/Components/DatePicker.vue';
 import MachineIdLink from '@/Components/MachineIdLink.vue';
+import Modal from '@/Components/Modal.vue';
+import axios from 'axios';
 import MultiSelect from '@/Components/MultiSelect.vue';
 import Paginator from '@/Components/Paginator.vue';
 import TableHead from '@/Components/TableHead.vue';
@@ -569,6 +620,45 @@ const shownMachines = computed(() => (allMachines.value ? sortedMachines.value :
 function pickMachine(vendId) {
   pickedMachine.value = props.machines.find(m => m.id === vendId) ?? { id: vendId, label: String(vendId) }
   apply()
+}
+
+// The pills under "1. From the sale that gave the code to the sale that used it"; each opens its codes.
+const pills = computed(() => [
+  { bucket: 'used_2h', label: t('Used within 2 h'), count: rt.value.used_2h, green: true },
+  { bucket: 'used_12h', label: t('Used within 12 h'), count: rt.value.used_12h, green: true },
+  { bucket: 'used_day1', label: t('Used within 24 h'), count: rt.value.used_day1, green: true },
+  { bucket: 'used_level1', label: t('Used later in level 1'), count: rt.value.used_level1 },
+  { bucket: 'used_level2', label: t('Used in level 2'), count: rt.value.used_level2 },
+  { bucket: 'expired', label: t('Expired unused'), count: rt.value.expired_count },
+  { bucket: 'used_same_machine', label: t('Used on the same machine'), count: rt.value.used_same_machine, of: rt.value.used_count },
+])
+
+const detail = reactive({ bucket: null, label: '', loading: false, total: 0, codes: [], error: null })
+let detailRequest = 0
+async function openBucket(p) {
+  if (!p.count) return
+  const mine = ++detailRequest
+  Object.assign(detail, { bucket: p.bucket, label: p.label, loading: true, total: p.count, codes: [], error: null })
+  try {
+    // The Results tab's own filters (dates, machine, paid by), as they stand on screen.
+    const { data } = await axios.get('/cash-backs/results/codes', { params: {
+      bucket: p.bucket,
+      from: props.results.from || undefined,
+      to: props.results.to || undefined,
+      vend_id: props.results.vend_id || undefined,
+      rail: props.results.rail || undefined,
+    } })
+    if (mine !== detailRequest) return
+    Object.assign(detail, { total: data.total, codes: data.codes })
+  } catch (e) {
+    if (mine === detailRequest) detail.error = t('Could not load these codes. Try again.')
+  } finally {
+    if (mine === detailRequest) detail.loading = false
+  }
+}
+function closeBucket() {
+  detailRequest++
+  detail.bucket = null
 }
 
 // "13 min", "5.2 h", "2.3 days": how long after the sale a code was used.
