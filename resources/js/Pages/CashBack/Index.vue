@@ -180,14 +180,14 @@
             {{ example }}
           </div>
 
-          <!-- Keypad and cash sales (Brian, 2026-12-15): their own switch and reward, counted apart on Results. -->
+          <!-- Keypad Cash Back (Brian, 2026-12-15; named so 2026-12-15 evening): its own switch and reward, counted apart on Results. -->
           <div class="md:col-span-6 rounded-md border border-amber-200 bg-amber-50/50 px-3 py-2">
             <label class="inline-flex items-center gap-2 text-sm font-semibold text-gray-800">
               <input type="checkbox" v-model="form.is_keypad_earn" class="rounded border-gray-300" :disabled="!canEdit" />
-              <span>{{ $t('Keypad and cash sales earn too') }}</span>
+              <span>{{ $t('Keypad Cash Back') }}</span>
             </label>
             <p class="text-xs text-gray-600 mt-1">
-              {{ $t('After a customer buys with the keypad (cash, card or QR at the machine), the touch screen shows a Cash Back code for 30 seconds, with a Close button. Machines on app :version or later only. These codes are counted apart: pick Keypad & cash on Results.', { version: keypadMinVendingApkVersion }) }}
+              {{ $t('After a customer buys with the keypad (cash, card or QR at the machine), the touch screen shows a Cash Back code for 30 seconds, with a Close button. Machines on app :version or later only. These codes are counted apart: pick Keypad Cash Back on Results.', { version: keypadMinVendingApkVersion }) }}
             </p>
             <div v-if="form.is_keypad_earn" class="mt-2 grid grid-cols-1 md:grid-cols-6 gap-3">
               <label class="md:col-span-6 inline-flex items-center gap-2 text-sm text-gray-700">
@@ -666,11 +666,11 @@ function toggleEarning() {
 }
 
 const range = ref({ from: props.results.from ?? '', to: props.results.to ?? '', rail: props.results.rail ?? '' })
-// Touch screen or Keypad & cash (Brian, 2026-12-15): one at a time, every figure and graph follows it.
+// Touch screen or Keypad Cash Back (Brian, 2026-12-15): one at a time, every figure and graph follows it.
 const source = ref(props.filters.source === 'keypad' ? 'keypad' : 'touch')
 const sources = computed(() => [
   { key: 'touch', label: t('Touch screen') },
-  { key: 'keypad', label: t('Keypad & cash') },
+  { key: 'keypad', label: t('Keypad Cash Back') },
 ])
 function setSource(key) {
   if (source.value === key) return
