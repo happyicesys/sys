@@ -1110,6 +1110,23 @@ class CashBackTest extends TestCase
         $this->assertSame('2599', $code['visits'][2]['vend']);
         $this->assertFalse($code['continues']);
 
+        // What each sale sold, as Sales Transactions shows it: a single sale its own product × qty, a basket its item
+        // rows grouped by product, a unit with a machine fault counted as failed.
+        $a1 = Product::query()->where('code', 'A')->first();
+        $b1 = Product::query()->where('code', 'B')->first();
+        DB::table('vend_transactions')->where('id', $s1->id)->update(['product_id' => $a1->id, 'qty' => 1]);
+        $fault = VendChannelError::where('code', 7)->value('id');
+        $ok = VendChannelError::where('code', 0)->value('id');
+        foreach ([[$a1, $ok], [$a1, $ok], [$b1, $fault]] as [$p, $err]) {
+            DB::table('vend_transaction_items')->insert(['vend_transaction_id' => $s2->id, 'product_id' => $p->id, 'vend_channel_id' => 0,
+                'vend_channel_code' => '11', 'vend_channel_error_id' => $err, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $p = $this->actingAs($user)->getJson('/cash-backs/results/codes?'.http_build_query(['bucket' => 'used_2h'] + $range))
+            ->assertOk()->json('codes.0.visits');
+        $this->assertSame([['code' => 'A', 'name' => 'Treat A', 'photo' => null, 'qty' => 1, 'failed' => 0]], $p[0]['products']);
+        $this->assertSame([['A', 2, 0], ['B', 1, 1]], array_map(fn ($x) => [$x['code'], $x['qty'], $x['failed']], $p[1]['products']));
+        $this->assertSame([], $p[2]['products']);
+
         // B is the 24 h pill's second code; its own chain starts at S2 and says S2 itself was paid with A.
         $day = $this->actingAs($user)->getJson('/cash-backs/results/codes?'.http_build_query(['bucket' => 'used_day1'] + $range))->assertOk();
         $day->assertJsonPath('total', 2);

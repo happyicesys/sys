@@ -3,7 +3,9 @@
 namespace App\Services\CashBack;
 
 use App\Models\CashBack;
+use App\Models\Product;
 use App\Models\Vend;
+use App\Support\DispenseVerdict;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -109,6 +111,8 @@ class CashBackChains
             ->with(['customer' => fn ($q) => $q->select('id', 'name')])
             ->get(['id', 'code', 'code_prefix', 'customer_id'])->keyBy('id');
 
+        $this->attachProducts($sales);
+
         return array_values(array_map(fn (array $chain) => $this->shape($chain, $sales, $vends), $chains));
     }
 
@@ -137,6 +141,7 @@ class CashBackChains
             'used_cents' => is_array($spentBefore) ? (int) ($spentBefore['used'] ?? 0) : null,
             'earned' => $this->codeLink($first),
             'after_seconds' => null,
+            'products' => $origin->products ?? [],
         ] + $machine($first->vend_id)];
         foreach ($chain as $i => $code) {
             if (! $code->redeemed_at || (int) $code->used_cents <= 0) {
@@ -153,6 +158,7 @@ class CashBackChains
                 'used_cents' => (int) $code->used_cents,
                 'earned' => $earned ? $this->codeLink($earned) : $this->earnedFromMeta($sale),
                 'after_seconds' => max(0, $this->at($code->redeemed_at)->getTimestamp() - $this->at($code->earned_at)->getTimestamp()),
+                'products' => $sale->products ?? [],
             ] + $machine($code->redeemed_vend_id);
         }
         $nextEarned = end($visits)['earned'] ?? null;
@@ -169,6 +175,61 @@ class CashBackChains
             // Cut here: the last sale shown earned a code this list does not follow.
             'continues' => count($chain) > self::MAX_STEPS && ($nextEarned['code'] ?? null) !== null,
         ];
+    }
+
+    /**
+     * What each sale sold, as Sales Transactions shows it (Brian 2026-12-15): a basket = its item rows (one row a unit)
+     * grouped by product, a single sale = its own product and qty. `failed` = units with a machine fault.
+     * Products are read through the viewer's product scope, so a product they may not see shows no name or photo.
+     *
+     * @param  array<int, object>  $sales
+     */
+    private function attachProducts(array $sales): void
+    {
+        if ($sales === []) {
+            return;
+        }
+        $items = DB::table('vend_transaction_items')->whereIn('vend_transaction_id', array_keys($sales))
+            ->get(['vend_transaction_id', 'product_id', 'vend_channel_error_id'])->groupBy('vend_transaction_id');
+        $errorIds = $items->flatten(1)->pluck('vend_channel_error_id')
+            ->merge(array_map(fn ($s) => $s->error_id, $sales))->filter()->unique()->values();
+        $codes = $errorIds->isEmpty() ? collect() : DB::table('vend_channel_errors')->whereIn('id', $errorIds)->pluck('code', 'id');
+        // Failed = a machine fault (99 "not found" is unknown, not a failure: DispenseVerdict).
+        $failed = fn ($errorId) => $errorId !== null && DispenseVerdict::isMachineFault($codes[$errorId] ?? null);
+
+        $lines = [];
+        foreach ($sales as $id => $sale) {
+            $rows = $items->get($id);
+            $byProduct = [];
+            if ($rows && $rows->isNotEmpty()) {
+                foreach ($rows as $row) {
+                    $pid = $row->product_id === null ? 0 : (int) $row->product_id;
+                    $byProduct[$pid] ??= ['qty' => 0, 'failed' => 0];
+                    $byProduct[$pid]['qty']++;
+                    $byProduct[$pid]['failed'] += $failed($row->vend_channel_error_id === null ? null : (int) $row->vend_channel_error_id) ? 1 : 0;
+                }
+            } elseif ($sale->product_id) {
+                $qty = max(1, $sale->qty);
+                $byProduct[$sale->product_id] = ['qty' => $qty, 'failed' => $failed($sale->error_id) ? $qty : 0];
+            }
+            $lines[$id] = $byProduct;
+        }
+
+        $products = Product::query()->whereIn('products.id', collect($lines)->flatMap(fn ($l) => array_keys($l))->filter()->unique()->values())
+            ->with('thumbnail:id,full_url,attachments.modelable_id,attachments.modelable_type')->get(['products.id', 'products.code', 'products.name'])->keyBy('id');
+        foreach ($lines as $id => $byProduct) {
+            $sales[$id]->products = [];
+            foreach ($byProduct as $pid => $n) {
+                $product = $products->get($pid);
+                $sales[$id]->products[] = [
+                    'code' => $product?->code,
+                    'name' => $product?->name,
+                    'photo' => $product?->thumbnail?->full_url,
+                    'qty' => $n['qty'],
+                    'failed' => $n['failed'],
+                ];
+            }
+        }
     }
 
     /** @return array{code: string, cents: int, status: string, id: int} */
@@ -253,10 +314,13 @@ class CashBackChains
         }
 
         return DB::table('vend_transactions')->whereIn('id', $ids)
-            ->get(['id', 'amount', DB::raw("JSON_EXTRACT(meta_json, '$.cash_back') AS cb_json")])
+            ->get(['id', 'amount', 'product_id', 'qty', 'vend_channel_error_id', DB::raw("JSON_EXTRACT(meta_json, '$.cash_back') AS cb_json")])
             ->mapWithKeys(fn ($row) => [(int) $row->id => (object) [
                 'id' => (int) $row->id,
                 'amount' => (int) $row->amount,
+                'product_id' => $row->product_id === null ? null : (int) $row->product_id,
+                'qty' => (int) $row->qty,
+                'error_id' => $row->vend_channel_error_id === null ? null : (int) $row->vend_channel_error_id,
                 'meta_json' => $row->cb_json === null ? null : ['cash_back' => json_decode((string) $row->cb_json, true)],
             ]])->all();
     }

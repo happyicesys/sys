@@ -399,15 +399,26 @@
                   <span class="text-emerald-700 font-semibold whitespace-nowrap">{{ $t(':time later', { time: duration(v.after_seconds) }) }}</span>
                   <span class="sm:hidden mx-1">↓</span><span class="hidden sm:inline text-base">→</span>
                 </li>
-                <li class="rounded border px-2 py-1 min-w-[10rem]" :class="i === 0 ? 'bg-gray-50' : 'bg-emerald-50/60 border-emerald-200'">
+                <!-- Same order as Sales Transactions (Brian 2026-12-15): time, order, machine + site, paid, Cash Back, products. -->
+                <li class="rounded border px-2 py-1 w-full sm:w-64 space-y-0.5" :class="i === 0 ? 'bg-gray-50' : 'bg-emerald-50/60 border-emerald-200'">
                   <div class="font-semibold text-gray-700">{{ i === 0 ? $t('Sale that gave it') : $t('Use :n', { n: i }) }}</div>
                   <div class="text-gray-600 whitespace-nowrap">{{ v.at }}</div>
-                  <div class="whitespace-nowrap"><MachineIdLink v-if="v.vend" :code="v.vend" /><span v-if="v.paid_cents !== null"> · {{ $t('paid :amount', { amount: money(v.paid_cents) }) }}</span></div>
-                  <div v-if="v.site" class="text-gray-500 max-w-[13rem] truncate">{{ v.site }}</div>
-                  <div v-if="v.order_id"><a :href="saleUrl(v.order_id, v.date)" target="_blank" class="font-mono text-blue-600 hover:underline">{{ v.order_id }}</a></div>
+                  <div v-if="v.order_id"><a :href="saleUrl(v.order_id, v.date)" target="_blank" class="font-mono text-blue-600 hover:underline break-all">{{ v.order_id }}</a></div>
+                  <div class="break-words"><MachineIdLink v-if="v.vend" :code="v.vend" /><span v-if="v.site" class="text-gray-600"> · {{ v.site }}</span></div>
+                  <div v-if="v.paid_cents !== null" class="text-gray-800">{{ $t('paid :amount', { amount: money(v.paid_cents) }) }}</div>
                   <div v-if="v.used_code" class="text-gray-700">{{ $t('Used :code · :amount off', { code: v.used_code, amount: money(v.used_cents) }) }}</div>
                   <div v-if="v.earned" class="text-emerald-800">{{ $t('Gave :code · :amount', { code: v.earned.code, amount: money(v.earned.cents) }) }}
                     <span v-if="v.earned.status && v.earned.status !== 'redeemed'" class="text-[10px] text-gray-500">({{ statusLabels[v.earned.status] ?? v.earned.status }})</span>
+                  </div>
+                  <div v-if="v.products && v.products.length" class="flex flex-wrap gap-1.5 pt-1">
+                    <div v-for="(p, pi) in v.products" :key="pi" class="flex items-center gap-1 rounded border bg-white pr-1.5" :title="p.name || ''">
+                      <img v-if="p.photo" :src="p.photo" :alt="p.name || ''" loading="lazy" class="h-10 w-10 rounded-l object-cover" />
+                      <div v-else class="h-10 w-10 rounded-l bg-gray-100"></div>
+                      <div class="leading-tight">
+                        <div class="text-[10px] text-gray-500 max-w-[7rem] truncate">{{ p.code || p.name || '—' }}</div>
+                        <div class="font-semibold">× {{ p.qty }}<span v-if="p.failed" class="ml-1 text-[10px] font-normal text-red-600">{{ $t(':n failed', { n: p.failed }) }}</span></div>
+                      </div>
+                    </div>
                   </div>
                 </li>
               </template>

@@ -482,6 +482,7 @@
     ":n codes": ":n 个码",
     ":n codes given · :amount": "发出 :n 个码 · :amount",
     ":n days": ":n 天",
+    ":n failed": ":n 个失败",
     ":n h": ":n 小时",
     ":n min": ":n 分钟",
     ":n of :of": ":n / :of",
