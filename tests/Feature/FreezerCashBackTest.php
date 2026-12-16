@@ -37,7 +37,7 @@ use Tests\TestCase;
 /**
  * Cash Back on the smart freezer (Brian, 2026-12-16, apk/smart-freezer/CASH_BACK_FREEZER_PLAN_2026-12-16.md):
  * its own app gate, its own signed routes, codes counted apart (`source` freezer), Testing Mode earns nothing, and on a
- * T05 card sale the code follows the money decided after the TRADE (scaled down, voided at $0, a spent code given
+ * T05 card sale the code follows the money decided after the TRADE (kept as shown, voided at $0, a spent code given
  * back when the hold is released) while a person's suggestion takes the Cash Back used off.
  */
 class FreezerCashBackTest extends TestCase
@@ -205,27 +205,25 @@ class FreezerCashBackTest extends TestCase
         $this->assertSame(1, CashBack::count(), 'Testing Mode earns nothing');
     }
 
-    public function test_the_earned_code_follows_the_final_t05_charge(): void
+    public function test_the_earned_code_follows_the_hold_not_the_final_t05_charge(): void
     {
         $this->doorClosed();
         $sale = $this->trade(760, ['CB' => $this->cb()]);
-        $this->assertSame(61, (int) CashBack::sole()->balance_cents, 'earned on the cart while the hold waits');
+        $this->assertSame(61, (int) CashBack::sole()->balance_cents, 'earned on the hold, shown before the door opened');
 
         $this->chargedByPerson(380);
         $this->assertSame(380, (int) $sale->fresh()->amount);
-        $this->assertSame(30, (int) CashBack::sole()->balance_cents, 'half was charged: 61 × 380 / 760');
-        $this->assertSame(61, (int) CashBack::sole()->amount_cents, 'what was issued stays on record');
+        $this->assertSame(61, (int) CashBack::sole()->balance_cents, 'took less: the code stays as shown');
 
-        // A later decision lands on the same figures (worked out from what was issued), $0 voids it, and money
-        // charged again brings back only a code this rule voided.
+        // Took more, $0 voids it, money charged again brings back the code this rule voided, as issued.
         $sales = app(CashBackSales::class);
-        $sales->followFreezerCharge($sale->fresh(), 380);
-        $this->assertSame(30, (int) CashBack::sole()->balance_cents);
+        $sales->followFreezerCharge($sale->fresh(), 1500);
+        $this->assertSame(61, (int) CashBack::sole()->balance_cents, 'took more: never above what was issued');
         $sales->followFreezerCharge($sale->fresh(), 0);
         $this->assertSame(CashBack::STATUS_VOIDED, CashBack::sole()->status);
-        $sales->followFreezerCharge($sale->fresh(), 760);
+        $sales->followFreezerCharge($sale->fresh(), 380);
         $this->assertSame(CashBack::STATUS_ACTIVE, CashBack::sole()->status);
-        $this->assertSame(61, (int) CashBack::sole()->balance_cents, 'never above what was issued');
+        $this->assertSame(61, (int) CashBack::sole()->balance_cents);
     }
 
     public function test_a_released_hold_voids_the_code_it_earned(): void

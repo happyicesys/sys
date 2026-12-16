@@ -169,9 +169,10 @@ final class CashBackSales
      * A smart freezer's T05 charge was decided after its TRADE (AI match, a person, a release) or money went back
      * (CardRefundService). Cash Back follows the money (Brian 2026-12-16, CASH_BACK_FREEZER_PLAN_2026-12-16.md):
      *
-     * - the code this sale EARNED, while nobody has spent any of it, is worth its share of what was finally paid:
-     *   void at $0, scaled down when less was charged than at the TRADE, never above what it was issued at. Always
-     *   worked out from the issued amounts, so a second decision (a correction) lands on the same figure.
+     * - the code this sale EARNED follows the customer's intended purchase, the hold (Brian 2026-12-16: "we just
+     *   follow their intended purchase … based on the holding amount"): the freezer shows it before the door opens,
+     *   so a charge above $0, lower or higher than the hold, leaves it at what was issued. Only a charge of $0 (the
+     *   hold released: nothing bought) voids it, and a later charge above $0 brings that code back as issued.
      * - the code this sale SPENT comes back whole when the hold is released at $0 (nothing was bought), as a vend
      *   where nothing dropped does. Any charge above $0 keeps it spent, and so does a refund after the charge
      *   (`$giveBackSpent` false: the same rule as a refunded vending sale, decision 3).
@@ -210,13 +211,7 @@ final class CashBackSales
 
                 return;
             }
-            $paid = max(1, (int) $cb->paid_cents);
-            $scale = fn (?int $issued) => $issued === null ? null
-                : ($final >= $paid ? $issued : intdiv($issued * $final, $paid));
-            $one = (int) $scale((int) $cb->amount_cents);
-            $two = $scale($cb->amount2_cents === null ? null : (int) $cb->amount2_cents);
-            $two = $two === null ? null : min($two, $one);
-            if ($one <= 0) {
+            if ($final <= 0) {
                 if (! $ours) {
                     $cb->forceFill([
                         'status' => CashBack::STATUS_VOIDED, 'voided_at' => Carbon::now(), 'void_reason' => self::FREEZER_RELEASED,
@@ -227,15 +222,15 @@ final class CashBackSales
 
                 return;
             }
-            $fill = ['balance_cents' => $one, 'balance2_cents' => $two];
-            if ($ours) {
-                $fill += ['status' => CashBack::STATUS_ACTIVE, 'voided_at' => null, 'void_reason' => null];
+            if (! $ours) {
+                return; // charged: the code stays as it was issued and shown
             }
-            $cb->forceFill($fill);
-            if ($cb->isDirty()) {
-                $cb->save();
-                Log::info('cash back: freezer code follows its final charge', ['cash_back' => $cb->id, 'paid' => $paid, 'final' => $final, 'balance' => $one, 'balance2' => $two]);
-            }
+            $cb->forceFill([
+                'status' => CashBack::STATUS_ACTIVE, 'voided_at' => null, 'void_reason' => null,
+                'balance_cents' => (int) $cb->amount_cents,
+                'balance2_cents' => $cb->amount2_cents === null ? null : (int) $cb->amount2_cents,
+            ])->save();
+            Log::info('cash back: freezer charged after a release, code back as issued', ['cash_back' => $cb->id, 'final' => $final]);
         });
     }
 

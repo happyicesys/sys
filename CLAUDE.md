@@ -1414,9 +1414,10 @@ one per operator (an HIPL row covers the group), `cash_backs` one code per earni
   controller. `CashBackIssuer` writes `source` = `freezer` for a freezer `CB` (no keypad `src`), and neither earning nor
   spending happens on a Testing Mode sale (TRADE `TEST`). **Happy Hour items neither earn nor are paid for by a code** on
   the freezer (the app sends `hh`; a code takes at most `cart − HH items − S$1`), stricter than the big board, where a code
-  may come off a Happy Hour item. **A code follows the T05 charge** (`CashBackSales::followFreezerCharge`, from
-  `FreezerSaleAudit` on every final amount): an earned, unspent code is voided when nothing was charged and scaled down
-  `floor(code × final ÷ paid)` when less was; a code spent on a sale whose hold is released to 0 is given back. The AI
+  may come off a Happy Hour item. **A code follows the hold, the intended purchase** (Brian 2026-12-16; `CashBackSales::followFreezerCharge`, from
+  `FreezerSaleAudit` on every final amount): the earned code is made on what was held and shown before the door opens
+  (app 71 holds the unlock up to 5 s or until "Open the lid" is tapped, then shows it small on the door page), so a
+  charge above $0 never changes it; only a hold released to $0 voids it, and a code spent on such a sale is given back. The AI
   judged amount (and so a person's suggestion) takes off the Cash Back the sale used (`CardPaymentService::lessCashBack`),
   and the freezer receipt shows a "Cash Back" line. Results reads the freezer apart (third source). Tests:
   `tests/Feature/FreezerCashBackTest.php`.
