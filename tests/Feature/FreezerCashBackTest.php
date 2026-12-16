@@ -24,6 +24,7 @@ use App\Services\CardTerminal\Payrallel\PayrallelGateway;
 use App\Services\CardTerminal\TerminalTransaction as T;
 use App\Services\CashBack\CashBackCode;
 use App\Services\CashBack\CashBackProgram;
+use App\Services\CashBack\CashBackRedeemer;
 use App\Services\CashBack\CashBackSales;
 use App\Services\SmartFreezer\FreezerReceipt;
 use App\Services\VendTransactionService;
@@ -290,6 +291,75 @@ class FreezerCashBackTest extends TestCase
 
         // One cheesecake ($3.80) was taken; the customer's $1 code is still theirs on this order.
         $this->assertSame(280, $this->service->personSuggestedCents(CardPaymentIntent::sole()));
+    }
+
+    /**
+     * Brian 2026-12-16: one Cash Back for every machine of the group. The freezer's operator (HI-SCF, under HIPL's campaign)
+     * and a HIMD vending machine spend each other's codes; an operator outside the group (EATZ) does not.
+     *
+     * @return array{0: Vend, 1: Vend} [HI-SCF freezer (this test's), HIMD vending machine]
+     */
+    private function groupMachines(): array
+    {
+        $himd = Operator::forceCreate(['code' => 'HIMD', 'name' => 'HIMD', 'timezone' => 'Asia/Singapore', 'is_active' => 1, 'is_cash_back_enabled' => true]);
+        $scf = Operator::forceCreate(['code' => 'HI-SCF', 'name' => 'HI-SCF', 'timezone' => 'Asia/Singapore', 'is_active' => 1, 'is_cash_back_enabled' => true]);
+        $this->vend->forceFill(['operator_id' => $scf->id])->save();
+        $vending = Vend::create(['code' => 2777, 'machine_type' => Vend::MACHINE_TYPE_VENDING_MACHINE, 'is_active' => 1, 'operator_id' => $himd->id]);
+        $vending->forceFill(['apk_version_code' => 334])->save();
+
+        return [$this->vend->fresh(), $vending->fresh()];
+    }
+
+    private function codeEarnedOn(Vend $vend, string $source, string $at = '2026-12-15 10:00:00', int $cents = 100): CashBack
+    {
+        $earned = Carbon::parse($at, 'Asia/Singapore');
+
+        return CashBack::create([
+            'operator_id' => $vend->operator_id, 'cash_back_campaign_id' => CashBackCampaign::query()->value('id'),
+            'vend_id' => $vend->id, 'order_id' => 'X'.$vend->id, 'code' => CashBackCode::for($vend->id, $earned),
+            'amount_cents' => $cents, 'balance_cents' => $cents, 'paid_cents' => 1250, 'pay_rail' => 'card', 'source' => $source,
+            'earned_at' => $earned, 'usable_from' => $earned, 'expires_at' => Carbon::parse('2026-12-20 23:59:59', 'Asia/Singapore'), 'status' => 'active',
+        ]);
+    }
+
+    public function test_a_freezer_code_is_spent_on_a_vending_machine_of_the_group(): void
+    {
+        [$freezer, $vending] = $this->groupMachines();
+        $code = $this->codeEarnedOn($freezer, CashBackCampaign::SOURCE_FREEZER);
+        $redeemer = app(CashBackRedeemer::class);
+
+        $found = $redeemer->lookup($vending, strtoupper($code->code));
+        $this->assertSame(CashBackRedeemer::FOUND, $found['result']);
+        $this->assertSame(CashBackRedeemer::FOUND, $redeemer->reserve($vending, $code->code, $code->id)['result']);
+        $this->assertSame($vending->id, (int) $code->fresh()->reserved_vend_id);
+    }
+
+    public function test_a_vending_code_is_spent_on_the_freezer_through_its_trade(): void
+    {
+        [$freezer, $vending] = $this->groupMachines();
+        $code = $this->codeEarnedOn($vending, 'touch');
+
+        $found = app(CashBackRedeemer::class)->lookup($freezer, $code->code);
+        $this->assertSame(CashBackRedeemer::FOUND, $found['result']);
+
+        $this->doorClosed(660);
+        $sale = $this->trade(660, ['CBR' => ['id' => $code->id, 'token' => '', 'used' => 100, 'lost' => 0]]);
+        $code->refresh();
+        $this->assertSame(CashBack::STATUS_REDEEMED, $code->status);
+        $this->assertSame($freezer->id, (int) $code->redeemed_vend_id);
+        $this->assertSame('redeemed', $sale->fresh()->meta_json['cash_back']['spent']['outcome']);
+    }
+
+    public function test_a_code_spent_on_the_machine_that_earned_it_and_never_outside_the_group(): void
+    {
+        [$freezer, $vending] = $this->groupMachines();
+        $own = $this->codeEarnedOn($freezer, CashBackCampaign::SOURCE_FREEZER);
+        $this->assertSame(CashBackRedeemer::FOUND, app(CashBackRedeemer::class)->lookup($freezer, $own->code)['result']);
+
+        $eatz = Operator::forceCreate(['code' => 'EATZ', 'name' => 'EATZ', 'timezone' => 'Asia/Singapore', 'is_active' => 1, 'is_cash_back_enabled' => true]);
+        $other = Vend::create(['code' => 50002, 'machine_type' => Vend::MACHINE_TYPE_SMART_FREEZER, 'is_active' => 1, 'operator_id' => $eatz->id]);
+        $foreign = $this->codeEarnedOn($other, CashBackCampaign::SOURCE_FREEZER, '2026-12-15 11:00:00');
+        $this->assertSame(CashBackRedeemer::NOT_FOUND, app(CashBackRedeemer::class)->lookup($vending, $foreign->code)['result']);
     }
 
     public function test_the_invoice_names_the_cash_back(): void

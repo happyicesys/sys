@@ -1411,7 +1411,11 @@ one per operator (an HIPL row covers the group), `cash_backs` one code per earni
   default **999** = no freezer yet; HI-SCF and TEST freezers already sit under switched-on operators, so never lower it
   before 71 is on OTA). Its own signed routes `/api/v1/vends/{code}/freezer/cash-back`, `…/cash-backs/lookup`,
   `…/{id}/reserve`, `…/{id}/release` (`device.signed` + `throttle:cash-back`; big boards keep `vending.signed`), same
-  controller. `CashBackIssuer` writes `source` = `freezer` for a freezer `CB` (no keypad `src`), and neither earning nor
+  controller. **One pool of codes across machine types** (Brian 2026-12-16): a code is found by the code alone within the campaign
+  owner's group (`redeemableOperatorIds`), never by machine, type or `source`, so a freezer code is spent on any vending
+  machine or freezer of the group and a vending code on a freezer, the earning machine included; HI-SCF has no campaign
+  of its own and runs under HIPL's, so its freezers share HIPL, HIMD, UL-ST and MSW's codes. Giving a group member its
+  own campaign row would cut it off (its group would be itself alone). `CashBackIssuer` writes `source` = `freezer` for a freezer `CB` (no keypad `src`), and neither earning nor
   spending happens on a Testing Mode sale (TRADE `TEST`). **Happy Hour items neither earn nor are paid for by a code** on
   the freezer (the app sends `hh`; a code takes at most `cart − HH items − S$1`), stricter than the big board, where a code
   may come off a Happy Hour item. **A code follows the hold, the intended purchase** (Brian 2026-12-16; `CashBackSales::followFreezerCharge`, from
