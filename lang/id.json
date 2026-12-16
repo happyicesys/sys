@@ -8162,5 +8162,11 @@
     "🔁 Re-match Order ID": "🔁 Cocokkan Ulang Order ID",
     "🔗 Auto-matched": "🔗 Cocok otomatis",
     "🔗 Match Order ID": "🔗 Cocokkan Order ID",
-    "🗑 Delete ticket (permanent)": "🗑 Hapus tiket (permanen)"
+    "🗑 Delete ticket (permanent)": "🗑 Hapus tiket (permanen)",
+    "New mapping": "Pemetaan baru",
+    "Current mapping": "Pemetaan saat ini",
+    "Full size": "Ukuran penuh",
+    "Fit to screen": "Sesuaikan layar",
+    "The freezer moves to :mapping at Stock In. Arrange the goods as drawn here.": "Freezer pindah ke :mapping saat Isi Stok. Susun barang seperti gambar ini.",
+    "Arrange the goods as the freezer's shop page shows them (:mapping).": "Susun barang seperti di halaman belanja freezer (:mapping)."
 }

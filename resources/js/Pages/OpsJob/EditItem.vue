@@ -212,6 +212,17 @@
                 />
               </div>
             </div>
+            <!-- Smart Freezer, Picked and Stock In (Brian, 2026-12-16): the planogram the driver arranges the goods by, the same
+                 drawing as Setting/Edit's menu card. "Implement New Mapping" draws the mapping the freezer moves to. -->
+            <div v-if="showsPlanogram" class="mb-3">
+              <MenuScreenPreview
+                variant="job"
+                :items="stockInPlanogram.items || []"
+                :isSmart="true"
+                :basketLayout="stockInPlanogram.basket_layout || []"
+                :machine="stockInPlanogram"
+              />
+            </div>
             <!-- Smart Freezer Driver tasks (Daniel's spec v8): the office's ticks, then the on-site stock-take. -->
             <!-- Smart Freezer and CityBox chiller (freezerStockTake is only sent for those two). -->
             <template v-if="freezerStockTake">
@@ -2115,6 +2126,7 @@ import ImagePreviewModal from '@/Components/ImagePreviewModal.vue';
 import Modal from '@/Components/Modal.vue';
 import StopAttachmentSlot from '@/Pages/OpsJob/Stops/StopAttachmentSlot.vue';
 import ItemStatusSteps from '@/Components/OpsJob/ItemStatusSteps.vue';
+import MenuScreenPreview from '@/Components/ProductMapping/MenuScreenPreview.vue';
 import axios from 'axios';
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue';
 import {ArrowUturnLeftIcon, ArrowRightEndOnRectangleIcon, CheckCircleIcon, ClipboardDocumentCheckIcon, ChevronDownIcon, ComputerDesktopIcon, FlagIcon, PlusCircleIcon, StopCircleIcon, TrashIcon, XCircleIcon } from '@heroicons/vue/20/solid';
@@ -2137,6 +2149,9 @@ const props = defineProps({
   cityboxUnrecognisable: { type: Array, default: () => [] },
   // Smart Freezer Driver tasks (OpsJobController::freezerStockTakeProp): { can_plan, applies, door_opened, undecided_sales, last_done }; null otherwise.
   freezerStockTake: { type: Object, default: null },
+  // Smart Freezer: MachineMenuPreview of the current mapping, or of the upcoming one on an Implement New Mapping item
+  // (`which`: current | upcoming; OpsJobController::stockInPlanogram). Null otherwise.
+  stockInPlanogram: { type: Object, default: null },
 })
 const channels = ref([])
 // Rows in the Pending "Pick last · Stock-take" section (loadingData).
@@ -2245,6 +2260,9 @@ const afterPhotoPrompt = ref(false)
 // Picked / Stock In / Undo in flight: a second tap on a slow link would post the same status change again.
 const statusSubmitting = ref(false)
 const restockPhotoUrl = computed(() => '/ops-jobs/items/' + opsJobItem.value.id + '/restock-photos')
+// After picking, while the goods go in (Picked, Stock In): the freezer's planogram.
+const showsPlanogram = computed(() => !!props.stockInPlanogram && !!opsJobItem.value?.is_smart_freezer
+  && [2, 3].includes(Number(opsJobItem.value?.status)))
 const hasRestockPhotos = computed(() => !!(opsJobItem.value.is_citybox_chiller || opsJobItem.value.is_smart_freezer))
 const needsBeforePhoto = computed(() => hasRestockPhotos.value && opsJobItem.value.status < 3 && !restockPhotos.value.before.length)
 

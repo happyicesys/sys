@@ -363,6 +363,64 @@ class SkuStockIdentityTest extends TestCase
     }
 
     /**
+     * Brian, 2026-12-16: "after picking, during stock-in … show the planogram (the current mapping, or the to-be mapping
+     * if Implement New Mapping)". The job item page carries Setting/Edit's shop-page drawing for the freezer: the
+     * current mapping on an ordinary item, the upcoming one on an Implement New Mapping item, back to the current one
+     * while the upcoming mapping's start date has not come, and at the machine's own prices.
+     */
+    public function test_a_freezer_job_item_carries_its_planogram_current_or_new_mapping(): void
+    {
+        foreach (['update operations', 'read operations'] as $perm) {
+            Permission::findOrCreate($perm, 'web');
+        }
+        [$vend, $mapping, $a, $b] = $this->freezer(['11' => 'A', '12' => 'B']);
+        app(FreezerChannelSync::class)->sync($vend);
+        $c = Product::create(['code' => 'F-C', 'name' => 'Brownie', 'freezer_slot_qty' => 12, 'is_active' => true]);
+        $upcoming = $this->freezerMapping('Layout B', ['11' => 'C', '12' => 'B', '31' => 'A'], ['A' => $a, 'B' => $b, 'C' => $c]);
+        $upcoming->forceFill(['basket_layout_json' => [['basket' => 3, 'divisions' => 2]]])->save();
+
+        $operator = \App\Models\Operator::find(1) ?? tap((new \App\Models\Operator)->forceFill(['id' => 1, 'code' => 'HIPL', 'name' => 'HIPL', 'country_id' => 1]))->save();
+        $driver = User::factory()->create(['operator_id' => $operator->id]);
+        $driver->givePermissionTo(['update operations', 'read operations']);
+        $job = OpsJob::create(['code' => 900204, 'date' => now()->toDateString(), 'status' => 1, 'delivered_by' => $driver->id, 'operator_id' => 1]);
+        $item = OpsJobItem::create(['ops_job_id' => $job->id, 'vend_id' => $vend->id, 'customer_id' => $vend->customer_id, 'status' => OpsJob::STATUS_PICKED]);
+        foreach ($vend->fresh()->vendChannels as $vc) {
+            OpsJobItemChannel::create(['ops_job_id' => $job->id, 'ops_job_item_id' => $item->id, 'vend_channel_id' => $vc->id, 'vend_channel_code' => $vc->code, 'vend_code' => $vend->code, 'product_id' => $vc->product_id, 'qty' => $vc->qty, 'capacity' => $vc->capacity]);
+        }
+        $codes = fn ($items) => collect($items)->mapWithKeys(fn ($i) => [(string) $i['channel_code'] => (int) $i['product_id']])->sortKeys()->all();
+
+        // No stock action: the mapping the freezer is on, at the Site's RP2.
+        $this->actingAs($driver)->get("/ops-jobs/items/{$item->id}/edit")->assertOk()
+            ->assertInertia(fn ($page) => $page->component('OpsJob/EditItem')
+                ->where('stockInPlanogram.which', 'current')
+                ->where('stockInPlanogram.mapping_id', $mapping->id)
+                ->where('stockInPlanogram.is_smart', true)
+                ->where('stockInPlanogram.machine_label', '50001')
+                ->where('stockInPlanogram.channel_prices.11.cents', 300)
+                ->where('stockInPlanogram.items', fn ($items) => $codes($items) === ['11' => $a->id, '12' => $b->id]));
+
+        // Implement New Mapping: the mapping it moves to, with its basket layout.
+        $vend->forceFill(['upcoming_product_mapping_id' => $upcoming->id])->save();
+        $item->forceFill(['stock_action_type' => 'implement_new_mapping'])->save();
+        $this->actingAs($driver)->get("/ops-jobs/items/{$item->id}/edit")->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('stockInPlanogram.which', 'upcoming')
+                ->where('stockInPlanogram.mapping_id', $upcoming->id)
+                ->where('stockInPlanogram.mapping_name', 'Layout B')
+                ->where('stockInPlanogram.basket_layout', fn ($layout) => collect($layout)->pluck('divisions', 'basket')->all() === [3 => 2])
+                ->where('stockInPlanogram.channel_prices.31.cents', 300)
+                ->where('stockInPlanogram.channel_prices.11.cents', null)
+                ->where('stockInPlanogram.items', fn ($items) => $codes($items) === ['11' => $c->id, '12' => $b->id, '31' => $a->id]));
+
+        // An upcoming mapping whose start date has not come is not shown yet: the current one is.
+        $mapping->forceFill(['upcoming_product_mapping_start_date' => now()->addDays(3)->toDateString()])->save();
+        $this->actingAs($driver)->get("/ops-jobs/items/{$item->id}/edit")->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('stockInPlanogram.which', 'current')
+                ->where('stockInPlanogram.mapping_id', $mapping->id));
+    }
+
+    /**
      * 50001, job item 36418 (2026-12-08): the item page grouped a staged changeover by each row's machine code, so
      * a SKU that moves (Capybara 13 → 42) sat in its old basket and an arriving SKU on a placeholder row (code
      * −75949) fell to the bottom with no basket. The page now places each line by the NEW mapping

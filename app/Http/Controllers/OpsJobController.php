@@ -1807,7 +1807,39 @@ class OpsJobController extends Controller
             // Smart Freezer Driver tasks (spec v8): who may tick / undo, whether the restock door has
             // opened, and card holds still undecided. A closure: the page reloads it alone after Open Door.
             'freezerStockTake' => fn () => $this->freezerStockTakeProp($opsJobItem->id),
+            // Smart Freezer: the shop-page planogram the driver arranges the goods by (Brian, 2026-12-16).
+            'stockInPlanogram' => fn () => $this->stockInPlanogram($opsJobItem),
         ]);
+    }
+
+    /**
+     * The planogram drawn on a Smart Freezer job item (Brian, 2026-12-16: "after picking, during stock-in … show the
+     * current mapping, or to-be mapping if got implement new mapping"). The same drawing as Setting/Edit's mock menu
+     * card (MachineMenuPreview), at the machine's own prices. An "Implement New Mapping" item draws the upcoming
+     * mapping the freezer moves to at Stock In, the one its lines are staged from (applyNewMappingToItem); any other
+     * item, or one whose upcoming mapping is not in effect yet, draws the current mapping. Null for anything else.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function stockInPlanogram(OpsJobItem $opsJobItem): ?array
+    {
+        $vend = $opsJobItem->vend;
+        if (! $vend || ! $vend->isSmartFreezer()) {
+            return null;
+        }
+        $mappingId = null;
+        $which = 'current';
+        if ($opsJobItem->stock_action_type === 'implement_new_mapping') {
+            // gateUpcomingMappingByStartDate has already hidden an upcoming mapping that is not in effect yet.
+            $upcoming = $vend->upcomingProductMapping ?: $vend->productMapping?->upcomingProductMapping;
+            if ($upcoming) {
+                $mappingId = (int) $upcoming->id;
+                $which = 'upcoming';
+            }
+        }
+        $preview = app(\App\Services\ProductMapping\MachineMenuPreview::class)->forVend($vend, $mappingId);
+
+        return $preview ? $preview + ['which' => $which] : null;
     }
 
     /** @return array{can_plan: bool, applies: bool, door_opened: ?array, undecided_sales: int, last_done: array}|null */

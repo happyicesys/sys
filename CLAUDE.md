@@ -789,6 +789,13 @@ Machine ID and no RP picker. `App\Services\ProductMapping\MachineMenuPreview::fo
 prices each channel the way that machine charges: Server Price = the Site's RP (newest row), a vending board with no RP
 price falls back to its own channel price (amber ring + note), a freezer shows "Unavailable"; Machine Price or Server Price
 with no Site = `vend_channels.amount` for that code. Regression coverage: `tests/Feature/ProductMappingMenuPreviewTest.php`.
+**The same drawing on a Smart Freezer Ops job item** (Brian, 2026-12-16: "after picking, during stock-in … show the
+current mapping, or to-be mapping if got implement new mapping"): Picked and Stock In items show it under the restock
+photos as "Planogram" (`variant="job"`: no RP line, no list of checks, the 1152 px screen fitted to the card's width with
+Full size / tap to enlarge). `OpsJobController::stockInPlanogram` (closure prop `stockInPlanogram`) draws an Implement New
+Mapping item's UPCOMING mapping (badge "New mapping", the one its lines are staged from), any other item the current one;
+an upcoming mapping whose start date has not come draws the current one. `MachineMenuPreview::forVend($vend, $mappingId)`
+prices it at the machine. Regression coverage: `SkuStockIdentityTest::test_a_freezer_job_item_carries_its_planogram_current_or_new_mapping`.
 
 ## Product filters: active products only, 11 px
 

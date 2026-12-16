@@ -22,6 +22,9 @@ use Illuminate\Support\Facades\DB;
  *    null when the board reports no such channel.
  *
  * Read only, nothing stored. Chillers get null: CityBox draws their menu.
+ *
+ * `$mappingId` draws another mapping on this machine at its prices: the Ops job item's planogram shows the mapping an
+ * "Implement New Mapping" item moves the freezer to (Brian, 2026-12-16), before the machine is bound to it.
  */
 class MachineMenuPreview
 {
@@ -30,12 +33,13 @@ class MachineMenuPreview
      *               machine_label:string, price_source:string, price_type:?int, price_label:?string,
      *               channel_prices: array<string, array{cents:?int, from:?string}>}|null
      */
-    public function forVend(Vend $vend): ?array
+    public function forVend(Vend $vend, ?int $mappingId = null): ?array
     {
-        if ($vend->isSmartChiller() || ! $vend->product_mapping_id) {
+        $mappingId = $mappingId ?: $vend->product_mapping_id;
+        if ($vend->isSmartChiller() || ! $mappingId) {
             return null;
         }
-        $mapping = ProductMapping::withoutGlobalScopes()->find($vend->product_mapping_id, ['id', 'name', 'is_smart', 'basket_layout_json', 'machine_type']);
+        $mapping = ProductMapping::withoutGlobalScopes()->find($mappingId, ['id', 'name', 'is_smart', 'basket_layout_json', 'machine_type']);
         if (! $mapping || $mapping->isSmartChiller()) {
             return null;
         }

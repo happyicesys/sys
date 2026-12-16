@@ -12,7 +12,19 @@
   -->
   <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
     <header class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 px-4 py-3">
-      <div class="min-w-0">
+      <div v-if="isJob" class="min-w-0">
+        <!-- Ops job item (Brian, 2026-12-16): the planogram the driver arranges the goods by. -->
+        <h3 class="text-sm font-semibold text-gray-900">
+          {{ $t('Planogram') }}
+          <span v-if="machine && machine.which === 'upcoming'" class="ml-1 rounded-full bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-800">{{ $t('New mapping') }}</span>
+          <span v-else class="ml-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">{{ $t('Current mapping') }}</span>
+        </h3>
+        <p class="mt-0.5 text-xs text-gray-500">
+          <template v-if="machine && machine.which === 'upcoming'">{{ $t('The freezer moves to :mapping at Stock In. Arrange the goods as drawn here.', { mapping: machine.mapping_name }) }}</template>
+          <template v-else>{{ $t('Arrange the goods as the freezer\'s shop page shows them (:mapping).', { mapping: machine ? machine.mapping_name : '' }) }}</template>
+        </p>
+      </div>
+      <div v-else class="min-w-0">
         <h3 class="text-sm font-semibold text-gray-900">
           {{ $t('Menu screen preview (mock-up)') }}
           <span class="ml-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">
@@ -24,15 +36,20 @@
           <template v-else>{{ $t('Drawn from the saved mapping, as a machine on this mapping would show it. It updates after every save.') }}</template>
         </p>
       </div>
-      <button type="button" class="text-xs font-semibold text-sky-700 hover:text-sky-900" @click="toggleOpen">
-        {{ open ? $t('Hide') : $t('Show') }}
-      </button>
+      <span class="flex items-center gap-3">
+        <button v-if="isJob && open && fitScale < 1" type="button" class="text-xs font-semibold text-sky-700 hover:text-sky-900" @click="fullSize = !fullSize">
+          {{ fullSize ? $t('Fit to screen') : $t('Full size') }}
+        </button>
+        <button type="button" class="text-xs font-semibold text-sky-700 hover:text-sky-900" @click="toggleOpen">
+          {{ open ? $t('Hide') : $t('Show') }}
+        </button>
+      </span>
     </header>
 
     <div v-if="open" class="space-y-3 p-4 text-sm">
       <!-- Price type: RP2 by default; the RPs the bound machines' Sites really use are one click away. One machine
            (Setting/Edit) has no choice: its own prices, and a line saying where they come from. -->
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div v-if="!isJob" class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span v-if="machine" class="text-xs text-gray-600">{{ machinePriceLine }}</span>
         <div v-if="!machine" class="flex items-center gap-2">
           <span class="text-xs font-medium text-gray-600">{{ $t('Prices from') }}</span>
@@ -129,8 +146,15 @@
       </div>
 
       <!-- ───────── Smart Freezer: the shop page, six baskets ───────── -->
-      <div v-else class="overflow-x-auto pb-2">
-        <div class="sf-screen">
+      <div v-else ref="fitBox" :class="isJob && !fullSize ? 'overflow-hidden' : 'overflow-x-auto pb-2'">
+        <!-- On the job page the 1152 px screen is scaled down to the card's width (a driver's phone), unless Full size. -->
+        <div
+          :style="fitted ? { height: (SF_HEIGHT * fitScale) + 'px' } : null"
+          :class="fitted ? 'cursor-zoom-in' : ''"
+          :title="fitted ? $t('Full size') : null"
+          @click="fitted && (fullSize = true)"
+        >
+        <div class="sf-screen" :style="fitted ? { transform: 'scale(' + fitScale + ')', transformOrigin: 'top left' } : null">
           <div class="sf-status">
             <span class="sf-id">SF ID <b>{{ machine ? machine.machine_label : '-----' }}</b></span>
             <span class="flex items-center gap-1.5">
@@ -186,11 +210,12 @@
             </div>
           </div>
         </div>
-        <p class="mt-1 text-xs text-gray-500">{{ $t('The real shop page also shows Happy Hour, NEW and Sold out marks, which depend on the machine and the time.') }}</p>
+        </div>
+        <p v-if="!isJob" class="mt-1 text-xs text-gray-500">{{ $t('The real shop page also shows Happy Hour, NEW and Sold out marks, which depend on the machine and the time.') }}</p>
       </div>
 
       <!-- What to fix before the mapping goes on a machine. -->
-      <div v-if="tiles.length" class="rounded-md px-3 py-2 text-xs ring-1 ring-inset" :class="problems.length ? 'bg-amber-50 text-amber-900 ring-amber-200' : 'bg-green-50 text-green-800 ring-green-200'">
+      <div v-if="tiles.length && !isJob" class="rounded-md px-3 py-2 text-xs ring-1 ring-inset" :class="problems.length ? 'bg-amber-50 text-amber-900 ring-amber-200' : 'bg-green-50 text-green-800 ring-green-200'">
         <div v-if="!problems.length" class="font-semibold">
           <template v-if="machine">{{ $t('All :count items have a price and a photo.', { count: tiles.length }) }}</template>
           <template v-else>{{ $t('All :count items have a :rp price and a photo.', { count: tiles.length, rp: typeLabel }) }}</template>
@@ -211,7 +236,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import { t, tc } from '@/i18n'
 import { slotsOf } from '@/utils/freezerSlots'
@@ -227,14 +252,43 @@ const props = defineProps({
   // One machine (Setting/Edit, MachineMenuPreview): { machine_label, mapping_name, price_source server|machine|no_site,
   // price_label, channel_prices: { code: { cents, from rp|board|null } } }. Its prices replace the RP picker.
   machine: { type: Object, default: null },
+  // 'job' = Ops job item (Brian, 2026-12-16): a planogram for the driver. Driver heading (current or new mapping, from
+  // machine.which), no price line or list of checks, and the freezer screen fitted to the card's width.
+  variant: { type: String, default: 'preview' },
 })
+const isJob = computed(() => props.variant === 'job')
 
-const OPEN_KEY = props.machine ? 'machine-menu-preview-open' : 'mapping-menu-preview-open'
+const OPEN_KEY = isJob.value ? 'job-planogram-open' : (props.machine ? 'machine-menu-preview-open' : 'mapping-menu-preview-open')
 const open = ref(localStorage.getItem(OPEN_KEY) !== '0')
 function toggleOpen() {
   open.value = !open.value
   localStorage.setItem(OPEN_KEY, open.value ? '1' : '0')
 }
+
+// Fit the freezer screen (.sf-screen, 1152 × 648 incl. its border) to the card's width on the job page.
+const SF_WIDTH = 1152
+const SF_HEIGHT = 648
+const fitBox = ref(null)
+const fitScale = ref(1)
+const fullSize = ref(false)
+const fitted = computed(() => isJob.value && !fullSize.value && fitScale.value < 1)
+let observer = null
+function measure() {
+  const w = fitBox.value?.clientWidth || 0
+  fitScale.value = w > 0 ? Math.min(1, w / SF_WIDTH) : 1
+}
+watch(fitBox, (el) => {
+  observer?.disconnect()
+  observer = null
+  if (!el || !isJob.value) return
+  measure()
+  if (typeof ResizeObserver !== 'undefined') {
+    observer = new ResizeObserver(measure)
+    observer.observe(el)
+  }
+}, { flush: 'post' })
+watch(fullSize, () => nextTick(measure))
+onBeforeUnmount(() => observer?.disconnect())
 
 const priceType = ref(Number(props.preview?.default_type) || 2)
 watch(() => props.preview?.default_type, (v) => { if (v && !priceType.value) priceType.value = Number(v) })
