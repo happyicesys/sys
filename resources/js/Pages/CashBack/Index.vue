@@ -756,7 +756,8 @@ const usedLabels = computed(() => {
 // The pills under "1. From the sale that gave the code to the sale that used it"; each opens its codes.
 const pills = computed(() => [
   { bucket: 'used_2h', label: usedLabels.value.within2h, count: rt.value.used_2h, green: true },
-  { bucket: 'used_same_day', label: usedLabels.value.sameDay, count: rt.value.used_same_day, green: true },
+  // The rest of the same day, after 2 h: within 2 h has its own pill, so no code is counted twice (Brian 2026-12-16).
+  { bucket: 'used_same_day_after_2h', label: usedLabels.value.sameDayAfter2h, count: rt.value.used_same_day_after_2h, green: true },
   { bucket: 'used_level1', label: usedLabels.value.level1, count: rt.value.used_level1 },
   { bucket: 'used_level2', label: usedLabels.value.level2, count: rt.value.used_level2 },
   { bucket: 'expired', label: t('Expired unused'), count: rt.value.expired_count },

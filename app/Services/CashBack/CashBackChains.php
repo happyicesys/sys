@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 class CashBackChains
 {
     /** The pills, by the request's `bucket`. Each is the same condition the Results figures count with. */
-    public const BUCKETS = ['used', 'used_2h', 'used_same_day', 'used_level1', 'used_level2', 'used_same_machine', 'expired', 'open'];
+    public const BUCKETS = ['used', 'used_2h', 'used_same_day', 'used_same_day_after_2h', 'used_level1', 'used_level2', 'used_same_machine', 'expired', 'open'];
 
     /** Codes listed per pill: the newest first; the total says how many more there are. */
     public const MAX_CODES = 200;
@@ -55,6 +55,8 @@ class CashBackChains
             // Within 2 h AND the same day, so it is part of the same-day figure (the graph stacks the parts).
             'used_2h' => "({$used} AND NOT ({$level2}) AND {$sameDay} AND {$secs} < 7200)",
             'used_same_day' => "({$used} AND NOT ({$level2}) AND {$sameDay})",
+            // The rest of the same day: the pill beside "within 2 h", so the two never count a code twice (Brian 2026-12-16).
+            'used_same_day_after_2h' => "({$used} AND NOT ({$level2}) AND {$sameDay} AND {$secs} >= 7200)",
             'used_level1' => "({$used} AND NOT ({$level2}) AND NOT ({$sameDay}))",
             'used_level2' => "({$used} AND {$level2})",
             'used_same_machine' => "({$used} AND cb.redeemed_vend_id = cb.vend_id)",

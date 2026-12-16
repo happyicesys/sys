@@ -1389,7 +1389,9 @@ one per operator (an HIPL row covers the group), `cash_backs` one code per earni
   `all`) through `OperatorScope::narrow`; not sent = the usual default (own operator, plus `defaultFilterIds()` for an
   HIPL viewer, inside the ceiling; `CashBackController::operatorIds`), and the page shows what was applied
   (`filters.operators`). "Used within 2 h" is within 2 h AND the same calendar day, so the graph's Used bar stacks four
-  parts that add up to Used: within 2 h, the rest of the same day (`used_same_day − used_2h`), later in level 1, level 2.
+  parts that add up to Used: within 2 h, the rest of the same day (`used_same_day − used_2h`), later in level 1, level 2. The pills match the graph (Brian 2026-12-16 13:56: "same day" read 45 = 35 within 2 h + 10): the second pill is
+  "Used the same day, after 2 h" (bucket `used_same_day_after_2h`, ≥ 2 h and the same day), so no code is in two pills;
+  `used_same_day` (whole day) stays for the graph and old links.
 - **Sales Transactions "Cash Back?" filter** (request `cash_back` = earned / spent / any / none on `meta_json.cash_back`,
   `scopeFilterTransactionIndex`, so the CSV jobs follow it) and **six Cash Back columns in the Excel and both CSVs**
   (`App\Support\Sales\CashBackExportCells`: earned code / amount / order that used it, used code / amount / order that

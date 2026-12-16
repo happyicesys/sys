@@ -878,6 +878,8 @@ class CashBackTest extends TestCase
             // 2 h is part of the same day (2026-12-16), so the graph's four parts add up to Used.
             ->where('results.total.used_2h', 1)
             ->where('results.total.used_same_day', 3)
+            // The pill beside "within 2 h" counts the rest of the day only (Brian 2026-12-16): 2 h exactly + ~24 h.
+            ->where('results.total.used_same_day_after_2h', 2)
             ->where('results.total.used_level1', 2)
             ->where('results.total.used_level2', 0)
             ->where('results.days.0.used_2h', 1)
@@ -1173,6 +1175,9 @@ class CashBackTest extends TestCase
         // says S2 itself was paid with A.
         $this->actingAs($user)->getJson('/cash-backs/results/codes?'.http_build_query(['bucket' => 'used_same_day'] + $range))
             ->assertOk()->assertJsonPath('total', 1)->assertJsonPath('codes.0.code', strtoupper($a->code));
+        // A was used within 2 h, so the "same day, after 2 h" pill does not list it again.
+        $this->actingAs($user)->getJson('/cash-backs/results/codes?'.http_build_query(['bucket' => 'used_same_day_after_2h'] + $range))
+            ->assertOk()->assertJsonPath('total', 0);
         $day = $this->actingAs($user)->getJson('/cash-backs/results/codes?'.http_build_query(['bucket' => 'used_level1'] + $range))->assertOk();
         $day->assertJsonPath('total', 1);
         $this->assertSame([strtoupper($b->code)], array_column($day->json('codes'), 'code'));
@@ -1181,7 +1186,8 @@ class CashBackTest extends TestCase
 
         // The counts on the page and the lists agree.
         $this->actingAs($user)->get('/cash-backs?'.http_build_query($range))->assertInertia(fn ($page) => $page
-            ->where('results.total.used_2h', 1)->where('results.total.used_same_day', 1)->where('results.total.used_level1', 1));
+            ->where('results.total.used_2h', 1)->where('results.total.used_same_day', 1)
+            ->where('results.total.used_same_day_after_2h', 0)->where('results.total.used_level1', 1));
 
         $this->actingAs($user)->getJson('/cash-backs/results/codes?bucket=nope')->assertStatus(422);
         $driver = User::factory()->create(['operator_id' => 1]);

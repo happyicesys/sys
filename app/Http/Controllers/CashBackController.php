@@ -290,6 +290,7 @@ class CashBackController extends Controller
             // too (2026-12-16), so 2 h + the rest of the day + later in level 1 + level 2 = used: the graph's four parts.
             "COALESCE(SUM({$used} AND NOT ({$level2}) AND {$sameDay} AND {$secs} < 7200), 0) AS used_2h",
             "COALESCE(SUM({$used} AND NOT ({$level2}) AND {$sameDay}), 0) AS used_same_day",
+            "COALESCE(SUM({$used} AND NOT ({$level2}) AND {$sameDay} AND {$secs} >= 7200), 0) AS used_same_day_after_2h",
             "COALESCE(SUM({$used} AND NOT ({$level2}) AND NOT ({$sameDay})), 0) AS used_level1",
             "COALESCE(SUM({$used} AND {$level2}), 0) AS used_level2",
             "COALESCE(SUM({$used} AND cb.redeemed_vend_id = cb.vend_id), 0) AS used_same_machine",
@@ -461,7 +462,7 @@ class CashBackController extends Controller
         return [
             'given_count' => 0, 'given_cents' => 0, 'earning_sales_cents' => 0, 'used_count' => 0, 'used_cents' => 0,
             'forfeited_cents' => 0, 'return_spend_cents' => 0, 'avg_seconds' => null, 'min_seconds' => null,
-            'max_seconds' => null, 'used_2h' => 0, 'used_same_day' => 0, 'used_level1' => 0, 'used_level2' => 0, 'used_same_machine' => 0,
+            'max_seconds' => null, 'used_2h' => 0, 'used_same_day' => 0, 'used_same_day_after_2h' => 0, 'used_level1' => 0, 'used_level2' => 0, 'used_same_machine' => 0,
             'open_count' => 0, 'open_cents' => 0, 'expired_count' => 0, 'expired_cents' => 0, 'take_up_pct' => null,
         ];
     }
