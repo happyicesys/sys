@@ -284,11 +284,11 @@
         <!-- Each figure opens its codes and where they led (Brian 2026-12-15). -->
         <div class="mt-2 flex flex-wrap gap-1.5 text-xs">
           <button v-for="p in pills" :key="p.bucket" type="button" :disabled="!p.count"
-            class="rounded border px-2 py-0.5 enabled:hover:ring-2 enabled:hover:ring-blue-300 enabled:cursor-pointer disabled:cursor-default"
-            :class="p.green ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-gray-50'"
+            class="inline-flex items-center gap-1 rounded border bg-gray-50 px-2 py-0.5 enabled:hover:ring-2 enabled:hover:ring-blue-300 enabled:cursor-pointer disabled:cursor-default"
+            :style="p.color ? { borderColor: p.color } : null"
             :title="p.count ? $t('Show these codes and where they led') : ''"
             @click="openBucket(p)">
-            {{ p.label }}: {{ p.count }}<template v-if="p.of !== undefined"> / {{ p.of }}</template><span v-if="p.count" class="ml-1 text-blue-600">›</span>
+            <span v-if="p.color" class="inline-block h-2.5 w-2.5 rounded-sm" :style="{ background: p.color }"></span>{{ p.label }}: {{ p.count }}<template v-if="p.of !== undefined"> / {{ p.of }}</template><span v-if="p.count" class="ml-1 text-blue-600">›</span>
           </button>
         </div>
 
@@ -494,6 +494,7 @@
 <script setup>
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue';
 import CashBackDailyChart from '@/Components/CashBack/CashBackDailyChart.vue';
+import { CASH_BACK_COLORS } from '@/utils/cashBackColors';
 import Button from '@/Components/Button.vue';
 import DatePicker from '@/Components/DatePicker.vue';
 import MachineIdLink from '@/Components/MachineIdLink.vue';
@@ -754,13 +755,14 @@ const usedLabels = computed(() => {
 })
 
 // The pills under "1. From the sale that gave the code to the sale that used it"; each opens its codes.
+// Each carries its graph colour (CASH_BACK_COLORS), drawn as the same square the legend shows.
 const pills = computed(() => [
-  { bucket: 'used_2h', label: usedLabels.value.within2h, count: rt.value.used_2h, green: true },
+  { bucket: 'used_2h', label: usedLabels.value.within2h, count: rt.value.used_2h, color: CASH_BACK_COLORS.within2h },
   // The rest of the same day, after 2 h: within 2 h has its own pill, so no code is counted twice (Brian 2026-12-16).
-  { bucket: 'used_same_day_after_2h', label: usedLabels.value.sameDayAfter2h, count: rt.value.used_same_day_after_2h, green: true },
-  { bucket: 'used_level1', label: usedLabels.value.level1, count: rt.value.used_level1 },
-  { bucket: 'used_level2', label: usedLabels.value.level2, count: rt.value.used_level2 },
-  { bucket: 'expired', label: t('Expired unused'), count: rt.value.expired_count },
+  { bucket: 'used_same_day_after_2h', label: usedLabels.value.sameDayAfter2h, count: rt.value.used_same_day_after_2h, color: CASH_BACK_COLORS.sameDayAfter2h },
+  { bucket: 'used_level1', label: usedLabels.value.level1, count: rt.value.used_level1, color: CASH_BACK_COLORS.level1 },
+  { bucket: 'used_level2', label: usedLabels.value.level2, count: rt.value.used_level2, color: CASH_BACK_COLORS.level2 },
+  { bucket: 'expired', label: t('Expired unused'), count: rt.value.expired_count, color: CASH_BACK_COLORS.expired },
   { bucket: 'used_same_machine', label: t('Used on the same machine'), count: rt.value.used_same_machine, of: rt.value.used_count },
 ])
 

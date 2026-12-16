@@ -20,6 +20,7 @@
 </template>
 
 <script setup>
+import { CASH_BACK_COLORS } from '@/utils/cashBackColors';
 import { Chart, registerables } from 'chart.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { t } from '@/i18n';
@@ -37,16 +38,17 @@ const props = defineProps({
   wholeUnits: { type: Boolean, default: false },
 });
 
-const USED = '#16a34a';
-// Used, in the four parts of the Results pills (Brian, 2026-12-16): greens for level 1, fastest darkest; amber for level 2.
-const USED_2H = '#166534';
-const USED_SAME_DAY = '#22c55e';
-const USED_LEVEL1 = '#86efac';
-const USED_LEVEL2 = '#f59e0b';
-const OPEN = '#3b82f6';
-const EXPIRED = '#d1d5db';
-const GIVEN = '#93c5fd';
-const LINE = '#111827';
+// The colours live in one place so the Results pills match the bars (utils/cashBackColors.js).
+const C = CASH_BACK_COLORS;
+const USED = C.used;
+const USED_2H = C.within2h;
+const USED_SAME_DAY = C.sameDayAfter2h;
+const USED_LEVEL1 = C.level1;
+const USED_LEVEL2 = C.level2;
+const OPEN = C.open;
+const EXPIRED = C.expired;
+const GIVEN = C.given;
+const LINE = C.line;
 
 const view = ref('codes');
 const PLAIN = {
@@ -139,6 +141,11 @@ function draw() {
         legend: { display: false },
         tooltip: {
           callbacks: {
+            // A plain square in the bar's own colour, like the legend and the pills (no dark outline).
+            labelColor: (ctx) => {
+              const c = ctx.dataset.backgroundColor;
+              return { borderColor: c, backgroundColor: c, borderWidth: 0, borderRadius: 2 };
+            },
             title: (items) => props.days[items[0].dataIndex]?.date ?? '',
             label: (ctx) => {
               if (ctx.dataset.yAxisID === 'pct') return `${ctx.dataset.label}: ${ctx.raw == null ? '–' : ctx.raw + '%'}`;
