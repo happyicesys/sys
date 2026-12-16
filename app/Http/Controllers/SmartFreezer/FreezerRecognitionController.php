@@ -142,6 +142,8 @@ class FreezerRecognitionController extends Controller
             'date_to' => ['nullable', 'date'],
             'numberPerPage' => ['nullable', 'regex:/^(\d+|All)$/'],
             'processed_by' => ['nullable', 'in:all,ai,human,none'],
+            'final_verdict' => ['nullable', 'string', 'max:20'],
+            'person_check' => ['nullable', 'in:all,'.implode(',', [PersonCount::CHECK_ADJUSTED, PersonCount::CHECK_CONFIRMED, PersonCount::CHECK_NONE])],
         ]);
 
         // Sidebar badge (RecognitionIssues): opening the page clears it. Not a table reload, and not
@@ -214,6 +216,8 @@ class FreezerRecognitionController extends Controller
         if (($operatorId = OperatorVendFilterScope::viewerOperatorId()) !== null) {
             $query->whereIn('vend_id', Vend::withoutGlobalScopes()->select('id')->where('operator_id', $operatorId));
         }
+
+        $this->filterByPersonCount($query, (string) $request->input('final_verdict', 'all'), (string) $request->input('person_check', 'all'));
 
         // Props are closures: the page's 30 s refresh names only some of them, and Inertia then skips the rest (audit SF2-06).
         $dashboardQuery = clone $query;
@@ -288,6 +292,8 @@ class FreezerRecognitionController extends Controller
                 'status' => $request->input('status', 'all'),
                 'verdict' => $request->input('verdict', 'all'),
                 'processed_by' => $request->input('processed_by', 'all'),
+                'final_verdict' => $request->input('final_verdict', 'all'),
+                'person_check' => $request->input('person_check', 'all'),
                 'search' => $request->input('search', ''),
                 'codes' => $request->input('codes', ''),
                 'date_from' => $dateFrom ?? '',
@@ -296,6 +302,65 @@ class FreezerRecognitionController extends Controller
                 'sortBy' => $request->sortBy ?? false,
             ],
         ]);
+    }
+
+    /**
+     * Final Verdict and Person check (Brian, 2026-12-16): a sale a person counted is judged by their count, so
+     * these two read the count. It lives on the sale (`meta_json.correction`) and is compared in PHP
+     * (PersonCount), so only the sessions the other filters already list are read, and only when either
+     * filter is on: the page opens as fast as before.
+     */
+    private function filterByPersonCount($query, string $finalVerdict, string $personCheck): void
+    {
+        if (in_array($finalVerdict, ['', 'all'], true) && in_array($personCheck, ['', 'all'], true)) {
+            return;
+        }
+
+        $counted = $this->personCounted((clone $query)->reorder()->setEagerLoads([])->whereNotNull('vend_transaction_id')
+            ->get(['id', 'verdict', 'verdict_lines', 'vend_transaction_id']));
+        $countedIds = array_keys($counted);
+
+        if (! in_array($personCheck, ['', 'all'], true)) {
+            $personCheck === PersonCount::CHECK_NONE
+                ? $query->whereNotIn('id', $countedIds)
+                : $query->whereIn('id', array_keys(array_filter($counted, fn (array $c) => $c['check'] === $personCheck)));
+        }
+
+        if (! in_array($finalVerdict, ['', 'all'], true)) {
+            $finalIds = array_keys(array_filter($counted, fn (array $c) => $c['final'] === $finalVerdict));
+            $query->where(fn ($q) => $q
+                ->where(fn ($q) => $q->whereNotIn('id', $countedIds)
+                    ->when($finalVerdict === 'none', fn ($q) => $q->whereNull('verdict'), fn ($q) => $q->where('verdict', $finalVerdict)))
+                ->orWhereIn('id', $finalIds));
+        }
+    }
+
+    /**
+     * The sessions whose sale a person counted: id => [check, final].
+     *
+     * @param  iterable<SmartFreezerRecognition>  $rows
+     * @return array<int, array{check: string, final: ?string}>
+     */
+    private function personCounted(iterable $rows): array
+    {
+        $saleIds = collect($rows)->pluck('vend_transaction_id')->filter()->unique();
+        $sales = $saleIds->chunk(1000)->flatMap(fn ($ids) => VendTransaction::withoutGlobalScopes()->whereIn('id', $ids->all())
+            ->whereRaw("JSON_EXTRACT(meta_json, '$.correction') IS NOT NULL")
+            ->get(['id', 'meta_json', 'vend_transaction_json']))->keyBy('id');
+
+        $out = [];
+        foreach ($rows as $r) {
+            $sale = $sales->get($r->vend_transaction_id);
+            $correction = $sale ? (((array) $sale->meta_json)['correction'] ?? null) : null;
+            if (is_array($correction)) {
+                $out[$r->id] = [
+                    'check' => PersonCount::check($r->verdict, (array) $r->verdict_lines, $correction),
+                    'final' => PersonCount::finalVerdict($r->verdict, PersonCount::paidUnits($sale->vend_transaction_json), $correction),
+                ];
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -864,6 +929,9 @@ class FreezerRecognitionController extends Controller
             // The Verification grid: one line per product, photo, price, paid, AI saw, the difference and a person's count.
             'ai_check' => $this->aiCheck($r, $sale, $products, $happyHour, $payments, $failed),
             'verdict' => $r->verdict,
+            // A person's count decides once there is one (Brian, 2026-12-16): their count against what was paid.
+            'final_verdict' => PersonCount::finalVerdict($r->verdict, $sale ? PersonCount::paidUnits($sale->vend_transaction_json) : [], ((array) $sale?->meta_json)['correction'] ?? null),
+            'person_check' => PersonCount::check($r->verdict, (array) $r->verdict_lines, ((array) $sale?->meta_json)['correction'] ?? null),
             // Whose verdict that is (route A): null = Zijia, own_ai = HappyIce AI, zijia_fallback = Zijia because no
             // Mac answered in time; on a row HappyIce AI decides, Zijia's own verdict is zijia_verdict.
             'judged_by' => $r->judged_by === SmartFreezerRecognition::JUDGED_BY_ZIJIA_FALLBACK ? 'provider_fallback' : $r->judged_by,
@@ -1047,6 +1115,8 @@ class FreezerRecognitionController extends Controller
                 'paid' => $qty,
                 'taken' => $taken,
                 'adjusted' => $adjusted === null ? null : ($adjusted[$id] ?? 0),
+                // The line once a person counted: their count against what was paid (Brian, 2026-12-16). `state` stays the AI's.
+                'final_state' => $adjusted === null ? null : self::countState($qty, $adjusted[$id] ?? 0),
                 'delta' => $taken === null ? null : $taken - $qty,
                 'state' => match (true) {
                     $notApplicable => 'na',
@@ -1060,15 +1130,26 @@ class FreezerRecognitionController extends Controller
             ];
         }
         foreach ($strangers as $code => $taken) {
-            $lines[] = ['product_id' => null, 'name' => (string) $code, 'code' => null, 'photo' => null, 'unit_cents' => null, 'happy_hour' => null, 'paid' => 0, 'taken' => $taken, 'adjusted' => $adjusted === null ? null : 0, 'delta' => $taken, 'state' => 'unknown'];
+            $lines[] = ['product_id' => null, 'name' => (string) $code, 'code' => null, 'photo' => null, 'unit_cents' => null, 'happy_hour' => null, 'paid' => 0, 'taken' => $taken, 'adjusted' => $adjusted === null ? null : 0, 'delta' => $taken, 'state' => 'unknown', 'final_state' => $adjusted === null ? null : 'none'];
         }
         foreach ($unlinked as $item) {
-            $lines[] = ['product_id' => null, 'name' => (string) ($item['name'] ?? $item['sku'] ?? '?'), 'code' => $item['sku'] ?? null, 'photo' => null, 'unit_cents' => (int) $item['unit_cents'], 'happy_hour' => null, 'paid' => (int) $item['qty'], 'taken' => null, 'adjusted' => null, 'delta' => null, 'state' => 'na'];
+            $lines[] = ['product_id' => null, 'name' => (string) ($item['name'] ?? $item['sku'] ?? '?'), 'code' => $item['sku'] ?? null, 'photo' => null, 'unit_cents' => (int) $item['unit_cents'], 'happy_hour' => null, 'paid' => (int) $item['qty'], 'taken' => null, 'adjusted' => null, 'delta' => null, 'state' => 'na', 'final_state' => null];
         }
         $order = ['extra' => 0, 'missing' => 1, 'unknown' => 2, 'pending' => 3, 'na' => 3, 'ok' => 4, 'none' => 5];
         usort($lines, fn (array $a, array $b) => $order[$a['state']] <=> $order[$b['state']]);
 
         return $lines;
+    }
+
+    /** A line judged by a count: ok, extra (taken, not paid), missing (paid, not taken) or none (neither). */
+    private static function countState(int $paid, int $counted): string
+    {
+        return match (true) {
+            $paid === 0 && $counted === 0 => 'none',
+            $counted > $paid => 'extra',
+            $counted < $paid => 'missing',
+            default => 'ok',
+        };
     }
 
     /** The person's correction beside the AI's verdict, and what it still says should go back. */
@@ -1135,7 +1216,7 @@ class FreezerRecognitionController extends Controller
     {
         $today = Carbon::today()->toDateString();
         $filtered = filled($request->input('search')) || filled($request->input('codes'))
-            || collect(['status', 'verdict', 'processed_by'])->contains(fn (string $f) => ! in_array($request->input($f), [null, '', 'all'], true));
+            || collect(['status', 'verdict', 'processed_by', 'final_verdict', 'person_check'])->contains(fn (string $f) => ! in_array($request->input($f), [null, '', 'all'], true));
         if ($filtered || ($dateFrom && $dateFrom > $today) || ($dateTo && $dateTo < $today) || (int) $request->input('page', 1) > 1) {
             return [];
         }

@@ -2653,7 +2653,14 @@ for, the AI saw it right, and the blue made it look as if the AI was wrong). `Ap
 one rule (the AI Dashboard's accuracy reads it too): the AI gave a verdict with its lines and the person changed 0 units.
 Then Sales Transactions reads a white Confirmed / "Confirmed by", AI Recognition's bar reads "✓ Confirmed by" in white
 (`correction.confirms_ai`) and its Adjust Qty button stays plain; the row's red still ends. Each Adjusted number is blue only
-where it differs from AI saw, on any row. Regression coverage:
+where it differs from AI saw, on any row. **Final verdict = the person's count against what was paid** (Brian,
+2026-12-16: "the verdict isn't accurate, should be based on any adjustment"; #512 read "Items differ" while the person's
+count was exactly what was paid). `PersonCount::finalVerdict` (with no count, the AI's verdict stands) and
+`PersonCount::check` (none / confirmed / adjusted) are the rule. `smart_freezer_recognitions.verdict` is never rewritten:
+the filter "AI Verdict" (request `verdict`) still reads it. "Final Verdict" (`final_verdict`) and "Person check"
+(`person_check`) read the count, compared in PHP over the sessions the other filters list (only when either is set,
+`filterByPersonCount`). On each line the Verdict column follows `final_state` (Adjusted vs Paid) once counted, and "AI saw"
+keeps the AI's count; the correction bar carries a "Final: …" pill. Regression coverage:
 `tests/Feature/TransactionIndexAiRecognitionColumnTest.php`, `tests/Feature/AiRecognitionPageTest.php`.
 
 **Our own AI on the office Macs — the MQTT link; shadow, or deciding per machine (route A, below)** (Brian, 2026-11-19: "start with our MacBook M1 first, then

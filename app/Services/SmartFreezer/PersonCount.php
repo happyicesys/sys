@@ -46,6 +46,83 @@ final class PersonCount
         return self::compare($verdictLines, (array) ($correction['basket'] ?? []))[1] === 0;
     }
 
+    /** No person has counted the sale. */
+    public const CHECK_NONE = 'none';
+
+    /** A person's count equal to the AI's (confirmsAi). */
+    public const CHECK_CONFIRMED = 'confirmed';
+
+    /** A person's count that changed what the AI saw. */
+    public const CHECK_ADJUSTED = 'adjusted';
+
+    /**
+     * Whether a person checked the AI's count, and how: none / confirmed / adjusted. The AI Recognition page's
+     * "Person check" filter and the row's own word (Brian, 2026-12-16).
+     *
+     * @param  array<int, array<string, mixed>>|null  $verdictLines
+     */
+    public static function check(?string $verdict, ?array $verdictLines, mixed $correction): string
+    {
+        if (! is_array($correction)) {
+            return self::CHECK_NONE;
+        }
+
+        return self::confirmsAi($verdict, $verdictLines, $correction) ? self::CHECK_CONFIRMED : self::CHECK_ADJUSTED;
+    }
+
+    /**
+     * The verdict once a person counted (Brian, 2026-12-16: "the verdict isn't accurate, should be based on
+     * whether there is any adjustment"): the person's count against what was PAID, by RecognitionVerdict's
+     * words. With no count the AI's own verdict stands. A person counts every product, so "unknown item" and
+     * "cannot judge" no longer apply once they have.
+     *
+     * The AI's verdict (`smart_freezer_recognitions.verdict`) is never overwritten: it stays what the AI said.
+     *
+     * @param  array<int, int>  $paid  product id => units paid (the TRADE's cart)
+     */
+    public static function finalVerdict(?string $aiVerdict, array $paid, mixed $correction): ?string
+    {
+        if (! is_array($correction)) {
+            return $aiVerdict;
+        }
+
+        $counted = array_filter(array_map('intval', (array) ($correction['basket'] ?? [])));
+        $more = $less = false;
+        foreach (array_keys($paid + $counted) as $id) {
+            $more = $more || ($counted[$id] ?? 0) > ($paid[$id] ?? 0);
+            $less = $less || ($counted[$id] ?? 0) < ($paid[$id] ?? 0);
+        }
+
+        return match (true) {
+            $more && $less => RecognitionVerdict::MIXED,
+            $more => RecognitionVerdict::TOOK_MORE,
+            $less => RecognitionVerdict::TOOK_LESS,
+            default => RecognitionVerdict::MATCH,
+        };
+    }
+
+    /**
+     * Units paid per product from a sale's TRADE (`transf_info`, one entry per unit), the cart finalVerdict
+     * compares with.
+     *
+     * @return array<int, int>
+     */
+    public static function paidUnits(mixed $tradeFrame): array
+    {
+        if (is_string($tradeFrame)) {
+            $tradeFrame = json_decode($tradeFrame, true);
+        }
+        $paid = [];
+        foreach ((array) (((array) $tradeFrame)['transf_info'] ?? []) as $unit) {
+            $id = is_array($unit) ? (int) ($unit['goods_id'] ?? 0) : 0;
+            if ($id > 0) {
+                $paid[$id] = ($paid[$id] ?? 0) + 1;
+            }
+        }
+
+        return $paid;
+    }
+
     /** The key a line is counted under: its product, else its code. */
     public static function key(array $line): int|string
     {

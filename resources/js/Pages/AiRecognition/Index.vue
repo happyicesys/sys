@@ -53,12 +53,45 @@
             </MultiSelect>
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700">
-              {{ $t('Verdict') }}
+            <label class="block text-sm font-medium text-gray-700" tabindex="0" v-tooltip="$t('What the AI saw against what was paid. It stays as the AI said, even after a person adjusts the count.')">
+              {{ $t('AI Verdict') }}
             </label>
             <MultiSelect
               v-model="filters.verdict"
               :options="verdictOptions"
+              trackBy="id"
+              valueProp="id"
+              label="name"
+              :placeholder="$t('Select')"
+              open-direction="bottom"
+              class="mt-1"
+            >
+            </MultiSelect>
+          </div>
+          <!-- Brian, 2026-12-16: a person's count decides once there is one. -->
+          <div>
+            <label class="block text-sm font-medium text-gray-700" tabindex="0" v-tooltip="$t('Once a person adjusted or confirmed the count: their count against what was paid. Otherwise the AI verdict.')">
+              {{ $t('Final Verdict') }}
+            </label>
+            <MultiSelect
+              v-model="filters.final_verdict"
+              :options="finalVerdictOptions"
+              trackBy="id"
+              valueProp="id"
+              label="name"
+              :placeholder="$t('Select')"
+              open-direction="bottom"
+              class="mt-1"
+            >
+            </MultiSelect>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700" tabindex="0" v-tooltip="$t('Adjusted: a person changed what the AI saw, so the AI was wrong. Confirmed: a person keyed in the same count as the AI.')">
+              {{ $t('Person check') }}
+            </label>
+            <MultiSelect
+              v-model="filters.person_check"
+              :options="personCheckOptions"
               trackBy="id"
               valueProp="id"
               label="name"
@@ -586,7 +619,7 @@
                           <th class="pb-1 text-center font-medium">{{ $t('Price') }}</th>
                           <th class="pb-1 text-center font-medium">{{ $t('Paid') }}</th>
                           <th class="pb-1 text-center font-medium">{{ $t('AI saw') }}</th>
-                          <th class="pb-1 text-center font-medium">{{ $t('Verdict') }}</th>
+                          <th class="pb-1 text-center font-medium"><span tabindex="0" v-tooltip="$t('Paid against the Adjusted count once a person counted, else against what the AI saw.')">{{ $t('Verdict') }}</span></th>
                           <th class="pb-1 text-center font-medium text-blue-700">{{ $t('Adjusted') }}</th>
                         </tr>
                       </thead>
@@ -605,13 +638,14 @@
                             <span v-if="line.state === 'na'" class="text-gray-400">{{ $t('N/A') }}</span>
                             <template v-else>{{ line.taken !== null ? line.taken : '—' }}</template>
                           </td>
-                          <td class="py-1 text-center" tabindex="0" v-tooltip="$t(CHECK_KINDS[line.state].meaning)">
-                            <CheckCircleIcon v-if="line.state === 'ok'" class="mx-auto h-5 w-5 text-green-600" :aria-label="$t(CHECK_KINDS.ok.meaning)" />
-                            <QuestionMarkCircleIcon v-else-if="line.state === 'unknown'" class="mx-auto h-5 w-5 text-gray-400" :aria-label="$t(CHECK_KINDS.unknown.meaning)" />
-                            <span v-else-if="line.state === 'extra'" :class="['inline-flex min-w-[2rem] justify-center rounded-full px-1.5 py-0.5 text-sm font-bold', needsPerson(row) ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-500']">+{{ line.delta }}</span>
-                            <span v-else-if="line.state === 'missing'" :class="['inline-flex min-w-[2rem] justify-center rounded-full px-1.5 py-0.5 text-sm font-bold', needsPerson(row) ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-500']">−{{ -line.delta }}</span>
-                            <span v-else-if="line.state === 'none'" class="text-gray-400">—</span>
-                            <span v-else-if="line.state === 'na'" class="text-gray-400">{{ $t('N/A') }}</span>
+                          <!-- A person's count decides the line once there is one (Brian, 2026-12-16); "AI saw" keeps what the AI said. -->
+                          <td class="py-1 text-center" tabindex="0" v-tooltip="lineCheck(line).byPerson ? $t('By the person\'s count: :meaning', { meaning: $t(CHECK_KINDS[lineCheck(line).state].meaning) }) : $t(CHECK_KINDS[lineCheck(line).state].meaning)">
+                            <CheckCircleIcon v-if="lineCheck(line).state === 'ok'" class="mx-auto h-5 w-5 text-green-600" :aria-label="$t(CHECK_KINDS.ok.meaning)" />
+                            <QuestionMarkCircleIcon v-else-if="lineCheck(line).state === 'unknown'" class="mx-auto h-5 w-5 text-gray-400" :aria-label="$t(CHECK_KINDS.unknown.meaning)" />
+                            <span v-else-if="lineCheck(line).state === 'extra'" :class="['inline-flex min-w-[2rem] justify-center rounded-full px-1.5 py-0.5 text-sm font-bold', lineCheck(line).byPerson || needsPerson(row) ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-500']">+{{ lineCheck(line).delta }}</span>
+                            <span v-else-if="lineCheck(line).state === 'missing'" :class="['inline-flex min-w-[2rem] justify-center rounded-full px-1.5 py-0.5 text-sm font-bold', lineCheck(line).byPerson || needsPerson(row) ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-500']">−{{ -lineCheck(line).delta }}</span>
+                            <span v-else-if="lineCheck(line).state === 'none'" class="text-gray-400">—</span>
+                            <span v-else-if="lineCheck(line).state === 'na'" class="text-gray-400">{{ $t('N/A') }}</span>
                             <span v-else class="text-gray-400">…</span>
                           </td>
                           <td class="py-1 text-center text-sm">
@@ -665,6 +699,7 @@
                       <span v-if="row.correction.confirms_ai" class="flex items-center gap-1 font-semibold" tabindex="0" v-tooltip="$t('The count a person keyed in is the same as what the AI saw: the AI was right.')"><CheckCircleIcon class="h-4 w-4 flex-none text-green-600" aria-hidden="true" />{{ $t('Confirmed by :name', { name: row.correction.by }) }}</span>
                       <span v-else class="flex items-center gap-1 font-semibold"><PencilSquareIcon class="h-4 w-4 flex-none" aria-hidden="true" />{{ $t('Adjusted by :name', { name: row.correction.by }) }}</span>
                       <span class="whitespace-nowrap">{{ row.correction.at }}</span>
+                      <span v-if="row.final_verdict" :class="['inline-flex w-fit items-center whitespace-nowrap rounded-full px-2 py-0.5 font-semibold', verdictBadgeClass(row.final_verdict)]" tabindex="0" v-tooltip="$t('The person\'s count against what was paid. The AI verdict was :verdict.', { verdict: row.verdict ? $t(verdictLabels[row.verdict] || row.verdict) : $t('none') })">{{ $t('Final: :verdict', { verdict: $t(verdictLabels[row.final_verdict] || row.final_verdict) }) }}</span>
                     </div>
                   </TableData>
                   <!-- HappyIce AI (Brian, 2026-11-19; named Mac AI until 2026-11-19 15:30): our own AI on the office Macs first (the mini's answer, else the M1's), then
@@ -996,6 +1031,12 @@ const CHECK_KINDS = {
   na: { meaning: tk('The sale failed, so there is nothing to check') },
 }
 
+// A line's verdict: the person's count against what was paid once there is one, else the AI's (Brian, 2026-12-16).
+function lineCheck(line) {
+  if (line.final_state) return { state: line.final_state, delta: line.adjusted - line.paid, byPerson: true }
+  return { state: line.state, delta: line.delta, byPerson: false }
+}
+
 // The lines say what happened; only these two say something the lines cannot.
 function verdictNote(row) {
   if (row.failed_session) return null
@@ -1180,6 +1221,8 @@ const filters = ref({
   status: props.filters.status || 'all',
   verdict: props.filters.verdict || 'all',
   processed_by: props.filters.processed_by || 'all',
+  final_verdict: props.filters.final_verdict || 'all',
+  person_check: props.filters.person_check || 'all',
   date_from: props.filters.date_from || '',
   date_to: props.filters.date_to || '',
   sortKey: props.filters.sortKey || 'transaction_time',
@@ -1191,6 +1234,8 @@ const numberPerPageOptions = ref([])
 const statusOptions = ref([])
 const verdictOptions = ref([])
 const processedByOptions = ref([])
+const finalVerdictOptions = ref([])
+const personCheckOptions = ref([])
 
 // While a sale waits for its video the row is about to change, so the table keeps itself current.
 // Not with a popup open: nothing may shift under someone keying in a charge.
@@ -1223,6 +1268,15 @@ onMounted(() => {
     ...props.verdicts.map((v) => ({ id: v, name: verdictLabels[v] ? t(verdictLabels[v]) : v })),
   ]
   filters.value.verdict = verdictOptions.value.find((o) => o.id === filters.value.verdict) || verdictOptions.value[0]
+  finalVerdictOptions.value = verdictOptions.value.map((o) => ({ ...o }))
+  filters.value.final_verdict = finalVerdictOptions.value.find((o) => o.id === filters.value.final_verdict) || finalVerdictOptions.value[0]
+  personCheckOptions.value = [
+    { id: 'all', name: t('All') },
+    { id: 'adjusted', name: t('Adjusted (AI was wrong)') },
+    { id: 'confirmed', name: t('Confirmed (AI was right)') },
+    { id: 'none', name: t('Not checked by a person') },
+  ]
+  filters.value.person_check = personCheckOptions.value.find((o) => o.id === filters.value.person_check) || personCheckOptions.value[0]
   processedByOptions.value = [
     { id: 'all', name: t('All') },
     { id: 'ai', name: t(processedByLabels.ai) },
@@ -1400,6 +1454,8 @@ function onSearchFilterUpdated() {
     status: filters.value.status ? filters.value.status.id : 'all',
     verdict: filters.value.verdict ? filters.value.verdict.id : 'all',
     processed_by: filters.value.processed_by ? filters.value.processed_by.id : 'all',
+    final_verdict: filters.value.final_verdict ? filters.value.final_verdict.id : 'all',
+    person_check: filters.value.person_check ? filters.value.person_check.id : 'all',
     numberPerPage: filters.value.numberPerPage.id,
   }, {
     preserveState: true,

@@ -976,6 +976,51 @@ class AiRecognitionPageTest extends TestCase
         });
     }
 
+    /**
+     * Brian, 2026-12-16 ("the verdict isn't accurate, should be based on is there any adjustment"): prod #512 read
+     * "Items differ" while the person's count was exactly what was paid, so the AI was wrong, not the customer.
+     * The final verdict follows the person's count; the AI verdict stays what the AI said; both filter.
+     */
+    public function test_the_final_verdict_follows_a_persons_count_and_filters_with_the_person_check(): void
+    {
+        $a = Product::forceCreate(['code' => 'A', 'name' => 'Aye', 'operator_id' => 1, 'barcode' => '111']);
+        $b = Product::forceCreate(['code' => 'B', 'name' => 'Bee', 'operator_id' => 1, 'barcode' => '222']);
+        $sale = fn (string $order, ?array $basket) => VendTransaction::forceCreate(['order_id' => $order, 'vend_id' => $this->vend->id, 'vend_channel_id' => 0, 'amount' => 100, 'transaction_datetime' => Carbon::now(), 'gst_vat_rate' => 9, 'operator_id' => 1,
+            'vend_transaction_json' => ['transf_info' => [['goods_id' => $a->id, 'Price' => 100]]],
+            'meta_json' => $basket === null ? null : ['correction' => ['at' => '2026-12-16T10:00:00+08:00', 'by' => ['name' => 'Brian'], 'basket' => $basket]]]);
+        // Paid A, the AI saw B: one swap.
+        $swap = [['product_id' => $a->id, 'code' => '111', 'paid' => 1, 'taken' => 0, 'delta' => -1], ['product_id' => $b->id, 'code' => '222', 'paid' => 0, 'taken' => 1, 'delta' => 1]];
+
+        $aiWrong = $this->recognition(['vend_transaction_id' => $sale('O-WRONG', [$a->id => 1])->id, 'status' => SmartFreezerRecognition::STATUS_COMPLETED, 'order_status' => 0, 'verdict' => 'mixed', 'verdict_lines' => $swap]);
+        $aiRight = $this->recognition(['vend_transaction_id' => $sale('O-RIGHT', [$b->id => 1])->id, 'status' => SmartFreezerRecognition::STATUS_COMPLETED, 'order_status' => 0, 'verdict' => 'mixed', 'verdict_lines' => $swap]);
+        $tookMore = $this->recognition(['vend_transaction_id' => $sale('O-MORE', [$a->id => 2])->id, 'status' => SmartFreezerRecognition::STATUS_COMPLETED, 'order_status' => 0, 'verdict' => 'match', 'verdict_lines' => [['product_id' => $a->id, 'code' => '111', 'paid' => 1, 'taken' => 1, 'delta' => 0]]]);
+        $unchecked = $this->recognition(['vend_transaction_id' => $sale('O-NONE', null)->id, 'status' => SmartFreezerRecognition::STATUS_COMPLETED, 'order_status' => 0, 'verdict' => 'mixed', 'verdict_lines' => $swap]);
+
+        $viewer = $this->viewer();
+        $rows = collect($this->actingAs($viewer)->get('/ai-recognition?date_from=')->viewData('page')['props']['recognitions']['data'])->keyBy('id');
+        $this->assertSame(['mixed', 'match', 'adjusted'], [$rows[$aiWrong->id]['verdict'], $rows[$aiWrong->id]['final_verdict'], $rows[$aiWrong->id]['person_check']]);
+        $this->assertSame(['mixed', 'mixed', 'confirmed'], [$rows[$aiRight->id]['verdict'], $rows[$aiRight->id]['final_verdict'], $rows[$aiRight->id]['person_check']]);
+        $this->assertSame(['match', 'took_more', 'adjusted'], [$rows[$tookMore->id]['verdict'], $rows[$tookMore->id]['final_verdict'], $rows[$tookMore->id]['person_check']]);
+        $this->assertSame(['mixed', 'mixed', 'none'], [$rows[$unchecked->id]['verdict'], $rows[$unchecked->id]['final_verdict'], $rows[$unchecked->id]['person_check']]);
+
+        // The line's verdict by the person's count; the AI's own state is kept beside it.
+        $lines = collect($rows[$aiWrong->id]['ai_check'])->keyBy('code');
+        $this->assertSame(['missing', 'ok'], [$lines['A']['state'], $lines['A']['final_state']]);
+        $this->assertSame(['extra', 'none'], [$lines['B']['state'], $lines['B']['final_state']]);
+        $this->assertNull(collect($rows[$unchecked->id]['ai_check'])->first()['final_state']);
+
+        $ids = fn (array $q) => collect($this->actingAs($viewer)->get('/ai-recognition?date_from=&'.http_build_query($q))->viewData('page')['props']['recognitions']['data'])->pluck('id')->sort()->values()->all();
+        $this->assertSame([$aiWrong->id, $aiRight->id, $unchecked->id], $ids(['verdict' => 'mixed']), 'the AI verdict filter is unchanged');
+        $this->assertSame([$aiRight->id, $unchecked->id], $ids(['final_verdict' => 'mixed']));
+        $this->assertSame([$aiWrong->id], $ids(['final_verdict' => 'match']));
+        $this->assertSame([$tookMore->id], $ids(['final_verdict' => 'took_more']));
+        $this->assertSame([$aiWrong->id, $tookMore->id], $ids(['person_check' => 'adjusted']));
+        $this->assertSame([$aiRight->id], $ids(['person_check' => 'confirmed']));
+        $this->assertSame([$unchecked->id], $ids(['person_check' => 'none']));
+        $this->assertSame([$aiWrong->id], $ids(['person_check' => 'adjusted', 'final_verdict' => 'match']), 'both together');
+        $this->assertSame([], $ids(['final_verdict' => 'none']));
+    }
+
     public function test_the_ai_check_lines_have_no_adjusted_count_until_a_person_gives_one(): void
     {
         $product = Product::forceCreate(['code' => 'A', 'name' => 'Aye', 'operator_id' => 1, 'barcode' => '111']);
