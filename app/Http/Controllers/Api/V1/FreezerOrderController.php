@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\VerifyDeviceSignature;
 use App\Models\FreezerFailedSession;
 use App\Models\Vend;
+use App\Services\CashBack\CashBackRedeemer;
 use App\Services\SmartFreezer\FreezerUnfulfilledRefund;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -50,8 +52,13 @@ class FreezerOrderController extends Controller
      * cart, so AI Recognition can say what the customer tried to buy and why it failed. A record only: it books
      * no sale, moves no stock and touches no money. The first report stands; a repeat answers 200.
      * 422 is refused for good, so the freezer stops sending it.
+     *
+     * One exception (freezer app 71, review 2026-12-17): `cash_back` {id, token, used, lost} = a Cash Back code the
+     * order spent and the door OPENED, so the customer had the goods at the discounted price. It is settled as spent
+     * exactly as a TRADE's `CBR` would be (CashBackRedeemer::settle, idempotent on the order), never in Testing Mode.
+     * Without it the code's hold lapses and the code is back for the customer, as for a session that never opened.
      */
-    public function failedSession(Request $request, string $code, string $sessionRef): JsonResponse
+    public function failedSession(Request $request, string $code, string $sessionRef, CashBackRedeemer $cashBacks): JsonResponse
     {
         /** @var Vend $vend */
         $vend = $request->attributes->get(VerifyDeviceSignature::VEND_ATTRIBUTE);
@@ -87,6 +94,12 @@ class FreezerOrderController extends Controller
             'door.steps.*.kind' => ['required', 'string', 'max:20'],
             'door.steps.*.try' => ['nullable', 'integer', 'min:0', 'max:99'],
             'door.steps.*.text' => ['nullable', 'string', 'max:160'],
+            // App 71+: the Cash Back code spent before the error, sent only once the door had opened.
+            'cash_back' => ['nullable', 'array'],
+            'cash_back.id' => ['required_with:cash_back', 'integer', 'min:1'],
+            'cash_back.token' => ['nullable', 'string', 'max:64'],
+            'cash_back.used' => ['required_with:cash_back', 'integer', 'min:1', 'max:1000000'],
+            'cash_back.lost' => ['nullable', 'integer', 'min:0', 'max:1000000'],
         ]);
         if ($validator->fails()) {
             return response()->json(['status' => 'refused', 'error' => $validator->errors()->first()], 422);
@@ -119,6 +132,26 @@ class FreezerOrderController extends Controller
                 'ended_at' => $at($data['ended_at'] ?? null),
             ],
         );
+
+        if (isset($data['cash_back']) && ! ($data['test'] ?? false)) {
+            // Every delivery, not only the first: settle answers `already` to a repeat, and a first attempt that failed
+            // (500, the freezer retries) is completed by the next one.
+            $outcome = $cashBacks->settle($vend, [
+                'id' => (int) $data['cash_back']['id'],
+                'token' => $data['cash_back']['token'] ?? null,
+                'used' => (int) $data['cash_back']['used'],
+                'lost' => (int) ($data['cash_back']['lost'] ?? 0),
+                'dispense' => 'all',
+                'failed_share' => 0,
+                'order_id' => (string) (($data['order_id'] ?? null) ?: $sessionRef),
+                'vend_transaction_id' => null,
+            ]);
+            if (! in_array($outcome, ['redeemed', 'already'], true)) {
+                Log::warning('cash back: failed freezer session could not spend its code', [
+                    'vend' => $vend->code, 'session' => $sessionRef, 'cash_back' => $data['cash_back']['id'], 'outcome' => $outcome,
+                ]);
+            }
+        }
 
         return response()->json(['status' => 'recorded'], $session->wasRecentlyCreated ? 201 : 200);
     }

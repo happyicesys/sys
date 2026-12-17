@@ -372,4 +372,50 @@ class FreezerCashBackTest extends TestCase
         $this->assertSame(['name' => 'Cash Back', 'amount_cents' => -100], ['name' => end($lines)['name'], 'amount_cents' => end($lines)['amount_cents']]);
         $this->assertSame(660, array_sum(array_column($lines, 'amount_cents')));
     }
+
+    /** A failed-session report, signed with its JSON body as the freezer sends it. */
+    private function failed(array $extra): \Illuminate\Testing\TestResponse
+    {
+        $path = '/api/v1/vends/50093/sessions/'.self::SESSION.'/failed';
+        $body = json_encode($extra + [
+            'payment_method' => 'card', 'payment_ref' => 'AUTH1', 'order_id' => 'SFA-ERR1', 'amount_cents' => 280,
+            'reason' => 'hw:lock', 'items' => [['sku' => 'CC-01', 'unit_cents' => 380, 'qty' => 1]],
+        ]);
+        $ts = (string) time();
+
+        return $this->call('POST', $path, [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_DEVICE_TIMESTAMP' => $ts,
+            'HTTP_X_DEVICE_SIGNATURE' => VerifyDeviceSignature::sign(self::KEY, 'POST', $path, $ts, $body),
+        ], $body);
+    }
+
+    public function test_an_error_after_the_door_opened_spends_the_code_once(): void
+    {
+        $cb = $this->spendable(100);
+        $this->assertSame(CashBackRedeemer::FOUND, app(CashBackRedeemer::class)->reserve($this->vend, $cb->code, $cb->id)['result']);
+        $token = (string) $cb->fresh()->reserved_token;
+
+        $this->failed(['cash_back' => ['id' => $cb->id, 'token' => $token, 'used' => 100, 'lost' => 0]])->assertCreated();
+        $cb->refresh();
+        $this->assertSame(CashBack::STATUS_REDEEMED, $cb->status);
+        $this->assertSame(100, (int) $cb->used_cents);
+        $this->assertSame('SFA-ERR1', $cb->redeemed_order_id);
+        $this->assertNull($cb->redeemed_vend_transaction_id);
+
+        // The outbox delivers again: nothing more is spent.
+        $this->failed(['cash_back' => ['id' => $cb->id, 'token' => $token, 'used' => 100, 'lost' => 0]])->assertOk();
+        $this->assertSame(100, (int) $cb->fresh()->used_cents);
+    }
+
+    public function test_a_failed_session_without_a_code_or_in_testing_mode_spends_nothing(): void
+    {
+        $cb = $this->spendable(100);
+        $this->failed(['test' => true, 'cash_back' => ['id' => $cb->id, 'token' => null, 'used' => 100, 'lost' => 0]])->assertCreated();
+        $this->assertSame(CashBack::STATUS_ACTIVE, $cb->fresh()->status);
+
+        // An app before 71 sends no cash_back key at all.
+        $this->failed([])->assertOk();
+        $this->assertSame(CashBack::STATUS_ACTIVE, $cb->fresh()->status);
+    }
 }
