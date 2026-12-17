@@ -1123,7 +1123,7 @@ function onAddressSelected(address) {
     building: address.BUILDING,
     country_id: countryOptions.value[0],
     latitude: address.LATITUDE,
-    longitude: address.LONGTITUDE,
+    longitude: address.LONGITUDE ?? address.LONGTITUDE,
     postcode: address.POSTAL,
     street_name: address.ROAD_NAME,
     unit_num: '',
