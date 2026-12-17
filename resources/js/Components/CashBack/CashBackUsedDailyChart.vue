@@ -15,6 +15,9 @@
       <span v-for="p in PARTS" :key="p.key" class="inline-flex items-center gap-1">
         <span class="inline-block h-2.5 w-2.5 rounded-sm" :style="{ background: p.color }"></span>{{ name(p.key) }}
       </span>
+      <span class="inline-flex items-center gap-1">
+        <span class="inline-block h-0.5 w-4" :style="{ background: LINE }"></span>{{ $t('Sales that used a code, % of all sales (right axis)') }}
+      </span>
       <span class="text-gray-500">{{ $t('The codes given in the dates above, on the day they were used.') }}</span>
     </div>
     <div class="relative h-56 mt-2">
@@ -25,6 +28,8 @@
 
 <script setup>
 import { CASH_BACK_COLORS } from '@/utils/cashBackColors';
+import { barTotalLabel, pctScale, pctTick, shareOf } from '@/utils/cashBackPctScale';
+import ChartDataLabels from 'chartjs-plugin-datalabels';
 import { Chart, registerables } from 'chart.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { t } from '@/i18n';
@@ -33,7 +38,8 @@ Chart.register(...registerables);
 
 const props = defineProps({
   // results.used_days: [{ date, used_count, used_cents, return_spend_cents, used_2h, used_2h_cents,
-  // used_same_day_after_2h, used_same_day_after_2h_cents, used_level1, used_level1_cents, used_level2, used_level2_cents }]
+  // used_same_day_after_2h, used_same_day_after_2h_cents, used_level1, used_level1_cents, used_level2, used_level2_cents,
+  // sales_count, code_sales_count, code_sales_pct }]
   days: { type: Array, default: () => [] },
   money: { type: Function, required: true },
   // The used categories' names with their days, from the page (Index.vue usedLabels).
@@ -55,6 +61,9 @@ const PLAIN = {
   level2: () => t('Used in level 2'),
 };
 const name = (key) => props.labels?.[key] || PLAIN[key]();
+// The line (Brian, 2026-12-17: "usage over total transaction"): the codes used that day as a share of all paid sales that
+// day, on its own right-hand axis, in the first graph's take-up line colour. The same in both views: it counts sales.
+const LINE = C.line;
 
 const view = ref('codes');
 const canvas = ref(null);
@@ -73,22 +82,35 @@ function draw() {
   if (!canvas.value) return;
   const codes = view.value === 'codes';
   const bar = { type: 'bar', borderRadius: 2, maxBarThickness: 28, barPercentage: 0.9, stack: 's' };
+  const pct = pctScale(props.days.map(d => d.code_sales_pct));
   chart = new Chart(canvas.value, {
     type: 'bar',
     data: {
       labels: props.days.map(d => dayLabel(d.date)),
-      datasets: PARTS.map(p => ({
-        ...bar, label: name(p.key), backgroundColor: p.color,
-        data: props.days.map(d => (codes ? d[p.field] ?? 0 : major(d[p.field + '_cents']))),
-      })),
+      datasets: [
+        ...PARTS.map((p, n) => ({
+          ...bar, label: name(p.key), backgroundColor: p.color,
+          data: props.days.map(d => (codes ? d[p.field] ?? 0 : major(d[p.field + '_cents']))),
+          // The top of the stack carries the day's Used (codes) or discount used (amount).
+          ...(n === PARTS.length - 1 ? { datalabels: codes
+            ? barTotalLabel(i => props.days[i]?.used_count)
+            : barTotalLabel(i => props.days[i]?.used_cents, props.money) } : {}),
+        })),
+        { type: 'line', label: t('Sales that used a code'), data: props.days.map(d => d.code_sales_pct ?? null), yAxisID: 'pct', order: 1,
+          borderColor: LINE, backgroundColor: LINE, borderWidth: 1.5, pointRadius: 2, tension: 0.25, spanGaps: true },
+      ],
     },
+    plugins: [ChartDataLabels],
     options: {
       responsive: true,
       maintainAspectRatio: false,
       animation: false,
+      layout: { padding: { top: 16 } },
       interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { display: false },
+        // Only the bars that ask for one carry a number (barTotalLabel).
+        datalabels: { display: false },
         tooltip: {
           callbacks: {
             labelColor: (ctx) => {
@@ -96,7 +118,14 @@ function draw() {
               return { borderColor: c, backgroundColor: c, borderWidth: 0, borderRadius: 2 };
             },
             title: (items) => props.days[items[0].dataIndex]?.date ?? '',
-            label: (ctx) => `${ctx.dataset.label}: ${codes ? ctx.raw : props.money(Math.round(ctx.raw * 100))}`,
+            label: (ctx) => {
+              if (ctx.dataset.yAxisID === 'pct') return `${ctx.dataset.label}: ${ctx.raw == null ? '–' : ctx.raw + '%'}`;
+              // Each part's share of that day's Used (codes) or discount used (amount): the four add up to 100%.
+              const d = props.days[ctx.dataIndex] ?? {};
+              if (codes) return `${ctx.dataset.label}: ${ctx.raw}${shareOf(ctx.raw, d.used_count)}`;
+              const cents = Math.round(ctx.raw * 100);
+              return `${ctx.dataset.label}: ${props.money(cents)}${shareOf(cents, d.used_cents)}`;
+            },
             footer: (items) => {
               const d = props.days[items[0].dataIndex];
               if (!d) return '';
@@ -104,6 +133,7 @@ function draw() {
                 t('Used: :n', { n: d.used_count }),
                 t('Discount used: :amount', { amount: props.money(d.used_cents) }),
                 t('Paid on these visits: :amount', { amount: props.money(d.return_spend_cents) }),
+                t(':used of :sales sales used a code', { used: d.code_sales_count ?? 0, sales: (d.sales_count ?? 0).toLocaleString('en-US') }),
               ];
             },
           },
@@ -114,6 +144,10 @@ function draw() {
         y: {
           stacked: true, beginAtZero: true, grid: { color: '#eef0f3', drawBorder: false },
           ticks: { color: '#6b7280', precision: 0, font: { size: 10 }, callback: (v) => (codes ? v : props.money(Math.round(v * 100))) },
+        },
+        pct: {
+          position: 'right', min: 0, max: pct.top, grid: { display: false, drawBorder: false },
+          ticks: { color: '#6b7280', stepSize: pct.step, font: { size: 10 }, callback: pctTick },
         },
       },
     },

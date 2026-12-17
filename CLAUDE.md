@@ -1414,6 +1414,13 @@ one per operator (an HIPL row covers the group), `cash_backs` one code per earni
   `sort` (newest, oldest, fastest, slowest, code_high, discount_high, return_high; unknown = newest) and `machine` (a code
   given OR used there), and gets `machines` (each with the count of the pill's codes touching it) and `all` (the pill
   before the machine filter), so both reach every code, not only the 200 listed.
+  **Its line** (Brian 2026-12-17, "usage over total transaction"): each `used_days` row also carries `sales_count`,
+  `code_sales_count` and `code_sales_pct` (`CashBackController::codeShareByDay`) = codes used that day, WHENEVER given
+  (same operators, source, Paid by; machine filter = used there), against every paid order (`settledSql`, any way of
+  paying) that day of the operators in view with Cash Back switched on, on the source's machine kind (freezers for
+  `freezer`, vending machines otherwise). Prod 12-12 → 12-16: 0.07% → 1.67%. Both graphs' hover boxes give each
+  figure's % (first: of the codes given that day; second: of that day's Used), and each bar carries its day total on
+  top (`utils/cashBackPctScale.js`, chartjs-plugin-datalabels).
 - **Sales Transactions "Cash Back?" filter** (request `cash_back` = earned / spent / any / none on `meta_json.cash_back`,
   `scopeFilterTransactionIndex`, so the CSV jobs follow it) and **six Cash Back columns in the Excel and both CSVs**
   (`App\Support\Sales\CashBackExportCells`: earned code / amount / order that used it, used code / amount / order that

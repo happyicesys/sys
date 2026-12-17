@@ -924,6 +924,63 @@ class CashBackTest extends TestCase
             ->where('results.used_days.5.used_level2_cents', 60));
     }
 
+    public function test_the_used_graph_line_is_the_codes_used_each_day_as_a_share_of_all_paid_sales(): void
+    {
+        // Brian 2026-12-17: "usage over total transaction … secondary graph, what percent", to see the growth.
+        $this->operator(1, 'HIPL');
+        $this->operator(2, 'OFF', cashBack: false);
+        $this->seed(RolePermissionSyncSeeder::class);
+        $vend = $this->vending(2245);
+        $off = $this->vending(2599, operatorId: 2);
+        $freezer = $this->vending(50001);
+        DB::table('vends')->where('id', $freezer->id)->update(['machine_type' => Vend::MACHINE_TYPE_SMART_FREEZER]);
+        $sg = fn (string $at) => Carbon::parse($at, 'Asia/Singapore');
+        $sale = function (Vend $v, string $at, int $settlement = VendTransaction::SETTLEMENT_SETTLED) use ($sg) {
+            DB::table('vend_transactions')->insert([
+                'order_id' => 'T'.uniqid('', true), 'vend_id' => $v->id, 'operator_id' => $v->operator_id,
+                'transaction_datetime' => $sg($at)->format('Y-m-d H:i:s'), 'amount' => 200, 'qty' => 1,
+                'vend_channel_id' => 0, 'gst_vat_rate' => 0, 'settlement_status' => $settlement,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        };
+        // 12-02: four paid sales on the switched-on operator's vending machine; not counted: a refunded sale, a sale of
+        // an operator with Cash Back off (not in view either) and a freezer sale (another source).
+        foreach (['09:00', '10:00', '11:00', '12:00'] as $t) {
+            $sale($vend, "2026-12-02 {$t}:00");
+        }
+        $sale($vend, '2026-12-02 13:00:00', VendTransaction::SETTLEMENT_REFUNDED);
+        $sale($off, '2026-12-02 13:00:00');
+        $sale($freezer, '2026-12-02 13:00:00');
+        $sale($vend, '2026-12-03 09:00:00');
+
+        $used = fn (string $at) => ['status' => 'redeemed', 'balance_cents' => 0, 'used_cents' => 160,
+            'redeemed_at' => $sg($at), 'redeemed_vend_id' => $vend->id];
+        // Used 12-02: one code given that day and one given BEFORE the dates (the bars leave it out, the line counts it).
+        $this->code($vend, '2026-12-02 08:00:00', $used('2026-12-02 09:00:00'));
+        $this->code($vend, '2026-11-30 08:00:00', $used('2026-12-02 10:00:00'));
+        $this->code($vend, '2026-12-02 08:30:00', array_merge($used('2026-12-02 11:00:00'), ['status' => 'voided']));
+
+        $user = User::factory()->create(['operator_id' => 1]);
+        $user->assignRole('admin');
+
+        $this->actingAs($user)->get('/cash-backs?from=2026-12-02&to=2026-12-04')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('results.used_days.0.date', '2026-12-02')
+            ->where('results.used_days.0.used_count', 1)
+            ->where('results.used_days.0.code_sales_count', 2)
+            ->where('results.used_days.0.sales_count', 4)
+            ->where('results.used_days.0.code_sales_pct', 50)
+            ->where('results.used_days.1.sales_count', 1)
+            ->where('results.used_days.1.code_sales_pct', 0)
+            // No sale that day: no point on the line, never 0%.
+            ->where('results.used_days.2.sales_count', 0)
+            ->where('results.used_days.2.code_sales_pct', null));
+
+        // A machine filter: that machine's codes against that machine's sales.
+        $this->actingAs($user)->get("/cash-backs?from=2026-12-02&to=2026-12-04&vend_id={$freezer->id}")->assertInertia(fn ($page) => $page
+            ->where('results.used_days.0.sales_count', 0)
+            ->where('results.used_days.0.code_sales_count', 0));
+    }
+
     public function test_a_pill_list_sorts_and_filters_by_machine_on_the_server(): void
     {
         // Brian 2026-12-17: "add filter and sorting" in the pill's list: by time to use, amount, machine.

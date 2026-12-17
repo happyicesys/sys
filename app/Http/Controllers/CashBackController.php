@@ -8,6 +8,7 @@ use App\Models\CashBackCampaign;
 use App\Models\Operator;
 use App\Models\Scopes\OperatorVendFilterScope;
 use App\Models\Vend;
+use App\Models\VendTransaction;
 use App\Services\CashBack\CashBackChains;
 use App\Services\CashBack\CashBackCode;
 use App\Services\CashBack\CashBackProgram;
@@ -340,7 +341,7 @@ class CashBackController extends Controller
             'from' => $from->format('Y-m-d'),
             'to' => $to->format('Y-m-d'),
             'vend_id' => $vendId,
-            'used_days' => $this->usedDays($query, $from, $to, $at),
+            'used_days' => $this->usedDays($query, $from, $to, $at, $request),
             'rail' => $rail,
             'source' => $this->source($request),
             'operators' => $this->operatorIds($request),
@@ -358,7 +359,7 @@ class CashBackController extends Controller
      *
      * @return array<int, array<string, int|string>>
      */
-    private function usedDays($query, Carbon $from, Carbon $to, string $at): array
+    private function usedDays($query, Carbon $from, Carbon $to, string $at, Request $request): array
     {
         $parts = ['used_2h', 'used_same_day_after_2h', 'used_level1', 'used_level2'];
         $select = ['COUNT(*) AS used_count', 'COALESCE(SUM(cb.used_cents), 0) AS used_cents', 'COALESCE(SUM(rvt.amount), 0) AS return_spend_cents'];
@@ -379,6 +380,7 @@ class CashBackController extends Controller
             $empty[$part] = 0;
             $empty[$part.'_cents'] = 0;
         }
+        $share = $this->codeShareByDay($request, $from, $end, $at);
         $days = [];
         for ($d = $from->copy(); $d->lte($end) && count($days) < 400; $d->addDay()) {
             $row = $rows->get($d->format('Y-m-d'));
@@ -388,10 +390,67 @@ class CashBackController extends Controller
                     $values[$key] = (int) round((float) $row->{$key});
                 }
             }
-            $days[] = ['date' => $d->format('Y-m-d')] + $values;
+            $day = $share[$d->format('Y-m-d')] ?? ['sales_count' => 0, 'code_sales_count' => 0];
+            // Two decimals: the share starts well under 1% (0.07% on the program's first day, 2026-12-12).
+            $day['code_sales_pct'] = $day['sales_count'] > 0 ? round(100 * $day['code_sales_count'] / $day['sales_count'], 2) : null;
+            $days[] = ['date' => $d->format('Y-m-d')] + $values + $day;
         }
 
         return $days;
+    }
+
+    /**
+     * The second graph's line (Brian, 2026-12-17: "usage over total transaction … then we know the whole growth"): per
+     * day, the codes used that day against every paid sale that day, so it shows how much of the business runs on Cash
+     * Back. Codes: every code used that day, whenever it was given (the bars count only the dates' codes, which would
+     * pull the line down at the start of a later range), same operators, source and "Paid by" as the page. Sales: every
+     * paid order (`countsAsSale`, any way of paying) of the operators in view that have Cash Back switched on, on the
+     * source's machines (freezers for the freezer view, vending machines otherwise). A machine filter = codes used there
+     * against that machine's sales. One indexed count per side (operator + time).
+     *
+     * @return array<string, array{sales_count: int, code_sales_count: int}>
+     */
+    private function codeShareByDay(Request $request, Carbon $from, Carbon $end, string $at): array
+    {
+        $ids = $this->operatorIds($request);
+        $source = $this->source($request);
+        $vendId = (int) $request->input('vend_id') ?: null;
+        $rail = in_array($request->input('rail'), self::RAILS, true) ? $request->input('rail') : null;
+        $since = $from->format('Y-m-d H:i:s');
+        $until = $end->copy()->addDay()->format('Y-m-d H:i:s');
+        $on = $ids === [] ? [] : Operator::withoutGlobalScopes()->whereIn('id', $ids)->where('is_cash_back_enabled', true)->pluck('id')->all();
+
+        // Raw table on purpose: the operators are already inside the viewer's ceiling (operatorIds), and the global
+        // scopes would add the per-user machine rules of the grids, which no Cash Back figure follows.
+        $sales = $on === [] ? collect() : DB::table('vend_transactions as vt')
+            ->join('vends as v', 'v.id', '=', 'vt.vend_id')
+            ->whereIn('vt.operator_id', $on)
+            ->where('vt.transaction_datetime', '>=', $since)
+            ->where('vt.transaction_datetime', '<', $until)
+            ->whereRaw(VendTransaction::settledSql('vt'))
+            ->where('v.machine_type', $source === CashBackCampaign::SOURCE_FREEZER ? Vend::MACHINE_TYPE_SMART_FREEZER : Vend::MACHINE_TYPE_VENDING_MACHINE)
+            ->when($vendId, fn ($q) => $q->where('vt.vend_id', $vendId))
+            ->selectRaw('DATE(vt.transaction_datetime) AS day, COUNT(*) AS n')
+            ->groupByRaw('DATE(vt.transaction_datetime)')->pluck('n', 'day');
+
+        $codes = DB::table('cash_backs as cb')
+            ->whereIn('cb.operator_id', $ids === [] ? [0] : $ids)
+            ->where('cb.status', '!=', CashBack::STATUS_VOIDED)
+            ->where('cb.source', $source)
+            ->whereRaw(CashBackChains::bucketSql('used', $at))
+            ->where('cb.redeemed_at', '>=', $since)
+            ->where('cb.redeemed_at', '<', $until)
+            ->when($vendId, fn ($q) => $q->where('cb.redeemed_vend_id', $vendId))
+            ->when($rail, fn ($q) => $q->where('cb.pay_rail', $rail))
+            ->selectRaw('DATE(cb.redeemed_at) AS day, COUNT(*) AS n')
+            ->groupByRaw('DATE(cb.redeemed_at)')->pluck('n', 'day');
+
+        $out = [];
+        foreach ($sales->keys()->merge($codes->keys())->unique() as $day) {
+            $out[(string) $day] = ['sales_count' => (int) ($sales[$day] ?? 0), 'code_sales_count' => (int) ($codes[$day] ?? 0)];
+        }
+
+        return $out;
     }
 
     /**

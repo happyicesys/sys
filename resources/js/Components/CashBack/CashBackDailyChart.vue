@@ -21,6 +21,8 @@
 
 <script setup>
 import { CASH_BACK_COLORS } from '@/utils/cashBackColors';
+import { barTotalLabel, pctScale, pctTick, shareOf } from '@/utils/cashBackPctScale';
+import ChartDataLabels from 'chartjs-plugin-datalabels';
 import { Chart, registerables } from 'chart.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { t } from '@/i18n';
@@ -90,26 +92,19 @@ function datasets() {
       { ...bar, label: name('level1'), data: props.days.map(d => d.used_level1), stack: 's', backgroundColor: USED_LEVEL1 },
       { ...bar, label: name('level2'), data: props.days.map(d => d.used_level2), stack: 's', backgroundColor: USED_LEVEL2 },
       { ...bar, label: t('Not used yet'), data: props.days.map(d => d.open_count), stack: 's', backgroundColor: OPEN },
-      { ...bar, label: t('Expired unused'), data: props.days.map(d => d.expired_count), stack: 's', backgroundColor: EXPIRED },
+      // The top of the stack carries the day's codes given.
+      { ...bar, label: t('Expired unused'), data: props.days.map(d => d.expired_count), stack: 's', backgroundColor: EXPIRED,
+        datalabels: barTotalLabel(i => props.days[i]?.given_count) },
       { type: 'line', label: t('Take-up'), data: props.days.map(d => d.take_up_pct), yAxisID: 'pct', order: 1,
         borderColor: LINE, backgroundColor: LINE, borderWidth: 1.5, pointRadius: 2, tension: 0.25, spanGaps: true },
     ];
   }
   return [
-    { ...bar, label: t('Cash Back given'), data: props.days.map(d => major(d.given_cents)), backgroundColor: GIVEN },
-    { ...bar, label: t('Discount used'), data: props.days.map(d => major(d.used_cents)), backgroundColor: USED },
+    { ...bar, label: t('Cash Back given'), data: props.days.map(d => major(d.given_cents)), backgroundColor: GIVEN,
+      datalabels: barTotalLabel(i => props.days[i]?.given_cents, props.money) },
+    { ...bar, label: t('Discount used'), data: props.days.map(d => major(d.used_cents)), backgroundColor: USED,
+      datalabels: barTotalLabel(i => props.days[i]?.used_cents, props.money) },
   ];
-}
-
-// The take-up axis fits the data (Brian, 2026-12-13: 10% would already be a great take-up, so a 0–100% axis
-// flattens the line onto the floor). The smallest scale that leaves the highest day about a fifth of headroom;
-// 10% when no day has a take-up yet.
-const PCT_SCALES = [[1, 0.25], [2, 0.5], [5, 1], [10, 2], [20, 5], [30, 5], [40, 10], [50, 10], [75, 15], [100, 25]];
-function pctScale(values) {
-  const high = Math.max(0, ...values.filter(v => v != null).map(Number));
-  if (high <= 0) return { top: 10, step: 2 };
-  const [top, step] = PCT_SCALES.find(([t]) => t >= high * 1.2) ?? PCT_SCALES[PCT_SCALES.length - 1];
-  return { top, step };
 }
 
 function draw() {
@@ -127,18 +122,22 @@ function draw() {
   if (codes) {
     const { top, step } = pctScale(props.days.map(d => d.take_up_pct));
     scales.pct = { position: 'right', min: 0, max: top, grid: { display: false, drawBorder: false },
-      ticks: { color: '#6b7280', stepSize: step, font: { size: 10 }, callback: (v) => +v.toFixed(2) + '%' } };
+      ticks: { color: '#6b7280', stepSize: step, font: { size: 10 }, callback: pctTick } };
   }
   chart = new Chart(canvas.value, {
     type: 'bar',
     data: { labels: props.days.map(d => dayLabel(d.date)), datasets: datasets() },
+    plugins: [ChartDataLabels],
     options: {
       responsive: true,
       maintainAspectRatio: false,
       animation: false,
+      layout: { padding: { top: 16 } },
       interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { display: false },
+        // Only the bars that ask for one carry a number (barTotalLabel).
+        datalabels: { display: false },
         tooltip: {
           callbacks: {
             // A plain square in the bar's own colour, like the legend and the pills (no dark outline).
@@ -149,13 +148,18 @@ function draw() {
             title: (items) => props.days[items[0].dataIndex]?.date ?? '',
             label: (ctx) => {
               if (ctx.dataset.yAxisID === 'pct') return `${ctx.dataset.label}: ${ctx.raw == null ? '–' : ctx.raw + '%'}`;
-              return `${ctx.dataset.label}: ${codes ? ctx.raw : props.money(Math.round(ctx.raw * 100))}`;
+              const d = props.days[ctx.dataIndex] ?? {};
+              // Each part's share of the codes given that day (the six parts add up to 100%); in money, the discount
+              // used as a share of the Cash Back given (the given bar is the whole).
+              if (codes) return `${ctx.dataset.label}: ${ctx.raw}${shareOf(ctx.raw, d.given_count)}`;
+              const cents = Math.round(ctx.raw * 100);
+              return `${ctx.dataset.label}: ${props.money(cents)}${ctx.datasetIndex === 1 ? shareOf(cents, d.given_cents) : ''}`;
             },
             footer: (items) => {
               const d = props.days[items[0].dataIndex];
               if (!d) return '';
               const given = t(':n codes given · :amount', { n: d.given_count, amount: props.money(d.given_cents) });
-              return codes ? [t('Used: :n', { n: d.used_count }), given] : given;
+              return codes ? [t('Used: :n', { n: d.used_count }) + shareOf(d.used_count, d.given_count), given] : given;
             },
           },
         },
