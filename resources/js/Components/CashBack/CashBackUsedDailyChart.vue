@@ -12,8 +12,8 @@
       </div>
     </div>
     <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-600">
-      <span v-for="p in PARTS" :key="p.key" class="inline-flex items-center gap-1">
-        <span class="inline-block h-2.5 w-2.5 rounded-sm" :style="{ background: p.color }"></span>{{ name(p.key) }}
+      <span v-for="p in parts" :key="p.key" class="inline-flex items-center gap-1">
+        <span class="inline-block h-2.5 w-2.5 rounded-sm" :style="{ background: p.color }"></span>{{ p.label }}
       </span>
       <span class="inline-flex items-center gap-1">
         <span class="inline-block h-0.5 w-4" :style="{ background: LINE }"></span>{{ $t('Codes used ÷ codes given that day, % (right axis)') }}
@@ -38,29 +38,15 @@ Chart.register(...registerables);
 
 const props = defineProps({
   // results.used_days: [{ date, used_count, used_cents, return_spend_cents, used_2h, used_2h_cents,
-  // used_same_day_after_2h, used_same_day_after_2h_cents, used_level1, used_level1_cents, used_level2, used_level2_cents,
+  // used_same_day_after_2h, used_same_day_after_2h_cents, used_d1, used_d1_cents … used_dN, used_dN_cents,
   // sales_count, code_sales_count, given_day_count, used_given_pct }]
   days: { type: Array, default: () => [] },
   money: { type: Function, required: true },
-  // The used categories' names with their days, from the page (Index.vue usedLabels).
-  labels: { type: Object, default: () => ({}) },
+  // The used parts, colours and order of the pills and the first graph (Index.vue usedParts): { key, field, label, color }.
+  parts: { type: Array, default: () => [] },
 });
 
-// The same four parts, colours and order as the pills and the first graph.
 const C = CASH_BACK_COLORS;
-const PARTS = [
-  { key: 'within2h', field: 'used_2h', color: C.within2h },
-  { key: 'sameDayAfter2h', field: 'used_same_day_after_2h', color: C.sameDayAfter2h },
-  { key: 'level1', field: 'used_level1', color: C.level1 },
-  { key: 'level2', field: 'used_level2', color: C.level2 },
-];
-const PLAIN = {
-  within2h: () => t('Used within 2 h'),
-  sameDayAfter2h: () => t('Used the same day, after 2 h'),
-  level1: () => t('Used later in level 1'),
-  level2: () => t('Used in level 2'),
-};
-const name = (key) => props.labels?.[key] || PLAIN[key]();
 // The line (Brian, 2026-12-17: "today use / today given = 38 / 753 = 5%"): the codes used that day against the codes given
 // that day, on its own right-hand axis, in the first graph's take-up line colour. The same in both views: it counts codes.
 const LINE = C.line;
@@ -88,11 +74,11 @@ function draw() {
     data: {
       labels: props.days.map(d => dayLabel(d.date)),
       datasets: [
-        ...PARTS.map((p, n) => ({
-          ...bar, label: name(p.key), backgroundColor: p.color,
+        ...props.parts.map((p, n) => ({
+          ...bar, label: p.label, backgroundColor: p.color,
           data: props.days.map(d => (codes ? d[p.field] ?? 0 : major(d[p.field + '_cents']))),
           // The top of the stack carries the day's Used (codes) or discount used (amount).
-          ...(n === PARTS.length - 1 ? { datalabels: codes
+          ...(n === props.parts.length - 1 ? { datalabels: codes
             ? barTotalLabel(i => props.days[i]?.used_count)
             : barTotalLabel(i => props.days[i]?.used_cents, props.money) } : {}),
         })),
@@ -120,7 +106,7 @@ function draw() {
             title: (items) => props.days[items[0].dataIndex]?.date ?? '',
             label: (ctx) => {
               if (ctx.dataset.yAxisID === 'pct') return `${ctx.dataset.label}: ${ctx.raw == null ? '–' : ctx.raw + '%'}`;
-              // Each part's share of that day's Used (codes) or discount used (amount): the four add up to 100%.
+              // Each part's share of that day's Used (codes) or discount used (amount): the parts add up to 100%.
               const d = props.days[ctx.dataIndex] ?? {};
               if (codes) return `${ctx.dataset.label}: ${ctx.raw}${shareOf(ctx.raw, d.used_count)}`;
               const cents = Math.round(ctx.raw * 100);
@@ -155,7 +141,7 @@ function draw() {
   });
 }
 
-watch(() => [props.days, view.value, props.labels], () => nextTick(draw), { deep: false });
+watch(() => [props.days, view.value, props.parts], () => nextTick(draw), { deep: false });
 onMounted(() => nextTick(draw));
 onBeforeUnmount(() => chart?.destroy());
 </script>

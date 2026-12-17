@@ -30,12 +30,12 @@ import { t } from '@/i18n';
 Chart.register(...registerables);
 
 const props = defineProps({
-  // results.days: [{ date, given_count, used_count, used_2h, used_same_day, used_level1, used_level2, open_count,
+  // results.days: [{ date, given_count, used_count, used_2h, used_same_day_after_2h, used_d1 … used_dN, open_count,
   // expired_count, given_cents, used_cents, take_up_pct }]
   days: { type: Array, default: () => [] },
   money: { type: Function, required: true },
-  // The used categories' names with their days, from the page (Index.vue usedLabels); plain names without it.
-  labels: { type: Object, default: () => ({}) },
+  // The used parts in order (Index.vue usedParts): { key, field, label, color }; day 0 in two parts, then day 1, 2 …
+  parts: { type: Array, default: () => [] },
   // Rupiah has no cents on screen.
   wholeUnits: { type: Boolean, default: false },
 });
@@ -43,32 +43,18 @@ const props = defineProps({
 // The colours live in one place so the Results pills match the bars (utils/cashBackColors.js).
 const C = CASH_BACK_COLORS;
 const USED = C.used;
-const USED_2H = C.within2h;
-const USED_SAME_DAY = C.sameDayAfter2h;
-const USED_LEVEL1 = C.level1;
-const USED_LEVEL2 = C.level2;
 const OPEN = C.open;
 const EXPIRED = C.expired;
 const GIVEN = C.given;
 const LINE = C.line;
 
 const view = ref('codes');
-const PLAIN = {
-  within2h: () => t('Used within 2 h'),
-  sameDayAfter2h: () => t('Used the same day, after 2 h'),
-  level1: () => t('Used later in level 1'),
-  level2: () => t('Used in level 2'),
-};
-const name = (key) => props.labels?.[key] || PLAIN[key]();
 const canvas = ref(null);
 let chart = null;
 
 const legend = computed(() => (view.value === 'codes'
   ? [
-    { label: name('within2h'), color: USED_2H },
-    { label: name('sameDayAfter2h'), color: USED_SAME_DAY },
-    { label: name('level1'), color: USED_LEVEL1 },
-    { label: name('level2'), color: USED_LEVEL2 },
+    ...props.parts.map(p => ({ label: p.label, color: p.color })),
     { label: t('Not used yet'), color: OPEN },
     { label: t('Expired unused'), color: EXPIRED },
     { label: t('Take-up % (right axis)'), color: LINE, line: true },
@@ -86,11 +72,8 @@ function datasets() {
   const bar = { type: 'bar', borderRadius: 2, maxBarThickness: 28, barPercentage: 0.9, yAxisID: 'y', order: 2 };
   if (view.value === 'codes') {
     return [
-      // The four parts add up to Used: 2 h is inside the same day, the same day and later in level 1 are level 1.
-      { ...bar, label: name('within2h'), data: props.days.map(d => d.used_2h), stack: 's', backgroundColor: USED_2H },
-      { ...bar, label: name('sameDayAfter2h'), data: props.days.map(d => Math.max(0, (d.used_same_day ?? 0) - (d.used_2h ?? 0))), stack: 's', backgroundColor: USED_SAME_DAY },
-      { ...bar, label: name('level1'), data: props.days.map(d => d.used_level1), stack: 's', backgroundColor: USED_LEVEL1 },
-      { ...bar, label: name('level2'), data: props.days.map(d => d.used_level2), stack: 's', backgroundColor: USED_LEVEL2 },
+      // The parts add up to Used: day 0 within 2 h, day 0 after 2 h, then each day after (used_d1 …).
+      ...props.parts.map(p => ({ ...bar, label: p.label, data: props.days.map(d => d[p.field] ?? 0), stack: 's', backgroundColor: p.color })),
       { ...bar, label: t('Not used yet'), data: props.days.map(d => d.open_count), stack: 's', backgroundColor: OPEN },
       // The top of the stack carries the day's codes given.
       { ...bar, label: t('Expired unused'), data: props.days.map(d => d.expired_count), stack: 's', backgroundColor: EXPIRED,
@@ -169,7 +152,7 @@ function draw() {
   });
 }
 
-watch(() => [props.days, view.value], () => nextTick(draw), { deep: false });
+watch(() => [props.days, view.value, props.parts], () => nextTick(draw), { deep: false });
 onMounted(() => nextTick(draw));
 onBeforeUnmount(() => chart?.destroy());
 </script>

@@ -300,6 +300,11 @@ class CashBackController extends Controller
             "COALESCE(SUM({$unused} AND cb.expires_at <= {$at}), 0) AS expired_count",
             "COALESCE(SUM(CASE WHEN {$unused} AND cb.expires_at <= {$at} THEN (CASE WHEN cb.tier1_until IS NULL THEN cb.balance_cents ELSE COALESCE(cb.balance2_cents, 0) END) END), 0) AS expired_cents",
         ];
+        // Day 1, day 2 … after the sale day, each counted apart (Brian, 2026-12-17: "break down to D1 D2 D3 D4").
+        $dayCount = $this->usedDayCount($query, $at);
+        for ($n = 1; $n <= $dayCount; $n++) {
+            $select[] = 'COALESCE(SUM('.CashBackChains::bucketSql("used_d{$n}", $at)."), 0) AS used_d{$n}";
+        }
         $shape = function ($row): array {
             $out = [];
             foreach ((array) $row as $key => $value) {
@@ -334,14 +339,16 @@ class CashBackController extends Controller
         $days = [];
         for ($d = $from->copy(); $d->lte($to) && count($days) < 400; $d->addDay()) {
             $row = $byDay->get($d->format('Y-m-d'));
-            $days[] = ['date' => $d->format('Y-m-d')] + ($row ? $shape(collect((array) $row)->except('day')->all()) : $this->emptyDay());
+            $days[] = ['date' => $d->format('Y-m-d')] + ($row ? $shape(collect((array) $row)->except('day')->all()) : $this->emptyDay($dayCount));
         }
 
         return [
             'from' => $from->format('Y-m-d'),
             'to' => $to->format('Y-m-d'),
             'vend_id' => $vendId,
-            'used_days' => $this->usedDays($query, $from, $to, $at, $request),
+            'used_days' => $this->usedDays($query, $from, $to, $at, $request, $dayCount),
+            // How many "used on day N" parts the figures carry (used_d1 … used_dN).
+            'used_day_count' => $dayCount,
             'rail' => $rail,
             'source' => $this->source($request),
             'operators' => $this->operatorIds($request),
@@ -359,9 +366,12 @@ class CashBackController extends Controller
      *
      * @return array<int, array<string, int|string>>
      */
-    private function usedDays($query, Carbon $from, Carbon $to, string $at, Request $request): array
+    private function usedDays($query, Carbon $from, Carbon $to, string $at, Request $request, int $dayCount): array
     {
         $parts = ['used_2h', 'used_same_day_after_2h', 'used_level1', 'used_level2'];
+        for ($n = 1; $n <= $dayCount; $n++) {
+            $parts[] = "used_d{$n}";
+        }
         $select = ['COUNT(*) AS used_count', 'COALESCE(SUM(cb.used_cents), 0) AS used_cents', 'COALESCE(SUM(rvt.amount), 0) AS return_spend_cents'];
         foreach ($parts as $part) {
             $sql = CashBackChains::bucketSql($part, $at);
@@ -469,7 +479,7 @@ class CashBackController extends Controller
     public function resultsCodes(Request $request): JsonResponse
     {
         $bucket = (string) $request->input('bucket');
-        abort_unless(in_array($bucket, CashBackChains::BUCKETS, true), 422);
+        abort_unless(CashBackChains::isBucket($bucket), 422);
         $tz = (string) config('app.timezone');
         $at = DB::getPdo()->quote(Carbon::now()->setTimezone($tz)->format('Y-m-d H:i:s'));
         $query = $this->resultsQuery($request)->whereRaw(CashBackChains::bucketSql($bucket, $at));
@@ -630,10 +640,29 @@ class CashBackController extends Controller
         return $from->gt($to) ? [$to, $from] : [$from, $to];
     }
 
-    /** @return array<string, int|null> a day with no code, in the shape of results()' rows */
-    private function emptyDay(): array
+    /**
+     * How many days after the sale day the figures split into (used_d1 … used_dN): the last day of the settings' level 2
+     * (else level 1), so a day nobody used yet still shows as 0, or later when a code given under longer settings was
+     * used later than that.
+     */
+    private function usedDayCount($query, string $at): int
     {
-        return [
+        $campaign = CashBackCampaign::query()->where('operator_id', $this->ownerOperatorId())->first();
+        $last = $campaign ? max((int) $campaign->expiry_days, (int) $campaign->expiry_days_2) : 0;
+        $seen = (int) (clone $query)->whereRaw(CashBackChains::bucketSql('used', $at))->max(DB::raw(CashBackChains::daysAfterSql()));
+
+        return min(CashBackChains::MAX_DAY, max($last, $seen));
+    }
+
+    /** @return array<string, int|null> a day with no code, in the shape of results()' rows */
+    private function emptyDay(int $dayCount = 0): array
+    {
+        $days = [];
+        for ($n = 1; $n <= $dayCount; $n++) {
+            $days["used_d{$n}"] = 0;
+        }
+
+        return $days + [
             'given_count' => 0, 'given_cents' => 0, 'earning_sales_cents' => 0, 'used_count' => 0, 'used_cents' => 0,
             'forfeited_cents' => 0, 'return_spend_cents' => 0, 'avg_seconds' => null, 'min_seconds' => null,
             'max_seconds' => null, 'used_2h' => 0, 'used_same_day' => 0, 'used_same_day_after_2h' => 0, 'used_level1' => 0, 'used_level2' => 0, 'used_same_machine' => 0,

@@ -21,6 +21,34 @@ class CashBackChains
     /** The pills, by the request's `bucket`. Each is the same condition the Results figures count with. */
     public const BUCKETS = ['used', 'used_2h', 'used_same_day', 'used_same_day_after_2h', 'used_level1', 'used_level2', 'used_same_machine', 'expired', 'open'];
 
+    /**
+     * The days after the sale day, each its own pill and graph part (Brian, 2026-12-17: "break down to D1 D2 D3 D4"):
+     * `used_d1` … `used_d60` = used N calendar days after the day the code was given (day 0 keeps its two parts, within
+     * 2 h and the rest of the day). 60 = the longest a code can live (cash_back.max_expiry_days).
+     */
+    public const MAX_DAY = 60;
+
+    public static function isBucket(string $bucket): bool
+    {
+        return in_array($bucket, self::BUCKETS, true) || self::dayOf($bucket) !== null;
+    }
+
+    /** `used_d3` → 3; anything else → null. */
+    public static function dayOf(string $bucket): ?int
+    {
+        if (! preg_match('/^used_d([1-9][0-9]?)$/', $bucket, $m) || (int) $m[1] > self::MAX_DAY) {
+            return null;
+        }
+
+        return (int) $m[1];
+    }
+
+    /** Calendar days from the day a code was given to the day it was used (both local wall time, like same_day). */
+    public static function daysAfterSql(): string
+    {
+        return 'DATEDIFF(DATE(cb.redeemed_at), DATE(cb.earned_at))';
+    }
+
     /** Codes listed per pill: the newest first; the total says how many more there are. */
     public const MAX_CODES = 200;
 
@@ -49,6 +77,10 @@ class CashBackChains
     public static function bucketSql(string $bucket, string $at): string
     {
         ['used' => $used, 'secs' => $secs, 'level2' => $level2, 'unused' => $unused, 'same_day' => $sameDay] = self::fragments();
+
+        if (($day = self::dayOf($bucket)) !== null) {
+            return "({$used} AND ".self::daysAfterSql()." = {$day})";
+        }
 
         return match ($bucket) {
             'used' => "({$used})",

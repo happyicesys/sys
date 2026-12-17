@@ -924,6 +924,56 @@ class CashBackTest extends TestCase
             ->where('results.used_days.5.used_level2_cents', 60));
     }
 
+    public function test_each_day_after_the_sale_day_is_its_own_part_and_pill(): void
+    {
+        // Brian 2026-12-17: "break down to D1 D2 D3 D4": day 0 keeps its two parts, every later day is counted apart.
+        $this->operator(1, 'HIPL');
+        $this->seed(RolePermissionSyncSeeder::class);
+        $this->campaign(1, ['expiry_days' => 3, 'expiry_days_2' => 4, 'percent_2' => 4]);
+        $vend = $this->vending(2245);
+        $sg = fn (string $at) => Carbon::parse($at, 'Asia/Singapore');
+        $used = fn (string $at, int $cents = 160) => ['status' => 'redeemed', 'balance_cents' => 0, 'used_cents' => $cents,
+            'redeemed_at' => $sg($at), 'redeemed_vend_id' => $vend->id];
+
+        $this->code($vend, '2026-12-01 10:00:00', $used('2026-12-01 10:30:00'));      // day 0, within 2 h
+        $this->code($vend, '2026-12-01 23:30:00', $used('2026-12-02 00:30:00'));      // day 1 (past midnight)
+        $this->code($vend, '2026-12-01 11:00:00', $used('2026-12-03 09:00:00', 90));  // day 2
+        $this->code($vend, '2026-12-02 11:00:00', $used('2026-12-04 09:00:00'));      // day 2
+        $this->code($vend, '2026-12-02 12:00:00', $used('2026-12-06 09:00:00', 60));  // day 4 (level 2)
+
+        $user = User::factory()->create(['operator_id' => 1]);
+        $user->assignRole('admin');
+        $range = ['from' => '2026-12-01', 'to' => '2026-12-02'];
+
+        $this->actingAs($user)->get('/cash-backs?'.http_build_query($range))->assertOk()->assertInertia(fn ($page) => $page
+            // The settings' last day (4), so day 3 shows as 0.
+            ->where('results.used_day_count', 4)
+            ->where('results.total.used_count', 5)
+            ->where('results.total.used_2h', 1)
+            ->where('results.total.used_d1', 1)
+            ->where('results.total.used_d2', 2)
+            ->where('results.total.used_d3', 0)
+            ->where('results.total.used_d4', 1)
+            // The first graph, by the day the code was given.
+            ->where('results.days.0.used_d1', 1)
+            ->where('results.days.0.used_d2', 1)
+            ->where('results.days.1.used_d2', 1)
+            ->where('results.days.1.used_d4', 1)
+            // The second graph, by the day it was used.
+            ->where('results.used_days.2.used_d2', 1)
+            ->where('results.used_days.2.used_d2_cents', 90)
+            ->where('results.used_days.5.used_d4', 1)
+            ->where('results.used_days.5.used_d4_cents', 60));
+
+        // Each day's pill lists exactly its codes; a day past 60 is no pill.
+        $this->actingAs($user)->getJson('/cash-backs/results/codes?'.http_build_query(['bucket' => 'used_d2'] + $range))
+            ->assertOk()->assertJsonPath('total', 2);
+        $this->actingAs($user)->getJson('/cash-backs/results/codes?'.http_build_query(['bucket' => 'used_d4'] + $range))
+            ->assertOk()->assertJsonPath('total', 1);
+        $this->actingAs($user)->getJson('/cash-backs/results/codes?bucket=used_d61')->assertStatus(422);
+        $this->actingAs($user)->getJson('/cash-backs/results/codes?bucket=used_d0')->assertStatus(422);
+    }
+
     public function test_the_used_graph_line_is_codes_used_over_codes_given_that_day_and_the_box_has_all_sales(): void
     {
         // Brian 2026-12-17: the line = "today use / today given = 38 / 753 = 5%"; the hover box keeps used against all sales.

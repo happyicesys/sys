@@ -7780,6 +7780,8 @@
     "Used in level 2 (:days)": "第二级使用（:days）",
     "Used later in level 1": "第一级内稍后使用",
     "Used later in level 1 (:days)": "第一级内稍后使用（:days）",
+    "Used on day :n": "第 :n 天使用",
+    "Used on day :n (level 2)": "第 :n 天使用（第二级）",
     "used on order": "用于订单",
     "Used on the same machine": "在同一机器使用",
     "Used Qty": "已用数量",

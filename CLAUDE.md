@@ -1421,6 +1421,13 @@ one per operator (an HIPL row covers the group), `cash_backs` one code per earni
   prod 12-12 → 12-16: 0.07% → 1.67%), stays in the hover box as ":used of :sales sales used a code". Both graphs' hover
   boxes give each figure's % (first: of the codes given that day; second: of that day's Used), and each bar carries its day total on
   top (`utils/cashBackPctScale.js`, chartjs-plugin-datalabels).
+  **Each day after the sale day is its own part** (Brian 2026-12-17: "break down to D1 D2 D3 D4 … Day0 same colour with 2
+  tones, D1 to D4 different colour, grey for expired"). Pills and both graphs show day 0 within 2 h, day 0 after 2 h, then
+  `used_d1` … `used_dN` = used N calendar days after the day the code was given (`CashBackChains::dayOf` / `daysAfterSql`,
+  buckets `used_d1`…`used_d60` for the pop-up). N = `results.used_day_count` = the settings' last day (else a later day
+  some code was used on). A day past the settings' level 1 reads "(level 2)". `used_level1` / `used_level2` are still
+  served for old links but no longer drawn. Colours: `cashBackDayColor()` in `utils/cashBackColors.js`; Index.vue
+  `usedParts` is the one list the pills and both graphs draw.
 - **Sales Transactions "Cash Back?" filter** (request `cash_back` = earned / spent / any / none on `meta_json.cash_back`,
   `scopeFilterTransactionIndex`, so the CSV jobs follow it) and **six Cash Back columns in the Excel and both CSVs**
   (`App\Support\Sales\CashBackExportCells`: earned code / amount / order that used it, used code / amount / order that
