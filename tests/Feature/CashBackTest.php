@@ -889,6 +889,79 @@ class CashBackTest extends TestCase
         );
     }
 
+    public function test_the_used_graph_counts_the_pills_codes_on_the_day_they_were_used(): void
+    {
+        // Brian 2026-12-17: a second graph, codes used each day, in the pills' four parts; its bars add up to the pills.
+        $this->operator(1, 'HIPL');
+        $this->seed(RolePermissionSyncSeeder::class);
+        $vend = $this->vending(2245);
+        $sg = fn (string $at) => Carbon::parse($at, 'Asia/Singapore');
+        $used = fn (string $at, int $cents = 160) => ['status' => 'redeemed', 'balance_cents' => 0, 'used_cents' => $cents,
+            'redeemed_at' => $sg($at), 'redeemed_vend_id' => $vend->id, 'tier1_until' => $sg('2026-12-04 23:59:59')];
+
+        $this->code($vend, '2026-12-01 10:00:00', $used('2026-12-01 10:30:00'));       // 12-01, within 2 h
+        $this->code($vend, '2026-12-01 10:01:00', $used('2026-12-01 15:00:00', 100));  // 12-01, same day after 2 h
+        $this->code($vend, '2026-12-01 11:00:00', $used('2026-12-03 09:00:00'));       // 12-03, level 1
+        $this->code($vend, '2026-12-02 11:00:00', $used('2026-12-06 09:00:00', 60));   // 12-06, after the range: level 2
+        $this->code($vend, '2026-12-02 12:00:00');                                      // not used
+
+        $user = User::factory()->create(['operator_id' => 1]);
+        $user->assignRole('admin');
+
+        $this->actingAs($user)->get('/cash-backs?from=2026-12-01&to=2026-12-03')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('results.total.used_count', 4)
+            ->has('results.used_days', 6) // runs on to 12-06, the last use
+            ->where('results.used_days.0.date', '2026-12-01')
+            ->where('results.used_days.0.used_count', 2)
+            ->where('results.used_days.0.used_2h', 1)
+            ->where('results.used_days.0.used_same_day_after_2h', 1)
+            ->where('results.used_days.0.used_same_day_after_2h_cents', 100)
+            ->where('results.used_days.0.used_cents', 260)
+            ->where('results.used_days.1.used_count', 0)
+            ->where('results.used_days.2.used_level1', 1)
+            ->where('results.used_days.5.date', '2026-12-06')
+            ->where('results.used_days.5.used_level2', 1)
+            ->where('results.used_days.5.used_level2_cents', 60));
+    }
+
+    public function test_a_pill_list_sorts_and_filters_by_machine_on_the_server(): void
+    {
+        // Brian 2026-12-17: "add filter and sorting" in the pill's list: by time to use, amount, machine.
+        $this->operator(1, 'HIPL');
+        $this->seed(RolePermissionSyncSeeder::class);
+        $this->campaign();
+        $a = $this->vending(2245);
+        $b = $this->vending(2599);
+        $sg = fn (string $at) => Carbon::parse($at, 'Asia/Singapore');
+        $used = fn (Vend $at, string $when, int $cents) => ['status' => 'redeemed', 'balance_cents' => 0, 'used_cents' => $cents,
+            'redeemed_at' => $sg($when), 'redeemed_vend_id' => $at->id];
+
+        $slow = $this->code($a, '2026-12-01 10:00:00', ['amount_cents' => 300] + $used($a, '2026-12-01 11:50:00', 300)); // 110 min
+        $fast = $this->code($a, '2026-12-02 10:00:00', ['amount_cents' => 100] + $used($b, '2026-12-02 10:05:00', 100)); // 5 min, used on B
+        $mid = $this->code($b, '2026-12-03 10:00:00', ['amount_cents' => 200] + $used($b, '2026-12-03 10:40:00', 200)); // 40 min
+
+        $user = User::factory()->create(['operator_id' => 1]);
+        $user->assignRole('admin');
+        $ask = fn (array $q) => $this->actingAs($user)->getJson('/cash-backs/results/codes?'.http_build_query(
+            ['bucket' => 'used_2h', 'from' => '2026-12-01', 'to' => '2026-12-08'] + $q))->assertOk();
+        $order = fn ($res) => array_column($res->json('codes'), 'id');
+
+        $this->assertSame([$mid->id, $fast->id, $slow->id], $order($ask([])));
+        $this->assertSame([$fast->id, $mid->id, $slow->id], $order($ask(['sort' => 'fastest'])));
+        $this->assertSame([$slow->id, $mid->id, $fast->id], $order($ask(['sort' => 'slowest'])));
+        $this->assertSame([$slow->id, $mid->id, $fast->id], $order($ask(['sort' => 'code_high'])));
+        $this->assertSame([$slow->id, $fast->id, $mid->id], $order($ask(['sort' => 'oldest'])));
+        $this->assertSame([$mid->id, $fast->id, $slow->id], $order($ask(['sort' => 'nope']))); // unknown = newest
+
+        // B: given there (mid) or used there (fast); A: given there (slow, fast).
+        $res = $ask(['machine' => $b->id]);
+        $res->assertJsonPath('total', 2)->assertJsonPath('all', 3);
+        $this->assertSame([$mid->id, $fast->id], $order($res));
+        $this->assertSame([[$a->id, 2], [$b->id, 2]], array_map(fn ($m) => [$m['id'], $m['count']], $res->json('machines')));
+        $this->assertSame('2245', $res->json('machines.0.code'));
+        $this->assertSame([$slow->id, $fast->id], $order($ask(['machine' => $a->id, 'sort' => 'code_high'])));
+    }
+
     public function test_results_and_codes_follow_the_operator_filter_inside_the_viewers_operators(): void
     {
         $this->operator(1, 'HIPL');

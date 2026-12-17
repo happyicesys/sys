@@ -340,6 +340,7 @@ class CashBackController extends Controller
             'from' => $from->format('Y-m-d'),
             'to' => $to->format('Y-m-d'),
             'vend_id' => $vendId,
+            'used_days' => $this->usedDays($query, $from, $to, $at),
             'rail' => $rail,
             'source' => $this->source($request),
             'operators' => $this->operatorIds($request),
@@ -347,6 +348,50 @@ class CashBackController extends Controller
             'machines' => $machines,
             'days' => $days,
         ];
+    }
+
+    /**
+     * The second graph (Brian, 2026-12-17: "keep this one, add one of the use every day"): the SAME codes as the pills
+     * (given between the dates), counted on the day each was USED, split into the four pills' parts, so the bars of the
+     * whole graph add up to the pills. Runs from the first date to the last day a code was used (later than the range
+     * end when codes given near it were used after it).
+     *
+     * @return array<int, array<string, int|string>>
+     */
+    private function usedDays($query, Carbon $from, Carbon $to, string $at): array
+    {
+        $parts = ['used_2h', 'used_same_day_after_2h', 'used_level1', 'used_level2'];
+        $select = ['COUNT(*) AS used_count', 'COALESCE(SUM(cb.used_cents), 0) AS used_cents', 'COALESCE(SUM(rvt.amount), 0) AS return_spend_cents'];
+        foreach ($parts as $part) {
+            $sql = CashBackChains::bucketSql($part, $at);
+            $select[] = "COALESCE(SUM({$sql}), 0) AS {$part}";
+            $select[] = "COALESCE(SUM(CASE WHEN {$sql} THEN cb.used_cents END), 0) AS {$part}_cents";
+        }
+        $rows = (clone $query)->whereRaw(CashBackChains::bucketSql('used', $at))
+            ->selectRaw('DATE(cb.redeemed_at) AS day, '.implode(', ', $select))
+            ->groupByRaw('DATE(cb.redeemed_at)')->get()->keyBy(fn ($row) => (string) $row->day);
+        $end = $to->copy();
+        if ($rows->isNotEmpty() && ($last = Carbon::parse((string) $rows->keys()->max(), $from->getTimezone()))->gt($end)) {
+            $end = $last;
+        }
+        $empty = ['used_count' => 0, 'used_cents' => 0, 'return_spend_cents' => 0];
+        foreach ($parts as $part) {
+            $empty[$part] = 0;
+            $empty[$part.'_cents'] = 0;
+        }
+        $days = [];
+        for ($d = $from->copy(); $d->lte($end) && count($days) < 400; $d->addDay()) {
+            $row = $rows->get($d->format('Y-m-d'));
+            $values = $empty;
+            if ($row) {
+                foreach ($values as $key => $_) {
+                    $values[$key] = (int) round((float) $row->{$key});
+                }
+            }
+            $days[] = ['date' => $d->format('Y-m-d')] + $values;
+        }
+
+        return $days;
     }
 
     /**
@@ -361,15 +406,77 @@ class CashBackController extends Controller
         $tz = (string) config('app.timezone');
         $at = DB::getPdo()->quote(Carbon::now()->setTimezone($tz)->format('Y-m-d H:i:s'));
         $query = $this->resultsQuery($request)->whereRaw(CashBackChains::bucketSql($bucket, $at));
+        $all = (clone $query)->count();
+        // The pop-up's own filter (Brian, 2026-12-17: "add filter and sorting"): a machine where a code was given OR
+        // used, and the order. On the server, so they reach every code of the pill, not only the 200 listed.
+        $machines = $this->pillMachines($query);
+        $machine = (int) $request->input('machine') ?: null;
+        if ($machine) {
+            $query->where(fn ($q) => $q->where('cb.vend_id', $machine)->orWhere('cb.redeemed_vend_id', $machine));
+        }
+        $sort = in_array($request->input('sort'), self::PILL_SORTS, true) ? $request->input('sort') : 'newest';
         $total = (clone $query)->count();
-        $ids = (clone $query)->orderByDesc('cb.earned_at')->orderByDesc('cb.id')
-            ->limit(CashBackChains::MAX_CODES)->pluck('cb.id')->map(fn ($id) => (int) $id)->all();
+        $ids = $this->pillOrder($query, $sort)->limit(CashBackChains::MAX_CODES)->pluck('cb.id')->map(fn ($id) => (int) $id)->all();
 
         return response()->json([
             'bucket' => $bucket,
             'total' => $total,
+            'all' => $all,
+            'sort' => $sort,
+            'machine' => $machine,
+            'machines' => $machines,
             'codes' => app(CashBackChains::class)->forCodes($ids, OperatorScope::current()),
         ]);
+    }
+
+    /** The pop-up's orders; time to use and discount mean nothing on an unused code, which goes last for those. */
+    private const PILL_SORTS = ['newest', 'oldest', 'fastest', 'slowest', 'code_high', 'discount_high', 'return_high'];
+
+    private function pillOrder($query, string $sort)
+    {
+        $secs = CashBackChains::fragments()['secs'];
+        $q = clone $query;
+        match ($sort) {
+            'oldest' => $q->orderBy('cb.earned_at')->orderBy('cb.id'),
+            'fastest' => $q->orderByRaw("cb.redeemed_at IS NULL, {$secs} ASC"),
+            'slowest' => $q->orderByRaw("cb.redeemed_at IS NULL, {$secs} DESC"),
+            'code_high' => $q->orderByDesc('cb.amount_cents'),
+            'discount_high' => $q->orderByDesc('cb.used_cents'),
+            'return_high' => $q->orderByRaw('rvt.amount IS NULL, rvt.amount DESC'),
+            default => $q,
+        };
+
+        return $q->orderByDesc('cb.earned_at')->orderByDesc('cb.id');
+    }
+
+    /**
+     * The pop-up's machine list: every machine where one of the pill's codes was given or used, with how many of its
+     * codes touch it (a code used on the machine that gave it counts once), most first.
+     *
+     * @return array<int, array{id: int, code: string, site: ?string, count: int}>
+     */
+    private function pillMachines($query): array
+    {
+        $given = (clone $query)->selectRaw('cb.vend_id AS v, COUNT(*) AS n')->groupBy('cb.vend_id')->pluck('n', 'v');
+        $usedElsewhere = (clone $query)->whereNotNull('cb.redeemed_vend_id')->whereColumn('cb.redeemed_vend_id', '!=', 'cb.vend_id')
+            ->selectRaw('cb.redeemed_vend_id AS v, COUNT(*) AS n')->groupBy('cb.redeemed_vend_id')->pluck('n', 'v');
+        $counts = [];
+        foreach ([$given, $usedElsewhere] as $list) {
+            foreach ($list as $vend => $n) {
+                $counts[(int) $vend] = ($counts[(int) $vend] ?? 0) + (int) $n;
+            }
+        }
+        // The label's columns and the Site's name only, never a whole vends row.
+        $labels = Vend::withoutGlobalScopes()->whereIn('id', array_keys($counts))
+            ->with(['customer' => fn ($q) => $q->select('id', 'name')])
+            ->get(['id', 'code', 'code_prefix', 'customer_id'])->keyBy('id');
+
+        return collect($counts)->map(fn ($n, $id) => [
+            'id' => (int) $id,
+            'code' => $labels->get($id)?->codeLabel() ?? (string) $id,
+            'site' => $labels->get($id)?->customer?->name,
+            'count' => $n,
+        ])->sortBy([['count', 'desc'], ['code', 'asc']])->values()->all();
     }
 
     /** The Results tab's codes: given between the dates, not voided, the machine and rail filters; viewer's operators. */

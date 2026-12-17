@@ -1399,6 +1399,13 @@ one per operator (an HIPL row covers the group), `cash_backs` one code per earni
   parts that add up to Used: within 2 h, the rest of the same day (`used_same_day − used_2h`), later in level 1, level 2. The pills match the graph (Brian 2026-12-16 13:56: "same day" read 45 = 35 within 2 h + 10): the second pill is
   "Used the same day, after 2 h" (bucket `used_same_day_after_2h`, ≥ 2 h and the same day), so no code is in two pills;
   `used_same_day` (whole day) stays for the graph and old links.
+- **Second graph, "Codes used per day", and the pop-up's sort + machine filter** (Brian 2026-12-17). `results.used_days`
+  (`CashBackController::usedDays`): the SAME codes as the pills (given between the dates), counted on the day each was
+  used, split into the pills' four parts with each part's discount (`*_cents`) and what was paid on that visit; the days
+  run on past the range end to the last use, so the whole graph adds up to the pills. The pill pop-up asks the server for
+  `sort` (newest, oldest, fastest, slowest, code_high, discount_high, return_high; unknown = newest) and `machine` (a code
+  given OR used there), and gets `machines` (each with the count of the pill's codes touching it) and `all` (the pill
+  before the machine filter), so both reach every code, not only the 200 listed.
 - **Sales Transactions "Cash Back?" filter** (request `cash_back` = earned / spent / any / none on `meta_json.cash_back`,
   `scopeFilterTransactionIndex`, so the CSV jobs follow it) and **six Cash Back columns in the Excel and both CSVs**
   (`App\Support\Sales\CashBackExportCells`: earned code / amount / order that used it, used code / amount / order that

@@ -308,6 +308,7 @@
         </div>
 
         <CashBackDailyChart v-if="results.days?.length" class="mt-3" :days="results.days" :money="money" :labels="usedLabels" />
+        <CashBackUsedDailyChart v-if="results.used_days?.length" class="mt-3" :days="results.used_days" :money="money" :labels="usedLabels" />
 
         <div v-if="results.machines.length" class="mt-3">
           <div class="flex flex-wrap items-baseline justify-between gap-2 mb-1">
@@ -435,10 +436,28 @@
       <template #header>
         <div class="text-base sm:text-lg">
           {{ detail.label }}
-          <span class="text-sm font-normal text-gray-500">· {{ detail.loading ? $t('Loading…') : $t(':n codes', { n: detail.total }) }}</span>
+          <span class="text-sm font-normal text-gray-500">· {{ detail.loading ? $t('Loading…') : (detail.machine ? $t(':n of :all codes', { n: detail.total, all: detail.all }) : $t(':n codes', { n: detail.total })) }}</span>
         </div>
       </template>
       <div class="text-sm -mt-3">
+        <!-- Sort and filter (Brian, 2026-12-17): asked of the server, so they reach every code of the pill. -->
+        <div class="flex flex-wrap items-end gap-2 mb-2">
+          <label class="text-xs text-gray-600">
+            <span class="block">{{ $t('Sort by') }}</span>
+            <select v-model="detail.sort" class="mt-0.5 rounded-md border-gray-300 py-1 pl-2 pr-7 text-xs" @change="loadBucket">
+              <option v-for="o in sortOptions" :key="o.id" :value="o.id">{{ o.label }}</option>
+            </select>
+          </label>
+          <label class="text-xs text-gray-600 min-w-[14rem] max-w-full">
+            <span class="block">{{ $t('Machine (given or used there)') }}</span>
+            <select v-model="detail.machine" class="mt-0.5 w-full rounded-md border-gray-300 py-1 pl-2 pr-7 text-xs" @change="loadBucket">
+              <option :value="null">{{ $t('All machines') }}<template v-if="detail.machines.length"> ({{ detail.machines.length }})</template></option>
+              <option v-for="m in detail.machines" :key="m.id" :value="m.id">{{ m.code }}<template v-if="m.site"> · {{ m.site }}</template> ({{ m.count }})</option>
+            </select>
+          </label>
+          <button v-if="detail.machine || detail.sort !== 'newest'" type="button" class="text-xs text-blue-700 hover:underline pb-1"
+            @click="detail.machine = null; detail.sort = 'newest'; loadBucket()">{{ $t('Reset') }}</button>
+        </div>
         <div class="text-[11px] text-gray-500 mb-2">
           {{ $t('Each code: the sale that gave it, then the sale that used it and the code that sale gave, and so on.') }}
           <template v-if="detail.total > detail.codes.length"> {{ $t('Newest :n shown.', { n: detail.codes.length }) }}</template>
@@ -494,6 +513,7 @@
 <script setup>
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue';
 import CashBackDailyChart from '@/Components/CashBack/CashBackDailyChart.vue';
+import CashBackUsedDailyChart from '@/Components/CashBack/CashBackUsedDailyChart.vue';
 import { CASH_BACK_COLORS } from '@/utils/cashBackColors';
 import Button from '@/Components/Button.vue';
 import DatePicker from '@/Components/DatePicker.vue';
@@ -766,16 +786,37 @@ const pills = computed(() => [
   { bucket: 'used_same_machine', label: t('Used on the same machine'), count: rt.value.used_same_machine, of: rt.value.used_count },
 ])
 
-const detail = reactive({ bucket: null, label: '', loading: false, total: 0, codes: [], error: null })
+const detail = reactive({ bucket: null, label: '', loading: false, total: 0, all: 0, codes: [], error: null, sort: 'newest', machine: null, machines: [] })
+// Time to use only means something on a used code; the expired pill offers the rest.
+const sortOptions = computed(() => [
+  { id: 'newest', label: t('Newest given first') },
+  { id: 'oldest', label: t('Oldest given first') },
+  ...(detail.bucket === 'expired' ? [] : [
+    { id: 'fastest', label: t('Used fastest first') },
+    { id: 'slowest', label: t('Used slowest first') },
+  ]),
+  { id: 'code_high', label: t('Biggest code first') },
+  ...(detail.bucket === 'expired' ? [] : [
+    { id: 'discount_high', label: t('Biggest discount used first') },
+    { id: 'return_high', label: t('Most paid on the return visit first') },
+  ]),
+])
 let detailRequest = 0
-async function openBucket(p) {
+function openBucket(p) {
   if (!p.count) return
+  Object.assign(detail, { bucket: p.bucket, label: p.label, total: p.count, all: p.count, sort: 'newest', machine: null, machines: [] })
+  loadBucket()
+}
+async function loadBucket() {
+  if (!detail.bucket) return
   const mine = ++detailRequest
-  Object.assign(detail, { bucket: p.bucket, label: p.label, loading: true, total: p.count, codes: [], error: null })
+  Object.assign(detail, { loading: true, codes: [], error: null })
   try {
-    // The Results tab's own filters (dates, machine, paid by), as they stand on screen.
+    // The Results tab's own filters (dates, machine, paid by), as they stand on screen, then the pop-up's own.
     const { data } = await axios.get('/cash-backs/results/codes', { params: {
-      bucket: p.bucket,
+      bucket: detail.bucket,
+      sort: detail.sort,
+      machine: detail.machine || undefined,
       from: props.results.from || undefined,
       to: props.results.to || undefined,
       vend_id: props.results.vend_id || undefined,
@@ -784,7 +825,7 @@ async function openBucket(p) {
       operators: props.results.operators?.length ? props.results.operators : 'all',
     } })
     if (mine !== detailRequest) return
-    Object.assign(detail, { total: data.total, codes: data.codes })
+    Object.assign(detail, { total: data.total, all: data.all, codes: data.codes, machines: data.machines ?? [] })
   } catch (e) {
     if (mine === detailRequest) detail.error = t('Could not load these codes. Try again.')
   } finally {
