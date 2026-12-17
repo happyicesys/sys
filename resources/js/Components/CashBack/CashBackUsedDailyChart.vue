@@ -16,7 +16,7 @@
         <span class="inline-block h-2.5 w-2.5 rounded-sm" :style="{ background: p.color }"></span>{{ name(p.key) }}
       </span>
       <span class="inline-flex items-center gap-1">
-        <span class="inline-block h-0.5 w-4" :style="{ background: LINE }"></span>{{ $t('Sales that used a code, % of all sales (right axis)') }}
+        <span class="inline-block h-0.5 w-4" :style="{ background: LINE }"></span>{{ $t('Codes used ÷ codes given that day, % (right axis)') }}
       </span>
       <span class="text-gray-500">{{ $t('The codes given in the dates above, on the day they were used.') }}</span>
     </div>
@@ -39,7 +39,7 @@ Chart.register(...registerables);
 const props = defineProps({
   // results.used_days: [{ date, used_count, used_cents, return_spend_cents, used_2h, used_2h_cents,
   // used_same_day_after_2h, used_same_day_after_2h_cents, used_level1, used_level1_cents, used_level2, used_level2_cents,
-  // sales_count, code_sales_count, code_sales_pct }]
+  // sales_count, code_sales_count, given_day_count, used_given_pct }]
   days: { type: Array, default: () => [] },
   money: { type: Function, required: true },
   // The used categories' names with their days, from the page (Index.vue usedLabels).
@@ -61,8 +61,8 @@ const PLAIN = {
   level2: () => t('Used in level 2'),
 };
 const name = (key) => props.labels?.[key] || PLAIN[key]();
-// The line (Brian, 2026-12-17: "usage over total transaction"): the codes used that day as a share of all paid sales that
-// day, on its own right-hand axis, in the first graph's take-up line colour. The same in both views: it counts sales.
+// The line (Brian, 2026-12-17: "today use / today given = 38 / 753 = 5%"): the codes used that day against the codes given
+// that day, on its own right-hand axis, in the first graph's take-up line colour. The same in both views: it counts codes.
 const LINE = C.line;
 
 const view = ref('codes');
@@ -82,7 +82,7 @@ function draw() {
   if (!canvas.value) return;
   const codes = view.value === 'codes';
   const bar = { type: 'bar', borderRadius: 2, maxBarThickness: 28, barPercentage: 0.9, stack: 's' };
-  const pct = pctScale(props.days.map(d => d.code_sales_pct));
+  const pct = pctScale(props.days.map(d => d.used_given_pct));
   chart = new Chart(canvas.value, {
     type: 'bar',
     data: {
@@ -96,7 +96,7 @@ function draw() {
             ? barTotalLabel(i => props.days[i]?.used_count)
             : barTotalLabel(i => props.days[i]?.used_cents, props.money) } : {}),
         })),
-        { type: 'line', label: t('Sales that used a code'), data: props.days.map(d => d.code_sales_pct ?? null), yAxisID: 'pct', order: 1,
+        { type: 'line', label: t('Used ÷ given that day'), data: props.days.map(d => d.used_given_pct ?? null), yAxisID: 'pct', order: 1,
           borderColor: LINE, backgroundColor: LINE, borderWidth: 1.5, pointRadius: 2, tension: 0.25, spanGaps: true },
       ],
     },
@@ -133,6 +133,7 @@ function draw() {
                 t('Used: :n', { n: d.used_count }),
                 t('Discount used: :amount', { amount: props.money(d.used_cents) }),
                 t('Paid on these visits: :amount', { amount: props.money(d.return_spend_cents) }),
+                t(':used used ÷ :given given that day', { used: d.code_sales_count ?? 0, given: (d.given_day_count ?? 0).toLocaleString('en-US') }),
                 t(':used of :sales sales used a code', { used: d.code_sales_count ?? 0, sales: (d.sales_count ?? 0).toLocaleString('en-US') }),
               ];
             },

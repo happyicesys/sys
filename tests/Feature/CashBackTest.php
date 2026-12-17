@@ -924,9 +924,9 @@ class CashBackTest extends TestCase
             ->where('results.used_days.5.used_level2_cents', 60));
     }
 
-    public function test_the_used_graph_line_is_the_codes_used_each_day_as_a_share_of_all_paid_sales(): void
+    public function test_the_used_graph_line_is_codes_used_over_codes_given_that_day_and_the_box_has_all_sales(): void
     {
-        // Brian 2026-12-17: "usage over total transaction … secondary graph, what percent", to see the growth.
+        // Brian 2026-12-17: the line = "today use / today given = 38 / 753 = 5%"; the hover box keeps used against all sales.
         $this->operator(1, 'HIPL');
         $this->operator(2, 'OFF', cashBack: false);
         $this->seed(RolePermissionSyncSeeder::class);
@@ -959,6 +959,10 @@ class CashBackTest extends TestCase
         $this->code($vend, '2026-12-02 08:00:00', $used('2026-12-02 09:00:00'));
         $this->code($vend, '2026-11-30 08:00:00', $used('2026-12-02 10:00:00'));
         $this->code($vend, '2026-12-02 08:30:00', array_merge($used('2026-12-02 11:00:00'), ['status' => 'voided']));
+        // Three more given 12-02, not used: 4 given that day (the voided one is left out), 2 used = 50%.
+        foreach (['12:00:00', '12:01:00', '12:02:00'] as $t) {
+            $this->code($vend, "2026-12-02 {$t}");
+        }
 
         $user = User::factory()->create(['operator_id' => 1]);
         $user->assignRole('admin');
@@ -968,17 +972,18 @@ class CashBackTest extends TestCase
             ->where('results.used_days.0.used_count', 1)
             ->where('results.used_days.0.code_sales_count', 2)
             ->where('results.used_days.0.sales_count', 4)
-            ->where('results.used_days.0.code_sales_pct', 50)
+            ->where('results.used_days.0.given_day_count', 4)
+            ->where('results.used_days.0.used_given_pct', 50)
             ->where('results.used_days.1.sales_count', 1)
-            ->where('results.used_days.1.code_sales_pct', 0)
-            // No sale that day: no point on the line, never 0%.
-            ->where('results.used_days.2.sales_count', 0)
-            ->where('results.used_days.2.code_sales_pct', null));
+            // No code given that day: no point on the line, never 0%.
+            ->where('results.used_days.1.given_day_count', 0)
+            ->where('results.used_days.1.used_given_pct', null));
 
-        // A machine filter: that machine's codes against that machine's sales.
+        // A machine filter: the codes given there (used anywhere), against that machine's sales.
         $this->actingAs($user)->get("/cash-backs?from=2026-12-02&to=2026-12-04&vend_id={$freezer->id}")->assertInertia(fn ($page) => $page
             ->where('results.used_days.0.sales_count', 0)
-            ->where('results.used_days.0.code_sales_count', 0));
+            ->where('results.used_days.0.code_sales_count', 0)
+            ->where('results.used_days.0.given_day_count', 0));
     }
 
     public function test_a_pill_list_sorts_and_filters_by_machine_on_the_server(): void

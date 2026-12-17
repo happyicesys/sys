@@ -390,9 +390,10 @@ class CashBackController extends Controller
                     $values[$key] = (int) round((float) $row->{$key});
                 }
             }
-            $day = $share[$d->format('Y-m-d')] ?? ['sales_count' => 0, 'code_sales_count' => 0];
-            // Two decimals: the share starts well under 1% (0.07% on the program's first day, 2026-12-12).
-            $day['code_sales_pct'] = $day['sales_count'] > 0 ? round(100 * $day['code_sales_count'] / $day['sales_count'], 2) : null;
+            $day = $share[$d->format('Y-m-d')] ?? ['sales_count' => 0, 'code_sales_count' => 0, 'given_day_count' => 0];
+            // The line (Brian, 2026-12-17: "today use / today given = 38 / 753 = 5%"), one decimal like take-up.
+            $pct = $day['given_day_count'] > 0 ? round(100 * $day['code_sales_count'] / $day['given_day_count'], 1) : null;
+            $day['used_given_pct'] = $pct !== null && floor($pct) == $pct ? (int) $pct : $pct;
             $days[] = ['date' => $d->format('Y-m-d')] + $values + $day;
         }
 
@@ -400,15 +401,15 @@ class CashBackController extends Controller
     }
 
     /**
-     * The second graph's line (Brian, 2026-12-17: "usage over total transaction … then we know the whole growth"): per
-     * day, the codes used that day against every paid sale that day, so it shows how much of the business runs on Cash
-     * Back. Codes: every code used that day, whenever it was given (the bars count only the dates' codes, which would
-     * pull the line down at the start of a later range), same operators, source and "Paid by" as the page. Sales: every
-     * paid order (`countsAsSale`, any way of paying) of the operators in view that have Cash Back switched on, on the
-     * source's machines (freezers for the freezer view, vending machines otherwise). A machine filter = codes used there
-     * against that machine's sales. One indexed count per side (operator + time).
+     * The second graph's line and its hover box (Brian, 2026-12-17). The line: codes used that day against codes given
+     * that day ("today use / today given = 38 / 753 = 5%"; his first ask, used against all sales, stays in the hover box
+     * as "38 of 2,270 sales used a code"). Codes used: every code used that day, whenever it was given (the bars count
+     * only the dates' codes, which would pull the line down at the start of a later range). Codes given: every code
+     * given that day. Both follow the page's operators, source, "Paid by" and machine (given there), voided left out.
+     * Sales: every paid order (any way of paying) that day of the operators in view with Cash Back switched on, on the
+     * source's machines (freezers for the freezer view, vending machines otherwise). Indexed counts (operator + time).
      *
-     * @return array<string, array{sales_count: int, code_sales_count: int}>
+     * @return array<string, array{sales_count: int, code_sales_count: int, given_day_count: int}>
      */
     private function codeShareByDay(Request $request, Carbon $from, Carbon $end, string $at): array
     {
@@ -433,21 +434,28 @@ class CashBackController extends Controller
             ->selectRaw('DATE(vt.transaction_datetime) AS day, COUNT(*) AS n')
             ->groupByRaw('DATE(vt.transaction_datetime)')->pluck('n', 'day');
 
-        $codes = DB::table('cash_backs as cb')
+        $cashBacks = fn () => DB::table('cash_backs as cb')
             ->whereIn('cb.operator_id', $ids === [] ? [0] : $ids)
             ->where('cb.status', '!=', CashBack::STATUS_VOIDED)
             ->where('cb.source', $source)
+            ->when($vendId, fn ($q) => $q->where('cb.vend_id', $vendId))
+            ->when($rail, fn ($q) => $q->where('cb.pay_rail', $rail));
+        $codes = $cashBacks()
             ->whereRaw(CashBackChains::bucketSql('used', $at))
             ->where('cb.redeemed_at', '>=', $since)
             ->where('cb.redeemed_at', '<', $until)
-            ->when($vendId, fn ($q) => $q->where('cb.redeemed_vend_id', $vendId))
-            ->when($rail, fn ($q) => $q->where('cb.pay_rail', $rail))
             ->selectRaw('DATE(cb.redeemed_at) AS day, COUNT(*) AS n')
             ->groupByRaw('DATE(cb.redeemed_at)')->pluck('n', 'day');
+        $given = $cashBacks()
+            ->where('cb.earned_at', '>=', $since)
+            ->where('cb.earned_at', '<', $until)
+            ->selectRaw('DATE(cb.earned_at) AS day, COUNT(*) AS n')
+            ->groupByRaw('DATE(cb.earned_at)')->pluck('n', 'day');
 
         $out = [];
-        foreach ($sales->keys()->merge($codes->keys())->unique() as $day) {
-            $out[(string) $day] = ['sales_count' => (int) ($sales[$day] ?? 0), 'code_sales_count' => (int) ($codes[$day] ?? 0)];
+        foreach ($sales->keys()->merge($codes->keys())->merge($given->keys())->unique() as $day) {
+            $out[(string) $day] = ['sales_count' => (int) ($sales[$day] ?? 0), 'code_sales_count' => (int) ($codes[$day] ?? 0),
+                'given_day_count' => (int) ($given[$day] ?? 0)];
         }
 
         return $out;
