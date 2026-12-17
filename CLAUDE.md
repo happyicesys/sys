@@ -1420,7 +1420,7 @@ one per operator (an HIPL row covers the group), `cash_backs` one code per earni
   every paid order that day of the operators in view with Cash Back on, on the source's machine kind (`sales_count`;
   prod 12-12 → 12-16: 0.07% → 1.67%), stays in the hover box as ":used of :sales sales used a code". Both graphs' hover
   boxes give each figure's % (first: of the codes given that day; second: of that day's Used), and each bar carries its day total on
-  top (`utils/cashBackPctScale.js`, chartjs-plugin-datalabels).
+  top (`utils/cashBackPctScale.js`, chartjs-plugin-datalabels). In both, the line is drawn in front of the bars (bars `order: 2`) and is the first row of the hover box (`itemSort`).
   **Each day after the sale day is its own part** (Brian 2026-12-17: "break down to D1 D2 D3 D4 … Day0 same colour with 2
   tones, D1 to D4 different colour, grey for expired"). Pills and both graphs show day 0 within 2 h, day 0 after 2 h, then
   `used_d1` … `used_dN` = used N calendar days after the day the code was given (`CashBackChains::dayOf` / `daysAfterSql`,

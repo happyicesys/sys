@@ -67,7 +67,8 @@ function draw() {
   chart = null;
   if (!canvas.value) return;
   const codes = view.value === 'codes';
-  const bar = { type: 'bar', borderRadius: 2, maxBarThickness: 28, barPercentage: 0.9, stack: 's' };
+  // order 2 = the bars are drawn first, so the line (order 1) and its dots stay in front (as in the first graph).
+  const bar = { type: 'bar', borderRadius: 2, maxBarThickness: 28, barPercentage: 0.9, stack: 's', order: 2 };
   const pct = pctScale(props.days.map(d => d.used_given_pct));
   chart = new Chart(canvas.value, {
     type: 'bar',
@@ -98,6 +99,8 @@ function draw() {
         // Only the bars that ask for one carry a number (barTotalLabel).
         datalabels: { display: false },
         tooltip: {
+          // The line's row (yAxisID 'pct') first in the hover box, then the bars in their stack order (Brian 2026-12-17).
+          itemSort: (a, b) => (b.dataset.yAxisID === 'pct') - (a.dataset.yAxisID === 'pct') || a.datasetIndex - b.datasetIndex,
           callbacks: {
             labelColor: (ctx) => {
               const c = ctx.dataset.backgroundColor;

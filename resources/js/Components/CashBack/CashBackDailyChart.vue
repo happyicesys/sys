@@ -122,6 +122,8 @@ function draw() {
         // Only the bars that ask for one carry a number (barTotalLabel).
         datalabels: { display: false },
         tooltip: {
+          // The line's row (yAxisID 'pct') first in the hover box, then the bars in their stack order (Brian 2026-12-17).
+          itemSort: (a, b) => (b.dataset.yAxisID === 'pct') - (a.dataset.yAxisID === 'pct') || a.datasetIndex - b.datasetIndex,
           callbacks: {
             // A plain square in the bar's own colour, like the legend and the pills (no dark outline).
             labelColor: (ctx) => {
