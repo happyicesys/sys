@@ -294,9 +294,9 @@ class Product extends Model
 
     // scopes
     /**
-     * The list a product FILTER offers (Brian, 2026-12-08): active products only, plus any the request already picks, so a
-     * saved or shared filter on a product made inactive since still shows its name. Forms that set up a product (vouchers,
-     * Happy Hour, access lists) keep their own lists.
+     * What a product dropdown offers, filter or form alike (Brian, 2026-12-08 for filters; 2026-12-17 for every dropdown:
+     * "only those currently active products"): active products only, plus any already picked, so a saved filter or a
+     * saved setting on a product made inactive since still shows its name and a save keeps it.
      */
     public function scopeForFilterOptions($query, mixed $selected = null)
     {
@@ -305,6 +305,14 @@ class Product extends Model
 
         return $query->where(fn ($q) => $q->where('products.is_active', true)
             ->when($ids->isNotEmpty(), fn ($q) => $q->orWhereIn('products.id', $ids)));
+    }
+
+    /** "CODE Name" for a dropdown option; an inactive one (kept because it is already picked) says so. */
+    public static function optionLabel(self $product): string
+    {
+        $label = trim("{$product->code} {$product->name}");
+
+        return $product->is_active ? $label : $label.' ('.__('Inactive').')';
     }
 
     public function scopeFilterIndex($query, $request)

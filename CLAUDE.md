@@ -797,14 +797,22 @@ Mapping item's UPCOMING mapping (badge "New mapping", the one its lines are stag
 an upcoming mapping whose start date has not come draws the current one. `MachineMenuPreview::forVend($vend, $mappingId)`
 prices it at the machine. Regression coverage: `SkuStockIdentityTest::test_a_freezer_job_item_carries_its_planogram_current_or_new_mapping`.
 
-## Product filters: active products only, 11 px
+## Product dropdowns: active products only, filters at 11 px
 
-Brian, 2026-12-08: every product FILTER dropdown (Dashboard, Dashboard Lite, Stock Count, Stock Count Dashboard, Movements
-Log) lists active products only — `Product::scopeForFilterOptions($selected)`, which also keeps a product the request
-already picks, so a saved filter on a since-retired SKU still shows its name — and wears `class="product-filter-select"`
-(11 px options and chips, `resources/css/app.css`). A new product filter does both. Pickers that SET UP something
-(vouchers, Happy Hour, access lists, delivery platform) are not filters and keep their own lists.
-Regression coverage: `tests/Feature/DashboardPerformanceProductFilterTest.php`.
+Brian, 2026-12-08 for filters, widened 2026-12-17 to **every product dropdown in the app** ("only those currently active
+products", video of Happy Hour's Exclude list showing "000 TESTING SKU"). A dropdown, filter or form alike, offers active
+products only. Where something is already picked (a saved filter, a campaign's Exclude / Prioritize, a voucher campaign's
+Exclude) use `Product::scopeForFilterOptions($selected)`, which keeps the picked ones, and label with
+`Product::optionLabel()` ("CODE Name (Inactive)"), so the chip still shows and a save does not silently drop it.
+Swept 2026-12-17; active-only already, or made so: Dashboard (Lite), Stock Count (Dashboard), Movements Log, Happy Hour,
+Next-visit Voucher, Vouchers, Product Mapping (+ freezer), Delivery Platform, Access Product(s) on User / Operator, Machine
+channel picker (Vend Index / Operation Dashboard), Vend Criteria, Batch Incoming, Blind flavours, Stock Check's product pick
+(its machine-wide random draw still counts every channel), CityBox product link search, AI SKU Links suggestions.
+**Deliberate exceptions**: Look-alike Groups search (inactive SKUs are grouped before they go live, active listed first),
+the public refund form (lists what the customer's machine carries), and tables / reports, which are not dropdowns.
+Filters also wear `class="product-filter-select"` (11 px options and chips, `resources/css/app.css`).
+Regression coverage: `tests/Feature/DashboardPerformanceProductFilterTest.php`, `HappyHourVendingTest`,
+`PrepaidVoucherTest`, `StockCheckTest`, `CityboxProductScreenTest` (each `…active_products_only…`).
 
 ## Freezer Product Mapping warns about a SKU the AI cannot recognise yet
 

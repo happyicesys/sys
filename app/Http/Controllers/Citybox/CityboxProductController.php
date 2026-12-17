@@ -114,12 +114,13 @@ class CityboxProductController extends Controller
         ));
     }
 
-    /** Lightweight product search for the mapping picker (name/code contains). */
+    /** Lightweight product search for the mapping picker (name/code contains), active products only (Brian, 2026-12-17). */
     public function productSearch(Request $request)
     {
         $q = trim((string) $request->q);
 
         return Product::query()
+            ->where('is_active', true)
             ->when($q !== '', fn ($qq) => $qq->where(fn ($w) => $w->where('name', 'like', "%{$q}%")->orWhere('code', 'like', "%{$q}%")))
             ->orderBy('name')->limit(20)->get(['id', 'code', 'name'])
             ->map(fn ($p) => ['id' => $p->id, 'code' => $p->code, 'name' => $p->name]);

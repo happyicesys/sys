@@ -130,7 +130,8 @@ class ZijiaSkuLinks
         if ($entries->isEmpty()) {
             return [];
         }
-        $products = Product::withoutGlobalScopes()->whereNotNull('name')->where('name', '!=', '')
+        // Only active products are offered to link (Brian, 2026-12-17: no inactive product in any picker).
+        $products = Product::withoutGlobalScopes()->where('is_active', true)->whereNotNull('name')->where('name', '!=', '')
             ->where(fn ($q) => $q->whereNull('barcode')->orWhere('barcode', ''))
             ->get(['id', 'code', 'name']);
 

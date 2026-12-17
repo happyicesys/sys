@@ -36,7 +36,7 @@ class PrepaidVoucherController extends Controller
         return Inertia::render('PrepaidVoucher/Index', [
             'campaign' => fn () => $campaign ? $this->campaignPayload($campaign) : null,
             'machines' => fn () => $machines,
-            'products' => fn () => $this->productOptions(array_column($machines, 'id')),
+            'products' => fn () => $this->productOptions(array_column($machines, 'id'), $campaign?->excludedProductIds() ?? []),
             'minVendingApkVersion' => PrepaidVoucherProgram::minVendingApk(),
             'priceStep' => fn () => HappyHourPriceStep::choices(HappyHourPriceStep::currencyOfOperator($ownerId)),
             'currency' => fn () => $this->currency($ownerId),
@@ -238,16 +238,22 @@ class PrepaidVoucherController extends Controller
         })->values()->all();
     }
 
-    /** @param  list<int>  $vendIds */
-    private function productOptions(array $vendIds): array
+    /**
+     * Active products on the machines (Brian, 2026-12-17), plus any the campaign already excludes, so its chip
+     * still shows (marked Inactive) and a save keeps it.
+     *
+     * @param  list<int>  $vendIds
+     * @param  list<int>  $chosen
+     */
+    private function productOptions(array $vendIds, array $chosen = []): array
     {
         if ($vendIds === []) {
             return [];
         }
         $ids = DB::table('vend_channels')->whereIn('vend_id', $vendIds)->whereNotNull('product_id')->distinct()->pluck('product_id');
 
-        return Product::query()->whereIn('id', $ids)->orderBy('code')->get(['id', 'code', 'name'])
-            ->map(fn (Product $p) => ['id' => $p->id, 'name' => trim("{$p->code} {$p->name}")])
+        return Product::query()->whereIn('id', $ids)->forFilterOptions($chosen)->orderBy('code')->get(['id', 'code', 'name', 'is_active'])
+            ->map(fn (Product $p) => ['id' => $p->id, 'name' => Product::optionLabel($p)])
             ->values()->all();
     }
 

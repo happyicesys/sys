@@ -612,8 +612,14 @@ class HappyHourCampaignController extends Controller
             ->distinct()
             ->pluck('vend_channels.product_id');
 
-        return Product::query()->whereIn('id', $ids)->orderBy('code')->get(['id', 'code', 'name'])
-            ->map(fn (Product $p) => ['id' => $p->id, 'name' => trim("{$p->code} {$p->name}")])
+        // Active products only (Brian, 2026-12-17: "only those currently active products"), plus any a campaign
+        // already excludes or prioritises, so its chip still shows (marked Inactive) and a save keeps it.
+        $chosen = HappyHourCampaign::query()->get(['id', 'excluded_product_ids', 'priority_product_ids'])
+            ->flatMap(fn (HappyHourCampaign $c) => [...$c->excludedProductIds(), ...$c->priorityProductIds()])
+            ->unique()->values()->all();
+
+        return Product::query()->whereIn('id', $ids)->forFilterOptions($chosen)->orderBy('code')->get(['id', 'code', 'name', 'is_active'])
+            ->map(fn (Product $p) => ['id' => $p->id, 'name' => Product::optionLabel($p)])
             ->values()->all();
     }
 }

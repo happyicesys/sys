@@ -411,6 +411,23 @@ class PrepaidVoucherTest extends TestCase
         $this->assertSame('NEW', $taken->reserved_token);
     }
 
+    public function test_the_exclude_picker_offers_active_products_only_but_keeps_one_already_excluded(): void
+    {
+        // Brian, 2026-12-17: no inactive product in any product dropdown.
+        $this->operator(1, 'HIPL');
+        $this->seed(RolePermissionSyncSeeder::class);
+        $this->vending(2245);
+        DB::table('products')->whereIn('id', [$this->products['B']->id, $this->products['C']->id])->update(['is_active' => 0]);
+        $user = User::factory()->create(['operator_id' => 1]);
+        $user->assignRole('admin');
+        $names = fn () => collect($this->actingAs($user)->get('/prepaid-vouchers')->assertOk()->viewData('page')['props']['products'])->pluck('name')->all();
+
+        $this->assertSame(['A Treat A'], $names());
+
+        $this->campaign(1, ['excluded_product_ids' => [$this->products['C']->id]]);
+        $this->assertSame(['A Treat A', 'C Treat C (Inactive)'], $names());
+    }
+
     public function test_the_settings_tab_saves_pauses_and_nudges_ready_machines(): void
     {
         $this->operator(1, 'HIPL');

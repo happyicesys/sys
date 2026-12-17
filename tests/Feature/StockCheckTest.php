@@ -160,6 +160,19 @@ class StockCheckTest extends TestCase
             ->assertJsonPath('products.0.channels', 2);
     }
 
+    public function test_the_draw_options_offer_active_products_only(): void
+    {
+        // Brian, 2026-12-17: no inactive product in any product dropdown. The machine-wide pool still counts it.
+        Product::where('code', 'P2')->update(['is_active' => false]);
+
+        $this->actingAs($this->supervisor)
+            ->getJson('/ops-jobs/'.$this->job->id.'/stock-checks/draw-options/'.$this->vend->id)
+            ->assertOk()
+            ->assertJsonPath('eligible_count', 3)
+            ->assertJsonCount(1, 'products')
+            ->assertJsonPath('products.0.value', 'P1 Magnum');
+    }
+
     public function test_the_driver_counts_and_sees_the_variance(): void
     {
         $check = $this->assign();

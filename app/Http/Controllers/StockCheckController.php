@@ -120,12 +120,14 @@ class StockCheckController extends Controller
         $vend = $this->vendVisibleToViewer($vendId);
 
         $eligible = $this->sampler->eligible(
-            VendChannel::query()->where('vend_id', $vend->id)->with('product:id,code,name')->get()
+            VendChannel::query()->where('vend_id', $vend->id)->with('product:id,code,name,is_active')->get()
         );
 
         return response()->json([
             'eligible_count' => $eligible->count(),
-            'products' => $eligible->groupBy('product_id')->map(fn ($channels) => [
+            // The product picker offers active products only (Brian, 2026-12-17); a random draw over the whole
+            // machine (no product picked) still counts every eligible channel.
+            'products' => $eligible->filter(fn ($channel) => $channel->product?->is_active)->groupBy('product_id')->map(fn ($channels) => [
                 'id' => $channels->first()->product_id,
                 'value' => trim(($channels->first()->product?->code ?? '').' '.($channels->first()->product?->name ?? '')),
                 'channels' => $channels->count(),

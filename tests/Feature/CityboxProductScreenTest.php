@@ -47,6 +47,16 @@ class CityboxProductScreenTest extends TestCase
         return $u;
     }
 
+    public function test_the_product_search_offers_active_products_only(): void
+    {
+        // Brian, 2026-12-17: no inactive product in any product dropdown.
+        Product::create(['code' => 'MG1', 'name' => 'Magnum Almond', 'operator_id' => 1]);
+        Product::create(['code' => 'MG2', 'name' => 'Magnum Old', 'operator_id' => 1, 'is_active' => false]);
+
+        $this->actingAs($this->reader())->getJson('/citybox/products/search?q=Magnum')
+            ->assertOk()->assertJsonCount(1)->assertJsonPath('0.code', 'MG1');
+    }
+
     public function test_index_requires_read_products(): void
     {
         $this->actingAs(User::factory()->create())->get('/citybox/products')->assertForbidden();

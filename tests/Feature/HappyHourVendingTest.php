@@ -319,6 +319,26 @@ class HappyHourVendingTest extends TestCase
 
     // ── 2 + 5. Campaign page ─────────────────────────────────────────────────────────────────
 
+    public function test_the_product_pickers_offer_active_products_only_but_keep_an_inactive_one_already_chosen(): void
+    {
+        // Brian, 2026-12-17 (video): "000 TESTING SKU" and other inactive SKUs were offered in Exclude / Prioritize.
+        $this->vending(2248, [11 => ['A', 160, 9, 10], 12 => ['OLD', 160, 9, 10], 13 => ['GONE', 160, 9, 10]]);
+        DB::table('products')->whereIn('id', [$this->products['OLD']->id, $this->products['GONE']->id])->update(['is_active' => 0]);
+        $user = User::factory()->create(['operator_id' => 1]);
+        $user->givePermissionTo(Permission::findOrCreate('read happy-hour-campaigns', 'web'));
+
+        $names = fn () => $this->actingAs($user)->get('/happy-hour-campaigns')->assertOk()->viewData('page')['props']['products'];
+        $this->assertSame(['A Treat A'], collect($names())->pluck('name')->all());
+
+        // A campaign that already excludes an inactive SKU keeps its chip, marked, so a save does not drop it.
+        HappyHourCampaign::forceCreate([
+            'name' => 'Old', 'operator_id' => 1, 'is_active' => false, 'days_mask' => 127, 'window_start' => '14:00',
+            'window_end' => '18:00', 'slot_minutes' => 60, 'sku_count' => 1, 'skus_per_slot' => 1, 'selection_rule' => 'balance_pct',
+            'lookback_days' => 14, 'discount_pct' => 40, 'excluded_product_ids' => [$this->products['OLD']->id],
+        ]);
+        $this->assertSame(['A Treat A', 'OLD Treat OLD (Inactive)'], collect($names())->pluck('name')->all());
+    }
+
     public function test_the_page_offers_eligible_vending_machines_and_warns_when_one_is_paused(): void
     {
         $eligible = $this->vending(2245, [11 => ['A', 160, 9, 10]]);
