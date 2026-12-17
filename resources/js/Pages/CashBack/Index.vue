@@ -789,16 +789,16 @@ const pills = computed(() => [
 const detail = reactive({ bucket: null, label: '', loading: false, total: 0, all: 0, codes: [], error: null, sort: 'newest', machine: null, machines: [] })
 // Time to use only means something on a used code; the expired pill offers the rest.
 const sortOptions = computed(() => [
-  { id: 'newest', label: t('Newest given first') },
-  { id: 'oldest', label: t('Oldest given first') },
+  { id: 'newest', label: t('Latest on top') },
+  { id: 'oldest', label: t('Oldest on top') },
   ...(detail.bucket === 'expired' ? [] : [
-    { id: 'fastest', label: t('Used fastest first') },
-    { id: 'slowest', label: t('Used slowest first') },
+    { id: 'fastest', label: t('Used fastest on top') },
+    { id: 'slowest', label: t('Used slowest on top') },
   ]),
-  { id: 'code_high', label: t('Biggest code first') },
+  { id: 'code_high', label: t('Biggest code on top') },
   ...(detail.bucket === 'expired' ? [] : [
-    { id: 'discount_high', label: t('Biggest discount used first') },
-    { id: 'return_high', label: t('Most paid on the return visit first') },
+    { id: 'discount_high', label: t('Biggest discount on top') },
+    { id: 'return_high', label: t('Most paid on the return visit on top') },
   ]),
 ])
 let detailRequest = 0
