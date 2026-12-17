@@ -284,9 +284,10 @@
               </FormInput>
             </div>
             <div class="sm:col-span-6">
-              <SearchAddressInput v-model="form.address.postcode" @selected="onAddressSelected" :error="form.errors['address.postcode']" :apiEnabled="addressApiEnabled" :provider="mapProvider">
+              <SearchAddressInput v-model="form.address.postcode" @selected="onAddressSelected" @typed="(value, previous) => clearPickedAddress('address', value, previous)" :error="form.errors['address.postcode']" :apiEnabled="addressApiEnabled" :provider="mapProvider">
                 {{ $t('Postcode') }} <span class="text-gray-400 font-normal">{{ $t('(key in to autofill)') }}</span>
               </SearchAddressInput>
+              <p v-if="needsAddressPick('address')" class="mt-1 text-xs text-amber-600">{{ $t('Pick the address from the list to fill in Block, Building and Street.') }}</p>
             </div>
             <div class="sm:col-span-3">
               <FormInput v-model="form.address.unit_num" :error="form.errors['address.unit_num']" :placeholderStr="$t('Unit Num')">
@@ -422,9 +423,10 @@
 
             <template v-if="!form.is_billing_same_as_delivery">
               <div class="sm:col-span-6">
-                <SearchAddressInput v-model="form.billing_address.postcode" @selected="onBillingAddressSelected" :error="form.errors['billing_address.postcode']" :apiEnabled="addressApiEnabled" :provider="mapProvider">
+                <SearchAddressInput v-model="form.billing_address.postcode" @selected="onBillingAddressSelected" @typed="(value, previous) => clearPickedAddress('billing_address', value, previous)" :error="form.errors['billing_address.postcode']" :apiEnabled="addressApiEnabled" :provider="mapProvider">
                   {{ $t('Postcode') }} <span class="text-gray-400 font-normal">{{ $t('(key in to autofill)') }}</span>
                 </SearchAddressInput>
+                <p v-if="needsAddressPick('billing_address')" class="mt-1 text-xs text-amber-600">{{ $t('Pick the address from the list to fill in Block, Building and Street.') }}</p>
               </div>
               <div class="sm:col-span-3">
                 <FormInput v-model="form.billing_address.unit_num" :error="form.errors['billing_address.unit_num']" :placeholderStr="$t('Unit Num')">
@@ -956,6 +958,8 @@ async function pullFromCms() {
 // come from OneMap-by-postcode (same as the postcode key-in autofill), unit
 // num from the CMS address text — never from OneMap.
 function applyCmsPull(d) {
+  forgetAddressBeforeTyping('address');
+  forgetAddressBeforeTyping('billing_address');
   if (d.name) form.value.name = d.name
   form.value.site_contact_person = d.site_contact_person ?? ''
   form.value.site_phone_number = d.site_phone_number ?? ''
@@ -1002,6 +1006,7 @@ function applyCmsPull(d) {
 }
 
 function onAddressSelected(address) {
+  forgetAddressBeforeTyping('address');
   form.value.address = {
     block_num: address.BLK_NO,
     building: address.BUILDING,
@@ -1015,7 +1020,45 @@ function onAddressSelected(address) {
   // searchAddressForm.value = null
 }
 
+// Typing in the postcode box keeps nothing from an earlier pick. Until
+// 2026-12-17 only the postcode changed, so the old pick's block / building /
+// street stayed on screen, locked for OneMap so staff could not correct them
+// (619747, 6 Fishery Port Road, showed building "JALAN BATU"). They are
+// cleared on each keystroke and filled again when an address is picked.
+// The address the box held before typing began is kept, so typing that
+// postcode back (a slip of the finger) restores it instead of leaving it blank.
+const ADDRESS_PICK_FIELDS = ['postcode', 'block_num', 'building', 'street_name', 'latitude', 'longitude'];
+const addressBeforeTyping = { address: null, billing_address: null };
+
+function clearPickedAddress(which, value, previous) {
+  const a = form.value[which];
+  if (!lockAddressFields.value || !a) return;
+  if (!addressBeforeTyping[which]) {
+    addressBeforeTyping[which] = Object.fromEntries(ADDRESS_PICK_FIELDS.map(k => [k, a[k] ?? '']));
+    addressBeforeTyping[which].postcode = previous ?? '';
+  }
+  const before = addressBeforeTyping[which];
+  if (String(value ?? '').trim() !== '' && String(value).trim() === String(before.postcode).trim()) {
+    Object.assign(a, { block_num: before.block_num, building: before.building, street_name: before.street_name, latitude: before.latitude, longitude: before.longitude });
+    return;
+  }
+  Object.assign(a, { block_num: '', building: '', street_name: '', latitude: '', longitude: '' });
+}
+
+// A pick (or a CMS pull) fills the whole address, so the next keystroke
+// remembers that one.
+function forgetAddressBeforeTyping(which) {
+  addressBeforeTyping[which] = null;
+}
+
+function needsAddressPick(which) {
+  const a = form.value[which];
+  return lockAddressFields.value && !!a && !!String(a.postcode ?? '').trim()
+    && !a.block_num && !a.building && !a.street_name;
+}
+
 function onBillingAddressSelected(address) {
+  forgetAddressBeforeTyping('billing_address');
   form.value.billing_address = {
     block_num: address.BLK_NO,
     building: address.BUILDING,

@@ -59,7 +59,11 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['update:modelValue', 'selected'])
+// 'typed' (new value, value before this keystroke) fires on every keystroke,
+// never on a pick, so a page can drop the address fields an earlier pick
+// filled in. It fires before update:modelValue, while the page still holds
+// the previous postcode.
+const emit = defineEmits(['update:modelValue', 'selected', 'typed'])
 
 const options = ref([])
 
@@ -88,6 +92,7 @@ const fetchAddresses = _.debounce(async (e) => {
 }, 300)
 
 function onInputChanged(e) {
+  emit('typed', e.target.value, props.modelValue)
   emit('update:modelValue', e.target.value)
   if (!props.apiEnabled) {
     options.value = []
