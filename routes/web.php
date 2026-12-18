@@ -890,6 +890,11 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::post('/{id}/update', [ProductController::class, 'update']);
         Route::post('/{id}/children', [ProductController::class, 'saveChildren']);
         Route::post('/{id}/replicate', [ProductController::class, 'replicate'])->whereNumber('id')->name('products.replicate');
+        // Create the CMS inventory item for a CMS-sourced product (HappyIce staff only, checked in CmsItemCreator).
+        Route::get('/{id}/cms-item', [\App\Http\Controllers\ProductCmsItemController::class, 'show'])
+            ->middleware('can:update products')->whereNumber('id')->name('products.cms-item');
+        Route::post('/{id}/cms-item', [\App\Http\Controllers\ProductCmsItemController::class, 'store'])
+            ->middleware(['can:update products', 'throttle:20,1'])->whereNumber('id')->name('products.cms-item.store');
         // Smart Freezer AI Training: modelling application to Zijia (§5) and its log.
         Route::post('/{id}/ai-training', [\App\Http\Controllers\SmartFreezer\ZijiaAiTrainingController::class, 'save'])
             ->middleware('can:update products')->whereNumber('id');

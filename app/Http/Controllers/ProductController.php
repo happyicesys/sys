@@ -1419,6 +1419,11 @@ class ProductController extends Controller
             'cityboxPriceGroups' => $product->isCityboxOwned() ? \App\Services\Citybox\CityboxPriceGroupSync::sourcesFor($product) : [],
             // Smart Freezer AI Training: this product's modelling application to Zijia and its log.
             'aiTraining' => app(\App\Services\SmartFreezer\Zijia\ZijiaSkuApplicationService::class)->pageData($product),
+            // "Create in CMS" (App\Services\Cms\CmsItemCreator): shown only to HappyIce staff when the CMS key is set.
+            'cmsItem' => [
+                'can_create' => app(\App\Services\Cms\CmsItemCreator::class)->allowedFor($request->user()),
+                'refer_id' => $product->cms_refer_id,
+            ],
             // Look-alike group (read only here; managed on Products → Look-alike Groups).
             'lookalikeGroup' => app(\App\Services\SmartFreezer\LookalikeGroups::class)->forProduct($product),
             // Freezer welcome sketch: the drawing the freezer's welcome scene drops for this product.

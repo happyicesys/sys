@@ -62,6 +62,10 @@ return [
     // absent CMS_URL look like a configured CMS.
     'cms_url' => env('CMS_URL'),
 
+    // Shared key for Product → Edit "Create in CMS" (sent as X-Sys-Api-Key; CMS reads it as SYS_ITEM_CREATE_KEY).
+    // Unset = the button is hidden; CMS refuses every create while its own copy is unset too.
+    'cms_item_create_key' => env('CMS_ITEM_CREATE_KEY'),
+
     // Read through config, never env() in app code: env() returns null once config is cached
     // (SG 2026-11-22: a config:cache blanked the logo, CMS link and map provider).
     'logo_url' => env('APP_LOGO_URL'),

@@ -814,6 +814,26 @@ Filters also wear `class="product-filter-select"` (11 px options and chips, `res
 Regression coverage: `tests/Feature/DashboardPerformanceProductFilterTest.php`, `HappyHourVendingTest`,
 `PrepaidVoucherTest`, `StockCheckTest`, `CityboxProductScreenTest` (each `…active_products_only…`).
 
+## Create in CMS: the CMS inventory item for a CMS-sourced product
+
+Brian / Daniel, 2026-12-18 (new SKUs were keyed twice, in ConnectVend and in CMS). Product → Edit shows **Create in CMS**
+under "Qty in Warehouse from" when that is CMS API (pulled); once linked it reads **Check in CMS** + "In CMS as item #id".
+`App\Services\Cms\CmsItemCreator` is the one rule:
+- **Who**: HappyIce staff only (operator code HIPL) with `update products`, and only while `CMS_ITEM_CREATE_KEY`
+  (`app.cms_item_create_key`) and `CMS_URL` are set; otherwise the button is hidden and both routes 403. LSH and IDN have
+  no key, so nothing shows there.
+- **CMS side** (cms repo, `SysItemController`): `GET /api/sys/items/options` (categories without the retired ones, units,
+  the item for `?code=`) and `POST /api/sys/items/create`, both checked against cms `SYS_ITEM_CREATE_KEY` (header
+  `X-Sys-Api-Key`, same value) and CLOSED while it is unset. It creates the item with `is_inventory` 1, active, qty 0,
+  under a MySQL lock; an existing code (inactive included, case-blind) is answered as it is, never changed; a name another
+  item holds is refused (CMS names are unique).
+- **The dialog keys what mark1 does not hold**: Unit (default CTN) and Total pieces per carton (CMS `base_unit`; mark1's
+  warehouse qty = CMS cartons × this), and the CMS item category. Name, description, Halal and Healthier Choice are copied.
+  CMS `item_uoms` are not created (CMS's own form does not create them either).
+- **On success** `products.cms_refer_id` = the CMS item id, written with a plain query update + `UserLogger::recordChanges`
+  (a product save would nudge the fleet's menus).
+Regression coverage: `tests/Feature/ProductCmsItemTest.php`.
+
 ## Freezer Product Mapping warns about a SKU the AI cannot recognise yet
 
 Brian, 2026-12-07: a SKU mapped onto a freezer that the service provider has not trained (no application, photos never

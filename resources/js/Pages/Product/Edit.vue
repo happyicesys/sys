@@ -105,6 +105,13 @@
                   <b>{{ $t('Manual (self-system ledger)') }}</b> {{ $t('= you key incoming stock in Product Management › Warehouse Qty (self-system ledger); picks deduct it.') }}
                   {{ $t('New products: HIPL is CMS API, every other operator is the self-system ledger.') }}
                 </p>
+                <!-- Saved source only: the CMS item is for the product as saved. -->
+                <CreateInCms
+                  v-if="cmsItem.can_create && product.id && product.warehouse_qty_source === 'cms'"
+                  :product="product"
+                  :refer-id="cmsReferId"
+                  @linked="id => cmsReferId = id"
+                />
                 <div class="text-sm text-red-600" v-if="form.errors.warehouse_qty_source">
                   {{ form.errors.warehouse_qty_source }}
                 </div>
@@ -829,6 +836,7 @@ import FormTextarea from '@/Components/FormTextarea.vue';
 import moment from 'moment';
 import MultiSelect from '@/Components/MultiSelect.vue';
 import ReplicateProduct from '@/Components/Product/ReplicateProduct.vue';
+import CreateInCms from '@/Components/Product/CreateInCms.vue';
 import FlavourBinding from '@/Pages/Product/FlavourBinding.vue';
 import FreezerAiTraining from '@/Pages/Product/FreezerAiTraining.vue';
 import WelcomeSketch from '@/Pages/Product/WelcomeSketch.vue';
@@ -858,7 +866,11 @@ const props = defineProps({
     aiTraining: Object,
     welcomeSketch: Object,
     lookalikeGroup: { type: Object, default: null },
+    cmsItem: { type: Object, default: () => ({ can_create: false, refer_id: null }) },
   })
+
+// Product → Edit "Create in CMS": the CMS item id this product is linked to, updated after a create.
+const cmsReferId = ref(props.cmsItem?.refer_id ?? null);
 
 // Blind SKU: flavour-binding data (product-level).
 const flavourOptionsData = computed(() => props.flavourOptions?.data ?? []);
