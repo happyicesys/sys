@@ -33,3 +33,15 @@ export function barTotalLabel(totalAt, format = (v) => v) {
     formatter: (v, ctx) => format(totalAt(ctx.dataIndex)),
   };
 }
+
+// The line's own % above each dot, one decimal (Brian, 2026-12-18: "show the % (1 decimal) above the dot"). A day with
+// no figure has no dot and no label; 'auto' drops one that would overlap a neighbour on a long range.
+export function linePctLabel(color) {
+  return {
+    display: (ctx) => (ctx.dataset.data[ctx.dataIndex] == null ? false : 'auto'),
+    anchor: 'center', align: 'top', offset: 4, clamp: true,
+    color, font: { size: 10, weight: '600' },
+    backgroundColor: 'rgba(255, 255, 255, 0.85)', borderRadius: 3, padding: { top: 1, bottom: 0, left: 3, right: 3 },
+    formatter: (v) => Number(v).toFixed(1) + '%',
+  };
+}

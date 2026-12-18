@@ -28,7 +28,7 @@
 
 <script setup>
 import { CASH_BACK_COLORS } from '@/utils/cashBackColors';
-import { barTotalLabel, pctScale, pctTick, shareOf } from '@/utils/cashBackPctScale';
+import { barTotalLabel, linePctLabel, pctScale, pctTick, shareOf } from '@/utils/cashBackPctScale';
 import ChartDataLabels from 'chartjs-plugin-datalabels';
 import { Chart, registerables } from 'chart.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -84,7 +84,8 @@ function draw() {
             : barTotalLabel(i => props.days[i]?.used_cents, props.money) } : {}),
         })),
         { type: 'line', label: t('Used ÷ given that day'), data: props.days.map(d => d.used_given_pct ?? null), yAxisID: 'pct', order: 1,
-          borderColor: LINE, backgroundColor: LINE, borderWidth: 1.5, pointRadius: 2, tension: 0.25, spanGaps: true },
+          borderColor: LINE, backgroundColor: LINE, borderWidth: 1.5, pointRadius: 2, tension: 0.25, spanGaps: true,
+          datalabels: linePctLabel(LINE) },
       ],
     },
     plugins: [ChartDataLabels],
@@ -96,7 +97,7 @@ function draw() {
       interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { display: false },
-        // Only the bars that ask for one carry a number (barTotalLabel).
+        // Only the datasets that ask for one carry a number (barTotalLabel on the top bar, linePctLabel on the line).
         datalabels: { display: false },
         tooltip: {
           // The line's row (yAxisID 'pct') first in the hover box, then the bars in their stack order (Brian 2026-12-17).
