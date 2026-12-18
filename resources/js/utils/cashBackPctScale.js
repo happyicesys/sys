@@ -43,10 +43,12 @@ const PCT_GAP = 4;
 function totalOffset(ctx) {
   const i = ctx.dataIndex;
   const barTop = ctx.chart.getDatasetMeta(ctx.datasetIndex).data[i]?.y;
-  const n = ctx.chart.data.datasets.findIndex(d => d.type === 'line');
-  if (barTop == null || n < 0 || ctx.chart.data.datasets[n].data[i] == null) return 1;
-  const dot = ctx.chart.getDatasetMeta(n).data[i]?.y;
-  if (dot == null) return 1;
+  const line = ctx.chart.data.datasets.find(d => d.type === 'line');
+  const value = line?.data[i];
+  // From the line's axis, not its points: the bar labels are placed before the line's points have a position.
+  const axis = line && ctx.chart.scales[line.yAxisID];
+  if (barTop == null || value == null || !axis) return 1;
+  const dot = axis.getPixelForValue(Number(value));
   const pctTop = dot - PCT_GAP - LABEL_H;
   const pctBottom = dot - PCT_GAP;
   // The total normally spans [barTop - 1 - LABEL_H, barTop - 1]; clear when the two do not meet.
