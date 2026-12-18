@@ -26,7 +26,7 @@ export function shareOf(part, whole) {
 export function barTotalLabel(totalAt, format = (v) => v) {
   return {
     display: (ctx) => ((totalAt(ctx.dataIndex) ?? 0) > 0 ? 'auto' : false),
-    anchor: 'end', align: 'end', offset: 1, clamp: true,
+    anchor: 'end', align: 'end', offset: totalOffset, clamp: true,
     color: '#374151', font: { size: 10, weight: '600' },
     // A light backing, so the number stays readable where the percent line crosses it.
     backgroundColor: 'rgba(255, 255, 255, 0.85)', borderRadius: 3, padding: { top: 1, bottom: 0, left: 3, right: 3 },
@@ -34,12 +34,32 @@ export function barTotalLabel(totalAt, format = (v) => v) {
   };
 }
 
+// Height of a 10 px label with its backing, and the gap between the line's dot and its % label (linePctLabel).
+const LABEL_H = 15;
+const PCT_GAP = 4;
+
+// The bar total sits 1 px above its bar, unless the line's dot is just under the bar top: its % label (above the dot)
+// would then cover the total, so the total is lifted above it (12 Dec, Brian 2026-12-18). Both labels always show.
+function totalOffset(ctx) {
+  const i = ctx.dataIndex;
+  const barTop = ctx.chart.getDatasetMeta(ctx.datasetIndex).data[i]?.y;
+  const n = ctx.chart.data.datasets.findIndex(d => d.type === 'line');
+  if (barTop == null || n < 0 || ctx.chart.data.datasets[n].data[i] == null) return 1;
+  const dot = ctx.chart.getDatasetMeta(n).data[i]?.y;
+  if (dot == null) return 1;
+  const pctTop = dot - PCT_GAP - LABEL_H;
+  const pctBottom = dot - PCT_GAP;
+  // The total normally spans [barTop - 1 - LABEL_H, barTop - 1]; clear when the two do not meet.
+  if (pctBottom < barTop - 1 - LABEL_H || pctTop > barTop - 1) return 1;
+  return Math.max(1, barTop - pctTop + 2);
+}
+
 // The line's own % above each dot, one decimal (Brian, 2026-12-18: "show the % (1 decimal) above the dot"). A day with
 // no figure has no dot and no label; 'auto' drops one that would overlap a neighbour on a long range.
 export function linePctLabel(color) {
   return {
     display: (ctx) => (ctx.dataset.data[ctx.dataIndex] == null ? false : 'auto'),
-    anchor: 'center', align: 'top', offset: 4, clamp: true,
+    anchor: 'center', align: 'top', offset: PCT_GAP, clamp: true,
     color, font: { size: 10, weight: '600' },
     backgroundColor: 'rgba(255, 255, 255, 0.85)', borderRadius: 3, padding: { top: 1, bottom: 0, left: 3, right: 3 },
     formatter: (v) => Number(v).toFixed(1) + '%',
