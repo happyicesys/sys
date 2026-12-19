@@ -1,7 +1,8 @@
 <template>
   <!-- Product → Edit "Create in CMS" (CmsItemCreator): the CMS inventory item for a CMS-sourced product. -->
   <div class="mt-2 flex flex-wrap items-center gap-2">
-    <button type="button" @click="start"
+    <span v-if="checking" class="text-xs text-gray-500">{{ $t('Checking CMS...') }}</span>
+    <button v-else type="button" @click="start"
       class="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-indigo-700">
       <CircleStackIcon class="h-4 w-4" />
       <span>{{ referId ? $t('Check in CMS') : $t('Create in CMS') }}</span>
@@ -91,7 +92,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import axios from 'axios'
 import Modal from '@/Components/Modal.vue'
 import { CircleStackIcon } from '@heroicons/vue/20/solid'
@@ -104,6 +105,9 @@ const props = defineProps({
 const emit = defineEmits(['linked'])
 
 const open = ref(false)
+// Not linked yet: ask CMS first whether the code is already there (warehouse qty is pulled by code), so a SKU that
+// CMS already has never offers Create. The check links it; CMS down = the button shows and the dialog asks again.
+const checking = ref(!props.referId)
 const loading = ref(false)
 const loadError = ref('')
 const saving = ref(false)
@@ -134,6 +138,7 @@ const start = async () => {
     units.value = data.units
     if (!units.value.includes(form.value.unit)) form.value.unit = units.value[0] ?? ''
     existing.value = data.item
+    if (data.item?.id) emit('linked', data.item.id)
     if (!data.item && !data.product.is_cms_source) {
       loadError.value = t('Only a product whose Qty in Warehouse comes from the CMS API needs a CMS item. Change it and Save first.')
     }
@@ -143,6 +148,18 @@ const start = async () => {
     loading.value = false
   }
 }
+
+onMounted(async () => {
+  if (props.referId) return
+  try {
+    const { data } = await axios.get(route('products.cms-item', props.product.id))
+    if (data.item?.id) emit('linked', data.item.id)
+  } catch (error) {
+    // Shown when the dialog opens.
+  } finally {
+    checking.value = false
+  }
+})
 
 const save = async () => {
   saving.value = true

@@ -832,6 +832,10 @@ under "Qty in Warehouse from" when that is CMS API (pulled); once linked it read
   CMS `item_uoms` are not created (CMS's own form does not create them either).
 - **On success** `products.cms_refer_id` = the CMS item id, written with a plain query update + `UserLogger::recordChanges`
   (a product save would nudge the fleet's menus).
+- **A SKU CMS already holds is never offered Create** (Brian, 2026-12-19: MC-02 was in CMS with no `cms_refer_id`, and
+  the page said "Create in CMS"). Only ~140 old products carry the link, so an unlinked product's button first asks CMS
+  for its code ("Checking CMS..."); an item of that code is linked there and then (`CmsItemCreator::linkExisting`, same
+  plain update + audit) and the button reads "Check in CMS". CMS unreachable = the button shows and the dialog asks again.
 Regression coverage: `tests/Feature/ProductCmsItemTest.php`.
 
 ## Freezer Product Mapping warns about a SKU the AI cannot recognise yet

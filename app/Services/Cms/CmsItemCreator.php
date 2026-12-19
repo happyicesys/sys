@@ -124,6 +124,18 @@ class CmsItemCreator
     }
 
     /**
+     * Link the product to the CMS item that already holds its code (Brian, 2026-12-19: MC-02 was in CMS long
+     * before this button, with no cms_refer_id, so the page offered "Create in CMS" again). Warehouse qty is
+     * pulled by code, so an item of the same code IS this product's item.
+     */
+    public function linkExisting(Product $product, mixed $item): void
+    {
+        if (is_array($item) && ! empty($item['id'])) {
+            $this->rememberItemId($product, (int) $item['id']);
+        }
+    }
+
+    /**
      * A plain update: saving the Product model would queue a menu re-read for every machine carrying it.
      */
     private function rememberItemId(Product $product, int $itemId): void

@@ -15,6 +15,9 @@ class ProductCmsItemController extends Controller
         $product = $this->product($request, $creator, $productId);
 
         $options = $creator->options($product);
+        if ($options['ok']) {
+            $creator->linkExisting($product, $options['item'] ?? null);
+        }
 
         return response()->json($options + [
             'product' => [

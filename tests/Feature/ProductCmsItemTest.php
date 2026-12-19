@@ -91,7 +91,33 @@ class ProductCmsItemTest extends TestCase
             ->assertJson(['ok' => true, 'categories' => self::CATEGORIES, 'units' => ['BOX', 'CTN', 'PCS'], 'item' => ['id' => 874, 'is_inventory' => false], 'product' => ['code' => 'G205', 'is_cms_source' => true]]);
 
         Http::assertSent(fn (HttpRequest $r) => str_starts_with($r->url(), 'https://cms.test/api/sys/items/options') && $r['code'] === 'G205' && $r->hasHeader('X-Sys-Api-Key', 'secret-key'));
-        $this->assertNull($this->g205->fresh()->cms_refer_id, 'reading never writes');
+        Http::assertNotSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/create'));
+    }
+
+    public function test_a_sku_cms_already_holds_is_linked_on_the_check_so_create_is_never_offered(): void
+    {
+        // Brian, 2026-12-19: MC-02 was in CMS long before the button, with no cms_refer_id.
+        Queue::fake();
+        $this->fakeCms(['id' => 512, 'product_id' => 'G205', 'name' => 'x', 'unit' => 'CTN', 'base_unit' => 20, 'is_inventory' => true, 'is_active' => true]);
+
+        $this->actingAs($this->user())->getJson('/products/'.$this->g205->id.'/cms-item')
+            ->assertOk()->assertJson(['item' => ['id' => 512]]);
+
+        $this->assertSame(512, (int) $this->g205->fresh()->cms_refer_id);
+        Queue::assertNothingPushed();
+        $this->assertDatabaseHas('user_logs', ['auditable_type' => Product::class, 'auditable_id' => $this->g205->id, 'event' => 'updated']);
+        $this->actingAs($this->user())->get('/products/'.$this->g205->id.'/edit')
+            ->assertInertia(fn ($page) => $page->where('cmsItem.refer_id', 512));
+    }
+
+    public function test_a_check_that_finds_nothing_in_cms_writes_nothing(): void
+    {
+        $this->fakeCms();
+
+        $this->actingAs($this->user())->getJson('/products/'.$this->g205->id.'/cms-item')->assertOk()->assertJson(['item' => null]);
+
+        $this->assertNull($this->g205->fresh()->cms_refer_id);
+        $this->assertDatabaseMissing('user_logs', ['auditable_type' => Product::class, 'auditable_id' => $this->g205->id, 'event' => 'updated']);
     }
 
     public function test_a_code_already_in_cms_is_linked_not_created_again(): void
