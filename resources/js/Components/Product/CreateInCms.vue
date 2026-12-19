@@ -3,11 +3,12 @@
   <div class="mt-2 flex flex-wrap items-center gap-2">
     <span v-if="checking" class="text-xs text-gray-500">{{ $t('Checking CMS...') }}</span>
     <button v-else type="button" @click="start"
-      class="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-indigo-700">
+      class="inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium text-white shadow-sm"
+      :class="referId ? 'bg-green-600 hover:bg-green-700' : 'bg-indigo-600 hover:bg-indigo-700'">
       <CircleStackIcon class="h-4 w-4" />
       <span>{{ referId ? $t('Check in CMS') : $t('Create in CMS') }}</span>
     </button>
-    <span v-if="referId" class="text-xs text-gray-600">{{ $t('In CMS as item #:id', { id: referId }) }}</span>
+    <span v-if="referId" class="text-xs text-green-700">{{ $t('In CMS as item #:id', { id: referId }) }}</span>
   </div>
 
   <Modal :open="open" @modalClose="open = false">
