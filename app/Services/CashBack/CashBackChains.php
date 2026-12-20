@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 class CashBackChains
 {
     /** The pills, by the request's `bucket`. Each is the same condition the Results figures count with. */
-    public const BUCKETS = ['used', 'used_2h', 'used_same_day', 'used_same_day_after_2h', 'used_level1', 'used_level2', 'used_same_machine', 'expired', 'open'];
+    public const BUCKETS = ['used', 'used_2h', 'used_same_day', 'used_same_day_after_2h', 'used_level1', 'used_level2', 'used_same_machine', 'used_other_machine', 'expired', 'open'];
 
     /**
      * The days after the sale day, each its own pill and graph part (Brian, 2026-12-17: "break down to D1 D2 D3 D4"):
@@ -92,6 +92,8 @@ class CashBackChains
             'used_level1' => "({$used} AND NOT ({$level2}) AND NOT ({$sameDay}))",
             'used_level2' => "({$used} AND {$level2})",
             'used_same_machine' => "({$used} AND cb.redeemed_vend_id = cb.vend_id)",
+            // Used on another machine than the one that gave it: with the same-machine pill it adds up to Used (Brian 2026-12-21).
+            'used_other_machine' => "({$used} AND cb.redeemed_vend_id <> cb.vend_id)",
             'expired' => "({$unused} AND cb.expires_at <= {$at})",
             'open' => "({$unused} AND cb.expires_at > {$at})",
         };

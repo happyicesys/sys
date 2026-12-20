@@ -790,6 +790,7 @@ const pills = computed(() => [
   ...usedParts.value.map(p => ({ bucket: p.bucket, label: p.label, count: rt.value[p.field] ?? 0, color: p.color })),
   { bucket: 'expired', label: t('Expired unused'), count: rt.value.expired_count, color: CASH_BACK_COLORS.expired },
   { bucket: 'used_same_machine', label: t('Used on the same machine'), count: rt.value.used_same_machine, of: rt.value.used_count },
+  { bucket: 'used_other_machine', label: t('Used on a different machine'), count: rt.value.used_other_machine ?? 0, of: rt.value.used_count },
 ])
 
 const detail = reactive({ bucket: null, label: '', loading: false, total: 0, all: 0, codes: [], error: null, sort: 'newest', machine: null, machines: [] })

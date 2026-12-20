@@ -7818,6 +7818,7 @@
     "Used on day :n (level 2)": "第 :n 天使用（第二级）",
     "used on order": "用于订单",
     "Used on the same machine": "在同一机器使用",
+    "Used on a different machine": "在不同机器使用",
     "Used Qty": "已用数量",
     "Used the same day": "当天使用",
     "Used the same day (:days)": "当天使用（:days）",

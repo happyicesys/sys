@@ -829,6 +829,7 @@ class CashBackTest extends TestCase
             ->where('results.total.used_level1', 1)
             ->where('results.total.used_level2', 1)
             ->where('results.total.used_same_machine', 2)
+            ->where('results.total.used_other_machine', 1)
             ->where('results.total.open_count', 1)
             ->where('results.total.open_cents', 160)
             ->where('results.total.expired_count', 1)
@@ -849,6 +850,12 @@ class CashBackTest extends TestCase
             ->where('results.total.given_count', 1)
             ->where('results.total.take_up_pct', 0)
             ->where('results.total.avg_seconds', null));
+        // The pill "Used on a different machine" opens the one code 2245 gave and 2301 took (Brian 2026-12-21).
+        $this->getJson('/cash-backs/results/codes?from=2026-11-09&to=2026-12-08&bucket=used_other_machine')->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonCount(1, 'codes');
+        $this->getJson('/cash-backs/results/codes?from=2026-11-09&to=2026-12-08&bucket=used_same_machine')->assertOk()
+            ->assertJsonPath('total', 2);
         // Rubbish dates fall back to the last 30 days.
         $this->get('/cash-backs?from=nope&to=2026-13-45')->assertInertia(fn ($page) => $page
             ->where('results.from', '2026-11-09')
