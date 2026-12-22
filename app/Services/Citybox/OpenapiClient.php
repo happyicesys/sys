@@ -3,8 +3,10 @@
 namespace App\Services\Citybox;
 
 use App\Exceptions\CityboxApiException;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Client for the CityBox-Openapi surface (citybox/openapi_2026-08-14.pdf).
@@ -27,6 +29,12 @@ class OpenapiClient
     // Refresh this many seconds before their express_in claims expiry, so a
     // token never dies mid-flight between our request and their clock.
     private const TOKEN_TTL_BUFFER = 120;
+
+    // One token fetch at a time. The lock outlives the slowest fetch (3 attempts of the timeout),
+    // and a waiter gives up before it.
+    private const TOKEN_LOCK_SECONDS = 60;
+
+    private const TOKEN_LOCK_WAIT_SECONDS = 40;
 
     /**
      * Merchant device list. Filters (all optional): equipment_id (exact),
@@ -175,43 +183,85 @@ class OpenapiClient
         return $body;
     }
 
-    /** Sign + POST one business method with a cached access_token; return `body` or throw. */
+    /**
+     * Sign + POST one business method with a cached access_token; return `body` or throw.
+     *
+     * A refused token is replaced and the call sent once more. That is safe for the writes too (door
+     * open, stock submit): CityBox refuses at the token check, before it does anything.
+     */
     private function post(string $path, array $params): array
     {
         $config = $this->requireConfig();
+        $token = $this->accessToken();
 
-        $params['access_token'] = $this->accessToken();
+        try {
+            return $this->send($path, ['access_token' => $token] + $params, $config);
+        } catch (CityboxApiException $e) {
+            if (! $this->isTokenRefusal($e)) {
+                throw $e;
+            }
 
-        return $this->send($path, $params, $config);
+            Log::warning('Citybox openapi refused our access_token; retrying with a new one', ['path' => $path]);
+
+            return $this->send($path, ['access_token' => $this->newToken($token)] + $params, $config);
+        }
+    }
+
+    /** Their answer to a token they no longer accept: code 400 "access_token不正确". */
+    private function isTokenRefusal(CityboxApiException $e): bool
+    {
+        return $e->apiCode !== 0 && str_contains($e->getMessage(), 'access_token');
+    }
+
+    /** Cached token, fetched via get_access_token when absent. */
+    public function accessToken(): string
+    {
+        return $this->cachedToken() ?? $this->newToken();
+    }
+
+    private function cachedToken(): ?string
+    {
+        $cached = Cache::get(self::TOKEN_CACHE_KEY);
+
+        return is_string($cached) && $cached !== '' ? $cached : null;
     }
 
     /**
-     * Cached token, fetched via get_access_token when absent.
+     * Fetch and cache a token, one process at a time. A new token appears to cancel the one before
+     * it, so two jobs fetching together could leave the dead one cached: every call refused for
+     * ~2 h (2026-12-04 07:00:03, two tokens in one second in CityBox's log). Whoever waited uses
+     * the token just fetched, unless it is the very one CityBox refused.
      *
-     * NOT Cache::remember(): remember() fixes the TTL BEFORE the callback
-     * runs, which would cache the first token under a guessed TTL even when
-     * their express_in says it dies sooner. Fetch first, then cache under the
-     * TTL the response actually reported (minus a buffer so a token never
+     * NOT Cache::remember(): remember() fixes the TTL BEFORE the callback runs, which would cache
+     * the first token under a guessed TTL even when their express_in says it dies sooner. Fetch
+     * first, then cache under the TTL the response reported (minus a buffer so a token never
      * expires between our send and their clock).
      */
-    public function accessToken(): string
+    private function newToken(?string $refused = null): string
     {
-        $cached = Cache::get(self::TOKEN_CACHE_KEY);
-        if (is_string($cached) && $cached !== '') {
-            return $cached;
+        try {
+            return Cache::lock(self::TOKEN_CACHE_KEY.':lock', self::TOKEN_LOCK_SECONDS)
+                ->block(self::TOKEN_LOCK_WAIT_SECONDS, function () use ($refused) {
+                    $cached = $this->cachedToken();
+                    if ($cached !== null && $cached !== $refused) {
+                        return $cached;
+                    }
+
+                    $body = $this->send('api/Openapi/get_access_token', [], $this->requireConfig());
+
+                    $token = $body['access_token'] ?? null;
+                    if (! is_string($token) || $token === '') {
+                        throw new CityboxApiException('Citybox openapi returned no access_token');
+                    }
+
+                    $ttl = max(60, (int) ($body['express_in'] ?? 3600) - self::TOKEN_TTL_BUFFER);
+                    Cache::put(self::TOKEN_CACHE_KEY, $token, $ttl);
+
+                    return $token;
+                });
+        } catch (LockTimeoutException $e) {
+            throw new CityboxApiException('Citybox openapi token is still being fetched by another job', 0, $e);
         }
-
-        $body = $this->send('api/Openapi/get_access_token', [], $this->requireConfig());
-
-        $token = $body['access_token'] ?? null;
-        if (! is_string($token) || $token === '') {
-            throw new CityboxApiException('Citybox openapi returned no access_token');
-        }
-
-        $ttl = max(60, (int) ($body['express_in'] ?? 3600) - self::TOKEN_TTL_BUFFER);
-        Cache::put(self::TOKEN_CACHE_KEY, $token, $ttl);
-
-        return $token;
     }
 
     /** The raw signed POST shared by token fetch and business calls. */
