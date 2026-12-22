@@ -153,6 +153,12 @@
             <p class="text-xs text-gray-500 mt-1">{{ $t('Counted from the day level 1 ends. 0 = one level only. Used early gets more.') }}</p>
             <p v-if="form.errors.expiry_days_2" class="text-red-600 text-xs mt-1">{{ form.errors.expiry_days_2 }}</p>
           </div>
+          <div v-if="form.reward_type === 'percent'">
+            <label class="block text-sm font-medium text-gray-700">{{ $t('Happy Hour items percent') }}</label>
+            <input type="number" min="0" max="50" v-model.number="form.happy_hour_percent" :class="inputClass" :placeholder="$t('None')" :disabled="!canEdit" />
+            <p class="text-xs text-gray-500 mt-1">{{ $t('The same at level 1 and level 2. Blank or 0 = Happy Hour items earn nothing. Needs app 335 (vending machine) or 72 (freezer).') }}</p>
+            <p v-if="form.errors.happy_hour_percent" class="text-red-600 text-xs mt-1">{{ form.errors.happy_hour_percent }}</p>
+          </div>
           <div>
             <label class="block text-sm font-medium text-gray-700">{{ $t('Usable after (minutes)') }}</label>
             <input type="number" min="0" max="1440" v-model.number="form.wait_minutes" :class="inputClass" :disabled="!canEdit" />
@@ -182,6 +188,7 @@
           <div class="md:col-span-6 rounded-md bg-indigo-50 border border-indigo-200 px-3 py-2 text-sm text-indigo-900">
             <span class="font-semibold">{{ $t('Example') }}:</span>
             {{ example }}
+            <template v-if="happyHourExample">{{ happyHourExample }}</template>
           </div>
 
           <!-- Keypad Cash Back (Brian, 2026-12-15; named so 2026-12-15 evening): its own switch and reward, counted apart on Results. -->
@@ -569,6 +576,7 @@ const form = useForm({
   min_spend_cents: c?.min_spend_cents ?? null,
   expiry_days: c?.expiry_days ?? 5,
   percent_2: c?.percent_2 ?? null,
+  happy_hour_percent: c?.happy_hour_percent ?? null,
   fixed_cents_2: c?.fixed_cents_2 ?? null,
   expiry_days_2: c?.expiry_days_2 ?? 0,
   wait_minutes: c?.wait_minutes ?? 10,
@@ -635,6 +643,17 @@ function exampleFor(keypad) {
 }
 const example = computed(() => exampleFor(false))
 const keypadExample = computed(() => exampleFor(true))
+// The Happy Hour part of CashBackCampaign::rewardsFor, on a purchase of Happy Hour items only.
+const happyHourExample = computed(() => {
+  const paid = props.currency.hidden ? 2000000 : 2000
+  const min = toCents(money_.minSpend)
+  const cap = toCents(money_.max)
+  let r = form.reward_type === 'percent' ? Math.floor((paid * (Number(form.happy_hour_percent) || 0) + 50) / 100) : 0
+  if (cap !== null) r = Math.min(r, cap)
+  return r > 0 && (min === null || paid >= min)
+    ? t('A :paid purchase of Happy Hour items earns :earned at both levels.', { paid: money(paid), earned: money(r) })
+    : ''
+})
 
 const expiryHint = computed(() => {
   const days = Number(form.expiry_days) || 0
@@ -669,6 +688,7 @@ function save() {
   form.fixed_cents = toCents(money_.fixed) ?? 0
   form.fixed_cents_2 = toCents(money_.fixed2)
   form.percent_2 = form.percent_2 === '' ? null : form.percent_2
+  form.happy_hour_percent = form.happy_hour_percent === '' ? null : form.happy_hour_percent
   form.max_cents = toCents(money_.max)
   form.min_spend_cents = toCents(money_.minSpend)
   form.excluded_vend_ids = selectedExcludedVends.value.map(m => m.id ?? m)

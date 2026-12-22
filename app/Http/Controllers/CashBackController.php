@@ -73,6 +73,8 @@ class CashBackController extends Controller
             'expiry_days_2' => ['nullable', 'integer', 'min:0', 'max:'.(int) config('cash_back.max_expiry_days', 60)],
             'percent_2' => ['nullable', 'integer', 'min:1', 'max:50'],
             'fixed_cents_2' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            // Happy Hour items' own percent, the same at both levels (Brian, 2026-12-23). Blank or 0 = they earn nothing.
+            'happy_hour_percent' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:50'],
             'wait_minutes' => ['required', 'integer', 'min:0', 'max:1440'],
             // Keypad and cash sales (Brian, 2026-12-15): off by default; blank figures = the same as the touch screen.
             'is_keypad_earn' => ['sometimes', 'boolean'],
@@ -701,6 +703,7 @@ class CashBackController extends Controller
             'keypad_fixed_cents' => $c->keypad_fixed_cents,
             'keypad_percent_2' => $c->keypad_percent_2,
             'keypad_fixed_cents_2' => $c->keypad_fixed_cents_2,
+            'happy_hour_percent' => $c->happy_hour_percent,
             'excluded_vend_ids' => $c->excludedVendIds(),
             'updated_at' => CashBack::shownAt($c->updated_at),
         ];

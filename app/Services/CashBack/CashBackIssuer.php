@@ -29,6 +29,9 @@ use Illuminate\Support\Facades\Log;
  * - Once per (machine, order) and once per (machine, sale minute): a TRADE delivered twice writes nothing new.
  * - Happy Hour items earn nothing (Brian, 2026-12-12): the amount is worked out on what was paid for the other items
  *   only, and never more than that figure. A single Happy Hour item earns no Cash Back at all.
+ * - Except at their own percent (Brian, 2026-12-23: 5%, the same at both levels, so a customer who buys at Happy Hour
+ *   still gets a next code): `hhp` in the CB is the percent the app worked with (big board 335+, freezer 72+). An app
+ *   that sends none showed the customer a figure without Happy Hour, so the older rule above stands for it.
  * - Keypad and cash (Brian, 2026-12-15, app 334+): a `CB` with `src` keypad is accepted only on a keypad sale
  *   (`interface_type` 0) of a machine whose settings switch keypad earning on, and is the only way cash earns. It
  *   earns the keypad reward (`CashBackCampaign::forKeypad`) and is written with `source` keypad, so every figure
@@ -45,7 +48,7 @@ final class CashBackIssuer
     public function __construct(private readonly CashBackProgram $program) {}
 
     /**
-     * @param  array{code?: mixed, t?: mixed, cents?: mixed, cents2?: mixed, cfg?: mixed, hh?: mixed}  $cb
+     * @param  array{code?: mixed, t?: mixed, cents?: mixed, cents2?: mixed, cfg?: mixed, hh?: mixed, hhp?: mixed}  $cb
      * @param  bool  $orderSpentCashBack  kept for the log only: since 2026-12-12 such an order earns too
      */
     public function earn(Vend $vend, VendTransaction $sale, array $cb, bool $orderSpentCashBack): ?CashBack
@@ -103,14 +106,17 @@ final class CashBackIssuer
         if ($orderSpentCashBack) {
             $context['spent_cash_back'] = true;
         }
-        $earning = max(0, $paid - $happyHour);
-        $mark1 = $rewards->rewardFor($earning);
+        $hhPercent = self::boardHappyHourPercent($cb, $rewards);
+        [$mark1, $mark1Level2] = $rewards->rewardsFor($paid, $happyHour, $hhPercent);
+        $earning = $hhPercent > 0 ? $paid : max(0, $paid - $happyHour);
         $shown = (int) ($cb['cents'] ?? 0);
         $amount = $this->settle($shown, $mark1, $earning, $campaign->max_cents);
         if ($happyHour > 0) {
-            // The board leaves its Happy Hour items out too; a board that did not is held to mark1's figure.
+            // The board leaves its Happy Hour items out too, or counts them at their own percent; one that did not is
+            // held to mark1's figure.
             $amount = min($amount, $mark1);
             $context['happy_hour_cents'] = $happyHour;
+            $context['happy_hour_percent'] = $hhPercent;
         }
         if ($amount !== $shown) {
             Log::warning('cash back: the board showed another amount than mark1 allows', $context + ['shown' => $shown, 'mark1' => $mark1, 'kept' => $amount, 'cfg' => $cb['cfg'] ?? null]);
@@ -122,9 +128,9 @@ final class CashBackIssuer
         $amount2 = null;
         if ($campaign->hasLevel2()) {
             $shown2 = (int) ($cb['cents2'] ?? 0);
-            $amount2 = ($shown2 > 0 && $shown2 <= $amount) ? $shown2 : min($amount, $rewards->reward2For($earning));
+            $amount2 = ($shown2 > 0 && $shown2 <= $amount) ? $shown2 : min($amount, $mark1Level2);
             if ($happyHour > 0) {
-                $amount2 = min($amount2, $rewards->reward2For($earning));
+                $amount2 = min($amount2, $mark1Level2);
             }
             if ($amount2 !== $shown2) {
                 Log::warning('cash back: the board showed another level-2 amount than mark1 allows', $context + ['shown' => $shown2, 'kept' => $amount2]);
@@ -143,8 +149,10 @@ final class CashBackIssuer
             return null;
         }
         // Brian 2026-12-12: Cash Back is earned on what dropped. Nothing dropped = the code is void; a basket that dropped
-        // in part earns on the non-Happy-Hour items that came out only (the screen showed the full amount before the drop).
-        [$drop, $okCents, $allCents] = $this->dropShare($sale);
+        // in part earns on the items that came out only (the screen showed the full amount before the drop), each line
+        // weighing what it earns: Happy Hour lines at their own percent, or nothing.
+        $percent = $hhPercent > 0 ? (int) $rewards->percent : 1;
+        [$drop, $okCents, $allCents] = $this->dropShare($sale, $percent, $hhPercent);
         $fullAmount = $amount;
         $voidReason = null;
         if ($drop === 'none') {
@@ -152,7 +160,8 @@ final class CashBackIssuer
         } elseif ($drop === 'part' && $allCents > 0 && $okCents < $allCents) {
             $amount = intdiv($amount * $okCents + intdiv($allCents, 2), $allCents);
             if ($amount2 !== null) {
-                $amount2 = min($amount, intdiv($amount2 * $okCents + intdiv($allCents, 2), $allCents));
+                [, $ok2, $all2] = $this->dropShare($sale, $hhPercent > 0 ? (int) $rewards->percent_2 : 1, $hhPercent);
+                $amount2 = $all2 > 0 ? min($amount, intdiv($amount2 * $ok2 + intdiv($all2, 2), $all2)) : 0;
                 $amount2 = $amount2 > 0 ? $amount2 : null;
             }
             if ($amount <= 0) {
@@ -221,8 +230,19 @@ final class CashBackIssuer
     }
 
     /**
-     * The Happy Hour cents left out of the Cash Back. The board (331, 2026-12-12) sends what its cart charged for them
-     * as `hh`: mark1 cannot always tell, because a basket's items only get their promo price back when they add up to
+     * The percent this sale's Happy Hour items earn: what the app worked with (`hhp`), never above the setting now.
+     * 0 = the app is older than 335 / 72 or worked without it, so its Happy Hour items earn nothing.
+     */
+    public static function boardHappyHourPercent(array $cb, CashBackCampaign $rewards): int
+    {
+        $board = isset($cb['hhp']) && is_numeric($cb['hhp']) ? (int) $cb['hhp'] : 0;
+
+        return max(0, min($board, $rewards->happyHourPercent()));
+    }
+
+    /**
+     * The Happy Hour cents of a sale, which earn their own percent or nothing. The board (331, 2026-12-12) sends what
+     * its cart charged for them as `hh`: mark1 cannot always tell, because a basket's items only get their promo price back when they add up to
      * what was paid, which a Cash Back code or any other discount stops. An older board sends no `hh`, and a board
      * saying 0 for a sale mark1 tagged as Happy Hour is overruled: mark1's own figure then.
      */
@@ -256,13 +276,14 @@ final class CashBackIssuer
     }
 
     /**
-     * What dropped, for earning: all | none | part, with the non-Happy-Hour line prices that came out and those ordered
-     * (a part basket's code is scaled by their ratio). A single sale reads its own channel error; a basket its lines.
-     * No lines written (an old TRADE shape) counts as all.
+     * What dropped, for earning: all | none | part, with the weight of the lines that came out and of those ordered (a
+     * part basket's code is scaled by their ratio). A line weighs its price times what it earns: `$percent`, or
+     * `$happyHourPercent` for a Happy Hour one (0 = it earns nothing). A single sale reads its own channel error; a
+     * basket its lines. No lines written (an old TRADE shape) counts as all.
      *
      * @return array{0: string, 1: int, 2: int}
      */
-    public function dropShare(VendTransaction $sale): array
+    public function dropShare(VendTransaction $sale, int $percent = 1, int $happyHourPercent = 0): array
     {
         if (! $sale->is_multiple) {
             $code = $sale->vend_channel_error_id ? VendChannelError::query()->whereKey($sale->vend_channel_error_id)->value('code') : null;
@@ -281,7 +302,7 @@ final class CashBackIssuer
         if ($ok->count() === $lines->count()) {
             return ['all', 0, 0];
         }
-        $earns = fn ($l) => $l->happy_hour_slot_id === null ? max(0, (int) $l->unit_price_amount) : 0;
+        $earns = fn ($l) => max(0, (int) $l->unit_price_amount) * ($l->happy_hour_slot_id === null ? $percent : $happyHourPercent);
 
         return ['part', (int) $ok->sum($earns), (int) $lines->sum($earns)];
     }

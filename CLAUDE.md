@@ -1408,6 +1408,13 @@ one per operator (an HIPL row covers the group), `cash_backs` one code per earni
   (`CBR`). mark1 keeps the amount the screen showed when it is > 0, ≤ half of what was paid and ≤ the cap, else its own
   `rewardFor`. A code over 24 h ahead or 60 days old is written voided (board clock). Expiry = end of the local day N
   days later, fixed at issue; usable from earned + wait.
+- **Happy Hour items earn their own percent** (Brian + Daniel, 2026-12-23, replacing 2026-12-12's "earn nothing", which ended
+  about 1 in 5 customer trails: no new code, so the next visit could not be linked): `happy_hour_percent` (Settings "Happy
+  Hour items percent", 5 on SG, NULL / 0 = nothing), the SAME at level 1 and level 2, percent rewards only.
+  `CashBackCampaign::rewardsFor(paid, hh, hhp)` is the one sum (other items at the usual percent + Happy Hour items at
+  theirs, each rounded, capped together); the big board (335, `CashBackConfig.rewardsFor`) and the freezer (72) copy it, with
+  the same figures in all three test suites. The app names the percent it used in `CB.hhp`; **no `hhp` (334 / 71 and older)
+  = Happy Hour items earn nothing**, so those machines keep working as before. Spending is unchanged.
 - **Spent through lookup → reserve (token, 15 min) → the TRADE's `CBR`** {id, token, used, lost}
   (`CashBackRedeemer::settle`). Nothing dispensed = the code is back as it was (same expiry, or the end of tomorrow if
   that has passed); part of a basket failed = the code comes back holding the failed lines' share; a code another
@@ -1478,7 +1485,7 @@ one per operator (an HIPL row covers the group), `cash_backs` one code per earni
   machine or freezer of the group and a vending code on a freezer, the earning machine included; HI-SCF has no campaign
   of its own and runs under HIPL's, so its freezers share HIPL, HIMD, UL-ST and MSW's codes. Giving a group member its
   own campaign row would cut it off (its group would be itself alone). `CashBackIssuer` writes `source` = `freezer` for a freezer `CB` (no keypad `src`), and neither earning nor
-  spending happens on a Testing Mode sale (TRADE `TEST`). **Happy Hour items neither earn nor are paid for by a code** on
+  spending happens on a Testing Mode sale (TRADE `TEST`). **Happy Hour items are never paid for by a code** (they earn their own percent from app 72, nothing before) on
   the freezer (the app sends `hh`; a code takes at most `cart − HH items − S$1`), stricter than the big board, where a code
   may come off a Happy Hour item. **A code follows the hold, the intended purchase** (Brian 2026-12-16; `CashBackSales::followFreezerCharge`, from
   `FreezerSaleAudit` on every final amount): the earned code is made on what was held and shown before the door opens

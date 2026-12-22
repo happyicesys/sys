@@ -210,6 +210,8 @@ final class CashBackProgram
             'percent_2' => (int) ($campaign?->percent_2 ?? 0),
             'fixed_cents_2' => (int) ($campaign?->fixed_cents_2 ?? 0),
             'expiry_days_2' => $campaign?->hasLevel2() ? (int) $campaign->expiry_days_2 : 0,
+            // Happy Hour items' own percent, the same at both levels (app 335+ / freezer 72+, Brian 2026-12-23). 0 = none.
+            'happy_hour_percent' => $campaign?->happyHourPercent() ?? 0,
             'wait_minutes' => (int) ($campaign?->wait_minutes ?? 0),
             // Keypad and cash sales (app 334+, Brian 2026-12-15): their own reward, the touch screen's when none is set.
             'keypad_earn' => $campaign !== null && $machineNo !== null && $this->earnsOnKeypad($vend, $campaign),

@@ -1542,4 +1542,99 @@ class CashBackTest extends TestCase
         $this->post('/cash-backs/settings', $base + ['is_keypad_earn' => true, 'keypad_percent' => 3, 'keypad_percent_2' => 3])
             ->assertSessionHasErrors('keypad_percent_2');
     }
+
+    /** Brian 2026-12-23: Happy Hour items earn their own percent, the same at both levels, once the app says it used it. */
+    public function test_happy_hour_items_earn_their_own_percent(): void
+    {
+        $this->operator(1, 'HIPL');
+        $vend = $this->vending(2245);
+        $campaign = $this->campaign(1, ['percent' => 15, 'percent_2' => 8, 'expiry_days' => 3, 'expiry_days_2' => 4, 'happy_hour_percent' => 5]);
+        $this->signed('GET', '/api/v1/vends/2245/cash-back')->assertOk()->assertJsonPath('happy_hour_percent', 5);
+
+        // The sum both apps copy: [level 1, level 2] for (paid, of which Happy Hour).
+        $this->assertSame([11, 11], $campaign->rewardsFor(210, 210, 5));  // 10.5 -> 11, both levels alike
+        $this->assertSame([56, 35], $campaign->rewardsFor(510, 210, 5));  // 45 + 11 / 24 + 11
+        $this->assertSame([45, 24], $campaign->rewardsFor(510, 210, 0));  // the rule before
+        $this->assertSame([45, 24], $campaign->rewardsFor(300, 0, 5));
+        $this->assertSame([0, 0], $campaign->rewardsFor(0, 0, 5));
+        $capped = new CashBackCampaign(['reward_type' => 'percent', 'percent' => 15, 'percent_2' => 8, 'expiry_days' => 3, 'expiry_days_2' => 4, 'max_cents' => 50, 'min_spend_cents' => 300]);
+        $this->assertSame([50, 35], $capped->rewardsFor(510, 210, 5));
+        $this->assertSame([0, 0], $capped->rewardsFor(299, 210, 5));
+        $fixed = new CashBackCampaign(['reward_type' => 'fixed', 'fixed_cents' => 100, 'happy_hour_percent' => 5]);
+        $this->assertSame(0, $fixed->happyHourPercent());
+        $this->assertSame([0, 0], $fixed->rewardsFor(210, 210, 5));
+
+        $issuer = app(CashBackIssuer::class);
+        $tag = fn (VendTransaction $s) => DB::table('vend_transactions')->where('id', $s->id)->update(['happy_hour_slot_id' => 991]);
+        $single = $this->trade($vend, 'HP1', ['Price' => '2.10', 'transf_info' => [['SId' => 11, 'SErr' => 0, 'Price' => 210]]]);
+        $tag($single);
+        // An app that says nothing about it (334): no code, as before.
+        $this->assertNull($issuer->earn($vend, $single, [...$this->cb($vend, '12081301'), 'cents' => 11, 'cents2' => 11, 'hh' => 210], false));
+        // App 335: a code worth the same at both levels, good to the end of level 2.
+        $row = $issuer->earn($vend, $single, [...$this->cb($vend, '12081302'), 'cents' => 11, 'cents2' => 11, 'hh' => 210, 'hhp' => 5], false);
+        $this->assertSame([11, 11], [$row->amount_cents, $row->amount2_cents]);
+        $this->assertSame('2026-12-12', $row->expires_at->toDateString());
+
+        // The app can not claim more than the setting, nor a figure above ConnectVend's.
+        $greedy = $this->trade($vend, 'HP2', ['Price' => '2.10', 'transf_info' => [['SId' => 11, 'SErr' => 0, 'Price' => 210]]]);
+        $tag($greedy);
+        $row = $issuer->earn($vend, $greedy, [...$this->cb($vend, '12081303'), 'cents' => 90, 'cents2' => 90, 'hh' => 210, 'hhp' => 40], false);
+        $this->assertSame([11, 11], [$row->amount_cents, $row->amount2_cents]);
+
+        // Switched off again: nothing, whatever the app still shows.
+        $campaign->update(['happy_hour_percent' => null]);
+        $off = $this->trade($vend, 'HP3', ['Price' => '2.10', 'transf_info' => [['SId' => 11, 'SErr' => 0, 'Price' => 210]]]);
+        $tag($off);
+        $this->assertNull($issuer->earn($vend, $off, [...$this->cb($vend, '12081304'), 'cents' => 11, 'hh' => 210, 'hhp' => 5], false));
+    }
+
+    /** A part-dropped basket keeps what each dropped line earned, Happy Hour lines at their own percent. */
+    public function test_a_part_dropped_basket_weighs_happy_hour_lines_by_their_own_percent(): void
+    {
+        $this->operator(1, 'HIPL');
+        $vend = $this->vending(2245);
+        $this->campaign(1, ['percent' => 15, 'percent_2' => 8, 'expiry_days' => 3, 'expiry_days_2' => 4, 'happy_hour_percent' => 5]);
+        $issuer = app(CashBackIssuer::class);
+        $basket = function (string $order, int $hhErr, int $otherErr) use ($vend) {
+            $sale = $this->trade($vend, $order, ['Price' => '5.10', 'SId' => 0, 'transf_info' => [
+                ['SId' => 11, 'SErr' => $hhErr, 'Price' => 210], ['SId' => 21, 'SErr' => $otherErr, 'Price' => 300],
+            ]]);
+            $ids = DB::table('vend_transaction_items')->where('vend_transaction_id', $sale->id)->orderBy('id')->pluck('id');
+            DB::table('vend_transaction_items')->where('id', $ids[0])->update(['happy_hour_slot_id' => 991, 'unit_price_amount' => 210]);
+            DB::table('vend_transaction_items')->where('id', $ids[1])->update(['unit_price_amount' => 300]);
+
+            return $sale;
+        };
+        $new = fn (string $t) => [...$this->cb($vend, $t), 'cents' => 56, 'cents2' => 35, 'hh' => 210, 'hhp' => 5];
+
+        $all = $issuer->earn($vend, $basket('HD1', 0, 0), $new('12081301'), false);
+        $this->assertSame([56, 35], [$all->amount_cents, $all->amount2_cents]);
+        $onlyHh = $issuer->earn($vend, $basket('HD2', 0, 7), $new('12081302'), false);
+        $this->assertSame(['active', 11, 11], [$onlyHh->status, $onlyHh->amount_cents, $onlyHh->amount2_cents]);
+        $onlyOther = $issuer->earn($vend, $basket('HD3', 7, 0), $new('12081303'), false);
+        $this->assertSame([45, 24], [$onlyOther->amount_cents, $onlyOther->amount2_cents]);
+        // App 334 showed 45 / 24 for the other item: kept whole when that one dropped, void when only the promotion did.
+        $old = fn (string $t) => [...$this->cb($vend, $t), 'cents' => 45, 'cents2' => 24, 'hh' => 210];
+        $kept = $issuer->earn($vend, $basket('HD4', 7, 0), $old('12081304'), false);
+        $this->assertSame([45, 24], [$kept->amount_cents, $kept->amount2_cents]);
+        $this->assertSame('voided', $issuer->earn($vend, $basket('HD5', 0, 7), $old('12081305'), false)->status);
+    }
+
+    /** The settings page saves it; a save that does not name it leaves it alone. */
+    public function test_the_settings_page_saves_the_happy_hour_percent(): void
+    {
+        $this->operator(1, 'HIPL');
+        $campaign = $this->campaign();
+        $user = User::factory()->create(['operator_id' => 1]);
+        $this->seed(RolePermissionSyncSeeder::class);
+        $user->assignRole('admin');
+        $base = ['name' => 'Cash Back', 'is_active' => true, 'is_redeem_enabled' => true, 'reward_type' => 'percent', 'percent' => 8, 'expiry_days' => 5, 'wait_minutes' => 10];
+        $this->actingAs($user)->post('/cash-backs/settings', $base + ['happy_hour_percent' => 5])->assertSessionHasNoErrors();
+        $this->assertSame(5, $campaign->fresh()->happy_hour_percent);
+        $this->post('/cash-backs/settings', $base)->assertSessionHasNoErrors();
+        $this->assertSame(5, $campaign->fresh()->happy_hour_percent);
+        $this->post('/cash-backs/settings', $base + ['happy_hour_percent' => 51])->assertSessionHasErrors('happy_hour_percent');
+        $this->post('/cash-backs/settings', $base + ['happy_hour_percent' => null])->assertSessionHasNoErrors();
+        $this->assertSame(0, $campaign->fresh()->happyHourPercent());
+    }
 }

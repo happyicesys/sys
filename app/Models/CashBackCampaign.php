@@ -21,6 +21,7 @@ class CashBackCampaign extends Model
         'fixed_cents_2', 'max_cents', 'min_spend_cents', 'expiry_days', 'expiry_days_2', 'wait_minutes',
         'excluded_vend_ids', 'created_by', 'updated_by',
         'is_keypad_earn', 'keypad_percent', 'keypad_fixed_cents', 'keypad_percent_2', 'keypad_fixed_cents_2',
+        'happy_hour_percent',
     ];
 
     protected $casts = [
@@ -41,6 +42,7 @@ class CashBackCampaign extends Model
         'keypad_fixed_cents' => 'integer',
         'keypad_percent_2' => 'integer',
         'keypad_fixed_cents_2' => 'integer',
+        'happy_hour_percent' => 'integer',
     ];
 
     /** Where a code was earned (`cash_backs.source`): the touch screen, or the keypad / cash (Brian, 2026-12-15). */
@@ -110,6 +112,41 @@ class CashBackCampaign extends Model
         }
 
         return min($level1, max(0, $reward));
+    }
+
+    /** What Happy Hour items earn, in percent, at both levels (Brian, 2026-12-23: 5). 0 = nothing; never on a fixed reward. */
+    public function happyHourPercent(): int
+    {
+        return $this->reward_type === self::TYPE_PERCENT ? max(0, (int) $this->happy_hour_percent) : 0;
+    }
+
+    /**
+     * What an order earns at [level 1, level 2] when `$happyHourCents` of the `$paidCents` went on Happy Hour items:
+     * the other items at the usual percent plus those at `$happyHourPercent`, each rounded half-up, then capped
+     * together; the minimum spend is then the whole amount paid. 0% = Happy Hour items count for nothing (the rule
+     * before 2026-12-23, and any app older than big board 335 / freezer 72). The apps copy this sum exactly.
+     *
+     * @return array{0: int, 1: int}
+     */
+    public function rewardsFor(int $paidCents, int $happyHourCents, int $happyHourPercent): array
+    {
+        $paid = max(0, $paidCents);
+        $happyHour = min($paid, max(0, $happyHourCents));
+        $normal = $paid - $happyHour;
+        if ($happyHour === 0 || $happyHourPercent <= 0 || $this->reward_type !== self::TYPE_PERCENT) {
+            return [$this->rewardFor($normal), $this->reward2For($normal)];
+        }
+        if ($this->min_spend_cents !== null && $paid < $this->min_spend_cents) {
+            return [0, 0];
+        }
+        $sum = function (int $percent) use ($normal, $happyHour, $happyHourPercent, $paid): int {
+            $reward = intdiv($normal * max(0, $percent) + 50, 100) + intdiv($happyHour * $happyHourPercent + 50, 100);
+
+            return min($paid, $this->max_cents !== null ? min($reward, (int) $this->max_cents) : $reward);
+        };
+        $level1 = $sum((int) $this->percent);
+
+        return [$level1, $this->hasLevel2() ? min($level1, $sum((int) $this->percent_2)) : 0];
     }
 
     /** Keypad and cash have their own reward (Brian, 2026-12-15: "make it settable"); none set = the touch screen's. */
