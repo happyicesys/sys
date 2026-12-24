@@ -4,6 +4,7 @@ namespace App\Services\Reconciliation;
 
 use App\Models\Accounting\OperatorGstTerm;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Everything the GST tab shows for one quarter: the figures, the months, and the to-do list
@@ -33,6 +34,13 @@ class QuarterReview
         $todo = [];
         if (OperatorGstTerm::query()->doesntExist()) {
             $todo[] = ['key' => 'Set up which operators are on this GST return, and at what rate.', 'params' => [], 'action' => 'settings', 'blocks' => true];
+        }
+        $notBuilt = $this->daysNotBuilt($q, $today);
+        if ($notBuilt > 0) {
+            $todo[] = [
+                'key' => ':count days of this quarter are not worked out yet, so the figures are too low. Press Refresh and wait a few minutes.',
+                'params' => ['count' => $notBuilt], 'action' => null, 'blocks' => true,
+            ];
         }
         foreach ($figures['undecided'] as $op) {
             $todo[] = [
@@ -85,5 +93,30 @@ class QuarterReview
             'todo' => $todo,
             'files' => $files,
         ];
+    }
+
+    /**
+     * Finished days of the quarter with no totals, or totals made before the day was over. Such a day
+     * counts as nothing (or half) in the figures, so the quarter must never read "Ready to file" with one
+     * (audit 2026-12-24: 27 of 84 days were built and nothing on the page said so).
+     */
+    private function daysNotBuilt(GstQuarter $q, CarbonImmutable $today): int
+    {
+        $last = min($q->end()->startOfDay(), $today->startOfDay()->subDay());
+        $built = DB::table('accounting_day_totals')
+            ->whereBetween('day', [$q->start()->toDateString(), $last->toDateString()])
+            ->groupBy('day')
+            ->selectRaw('day, MAX(built_at) AS built_at')
+            ->pluck('built_at', 'day')
+            ->mapWithKeys(fn ($at, $day) => [substr((string) $day, 0, 10) => (string) $at]);
+
+        $missing = 0;
+        for ($d = $q->start()->startOfDay(); $d->lte($last); $d = $d->addDay()) {
+            if (($built[$d->toDateString()] ?? '') < $d->addDay()->toDateString()) {
+                $missing++;
+            }
+        }
+
+        return $missing;
     }
 }

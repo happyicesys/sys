@@ -308,6 +308,7 @@
     ":count closed events": ":count 个已结束事件",
     ":count day ago|:count days ago": ":count 天前",
     ":count Days": ":count 天",
+    ":count days of this quarter are not worked out yet, so the figures are too low. Press Refresh and wait a few minutes.": "本季度有 :count 天的数据尚未计算，因此数字偏低。请按“刷新”并等待几分钟。",
     ":count day|:count days": ":count 天",
     ":count Day|:count Days": ":count 天",
     ":count drop|:count drops": ":count 次掉线|:count 次掉线",

@@ -308,6 +308,7 @@
     ":count closed events": ":count kejadian selesai",
     ":count day ago|:count days ago": ":count hari lalu",
     ":count Days": ":count Hari",
+    ":count days of this quarter are not worked out yet, so the figures are too low. Press Refresh and wait a few minutes.": ":count hari pada kuartal ini belum dihitung, jadi angkanya terlalu rendah. Tekan Muat Ulang dan tunggu beberapa menit.",
     ":count day|:count days": ":count hari",
     ":count Day|:count Days": ":count Hari",
     ":count drop|:count drops": ":count kali terputus|:count kali terputus",

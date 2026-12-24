@@ -1899,6 +1899,8 @@ NETS file check; the bank statement match (Omise live, NETS and T05 receivables)
   failed single vend on card or QR whose money was kept (`failed_kept`), unless a later retained-credit sale used it
   (`retained_credit_settles_txn_id`, else it counts twice); manual refunds paid (PayNow, PayPal, e-wallet / bank) on the
   day paid, subtracted. A failed cash vend is out (coins go back); automatic refunds are out (`is_refunded`).
+- **A finished day with no totals, or totals made before the day ended, blocks "Ready to file"** (`QuarterReview::daysNotBuilt`;
+  2026-12-24: 27 of 84 days were built and the page did not say so). Refresh on the page rebuilds the whole quarter.
 - **GST = net × rate ÷ (100 + rate), once per rate on the period's total** (`GstReturn::gstIn`, integer cents, half away
   from zero), never summed from rounded rows: the months may differ from the quarter by a cent, said on the page. Box 1
   = standard-rated before GST, Box 2 zero-rated, Box 3 exempt, Box 6 output tax; Boxes 5 and 7 come from the

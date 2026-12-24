@@ -29,6 +29,7 @@ const currentTab = ref(['gst', 'files', 'settings'].includes(props.tab) ? props.
 const TODO_TEXT = [
     tk('Set up which operators are on this GST return, and at what rate.'),
     tk(':operator sold :amount this quarter, and how it goes on the GST return is not decided yet.'),
+    tk(':count days of this quarter are not worked out yet, so the figures are too low. Press Refresh and wait a few minutes.'),
     tk('The NETS file for :date is missing.'),
     tk('The NETS file for :date is in but not synced yet.'),
     tk('The NETS file for :date looks incomplete: :product has :count lines, usually about :usual.'),

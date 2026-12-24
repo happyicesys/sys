@@ -286,6 +286,20 @@ class GstReconciliationTest extends TestCase
         $this->term($this->hipl, '2024-01-01', OperatorGstTerm::STANDARD, 900);
         $this->term($this->xo, '2024-01-01', OperatorGstTerm::NOT_OUR_SALE);
         $this->netsReport('2026-09-30'); // the first NETS file ever: days before it cannot be checked
+        $key = ':count days of this quarter are not worked out yet, so the figures are too low. Press Refresh and wait a few minutes.';
+        $review = app(QuarterReview::class)->build(GstQuarter::parse('2026Q3'), CarbonImmutable::parse('2026-10-05'));
+        $this->assertSame('todo', $review['status'], 'a quarter with no day totals is never ready');
+        $this->assertSame(92, collect($review['todo'])->firstWhere('key', $key)['params']['count']);
+
+        for ($d = CarbonImmutable::parse('2026-07-01'); $d->lte(CarbonImmutable::parse('2026-09-30')); $d = $d->addDay()) {
+            // 15 Sep was worked out at noon that day: half a day is not a day.
+            $at = $d->toDateString() === '2026-09-15' ? $d->setTime(12, 0) : $d->addDay()->setTime(3, 20);
+            \Illuminate\Support\Facades\DB::table('accounting_day_totals')->insert(['day' => $d->toDateString(), 'operator_id' => $this->hipl->id,
+                'kind' => 'sale', 'rail' => 'cash', 'txn_count' => 1, 'gross_cents' => 109, 'built_at' => $at]);
+        }
+        $review = app(QuarterReview::class)->build(GstQuarter::parse('2026Q3'), CarbonImmutable::parse('2026-10-05'));
+        $this->assertSame(1, collect($review['todo'])->firstWhere('key', $key)['params']['count']);
+        \Illuminate\Support\Facades\DB::table('accounting_day_totals')->where('day', '2026-09-15')->update(['built_at' => '2026-10-01 03:20:00']);
         $review = app(QuarterReview::class)->build(GstQuarter::parse('2026Q3'), CarbonImmutable::parse('2026-10-05'));
         $this->assertSame('ready', $review['status'], 'days before the first NETS file are a note, not a block');
         $this->assertSame(0, $review['blocking']);
