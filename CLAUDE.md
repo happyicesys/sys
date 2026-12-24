@@ -3487,6 +3487,14 @@ no point on a day without Happy Hour. Windows start at midnight: today, yesterda
 Hour per machine on prod (2026-10-23), so the page adds no query. Regression coverage:
 `tests/Feature/TransactionMixTest.php`, `tests/Feature/MachineHappyHourTrendTest.php`.
 
+## Shared heartbeat: the app's health rides on the VMC's status
+
+Brian, 2026-12-24. Apps big 336+ / small 16+ put their own health (MQTT link, unsent sales, offline restarts, update
+trouble, modem) in one `App` object on the VMC's `VENDER` status and send `P` only when none was taken for 6 minutes, then
+5 minutes apart. `VendDataService::recordAppHealth()` serves both roads: add a new health field there, never in the `P`
+case alone. `App` is removed before `parameter_json` is saved. The 15-minute online limit relies on that pace
+(`HelloPace` in the apps): never lower it below 12. MQTT's own hello stays separate. Tests: `SharedHeartbeatTest`.
+
 ## Controller not responding: online does not mean the controller is alive
 
 Brian, 2026-11-05, machine 2351: its controller went silent for 41 hours (the board's own log: "serial silent",

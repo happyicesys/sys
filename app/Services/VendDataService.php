@@ -488,33 +488,26 @@ class VendDataService
                         CreateVendTransaction::dispatch($processedInput, $vend, true)->onQueue('default');
                         break;
                     case 'VENDER':
+                        // Shared heartbeat (Brian, 2026-12-24): big 336+ / small 16+ put the app's own
+                        // health in one "App" object on the VMC's status and send "P" only while that
+                        // status is not getting through. Taken out before parameter_json is saved, so
+                        // that stays exactly what the VMC said. Older apps have no "App": as before.
+                        if (array_key_exists('App', $processedInput)) {
+                            $appHealth = $processedInput['App'];
+                            unset($processedInput['App']);
+                            if (is_array($appHealth)) {
+                                // Never let app health cost us the temperature behind it.
+                                try {
+                                    $this->recordAppHealth($appHealth, $vend);
+                                } catch (\Throwable $e) {
+                                    \Log::warning('App health on VENDER failed', ['vend_id' => $vend->id, 'error' => $e->getMessage()]);
+                                }
+                            }
+                        }
                         SyncVendParameter::dispatch($processedInput, $vend)->onQueue('default');
                         break;
                     case 'P':
-                        // 'P' is a heartbeat that fires continuously per machine. SyncP only
-                        // rewrites offline_restart_count + its datetime — a monotonic counter
-                        // that rarely moves — so almost every dispatch was a queued no-op.
-                        // Only sync when the reported counter differs from what we already
-                        // have. Safe against the cached vend being stale: a missed write would
-                        // require the counter to fall back to the stale value, which a
-                        // monotonic counter never does (a reset lowers it → differs → still
-                        // dispatches, and it self-heals on the next differing packet).
-                        // 2026-08-14: an ABSENT key means "this heartbeat is not
-                        // reporting the counter", not "the counter is zero". It used
-                        // to coalesce to 0, so any machine whose payload omitted the
-                        // field — every APK with debug mode off, i.e. 462 of 464 —
-                        // compared its real stored count against 0, saw a difference,
-                        // and dispatched SyncP, which then wrote that 0. Machines
-                        // wiped their own counters within one 5-minute heartbeat, and
-                        // the only non-zero rows left in the fleet belonged to the two
-                        // debug-mode machines plus four that had gone offline.
-                        if (array_key_exists('OfflineRestartCount', $processedInput)
-                            && (string) $vend->offline_restart_count !== (string) $processedInput['OfflineRestartCount']) {
-                            SyncP::dispatch($processedInput, $vend)->onQueue('default');
-                        }
-                        $this->recordLinkHealth($processedInput, $vend);
-                        $this->recordTradeQueue($processedInput, $vend);
-                        $this->recordOtaModem($processedInput, $vend);
+                        $this->recordAppHealth($processedInput, $vend);
                         $saveVendData = false;
                         break;
                     case 'FREEZERSTATUS':
@@ -626,6 +619,38 @@ class VendDataService
             || in_array((int) ($originalInput['m'] ?? 0), $rawAckVends, true));
 
         return $rawAck ? response($response) : response()->json($response);
+    }
+
+    /**
+     * The app's own health, from a "P" heartbeat or from "App" on the VMC's status
+     * (VENDER). New health fields go here, so both roads carry them.
+     */
+    private function recordAppHealth(array $processedInput, Vend $vend): void
+    {
+        // 'P' is a heartbeat that fires continuously per machine. SyncP only
+        // rewrites offline_restart_count + its datetime — a monotonic counter
+        // that rarely moves — so almost every dispatch was a queued no-op.
+        // Only sync when the reported counter differs from what we already
+        // have. Safe against the cached vend being stale: a missed write would
+        // require the counter to fall back to the stale value, which a
+        // monotonic counter never does (a reset lowers it → differs → still
+        // dispatches, and it self-heals on the next differing packet).
+        // 2026-08-14: an ABSENT key means "this heartbeat is not
+        // reporting the counter", not "the counter is zero". It used
+        // to coalesce to 0, so any machine whose payload omitted the
+        // field — every APK with debug mode off, i.e. 462 of 464 —
+        // compared its real stored count against 0, saw a difference,
+        // and dispatched SyncP, which then wrote that 0. Machines
+        // wiped their own counters within one 5-minute heartbeat, and
+        // the only non-zero rows left in the fleet belonged to the two
+        // debug-mode machines plus four that had gone offline.
+        if (array_key_exists('OfflineRestartCount', $processedInput)
+            && (string) $vend->offline_restart_count !== (string) $processedInput['OfflineRestartCount']) {
+            SyncP::dispatch($processedInput, $vend)->onQueue('default');
+        }
+        $this->recordLinkHealth($processedInput, $vend);
+        $this->recordTradeQueue($processedInput, $vend);
+        $this->recordOtaModem($processedInput, $vend);
     }
 
     /**
