@@ -12,6 +12,7 @@ use App\Models\Vend;
 use App\Models\VendTransaction;
 use App\Models\VendTransactionItem;
 use App\Services\Sales\PreCreatedSaleFactory;
+use App\Support\Sales\BasketHeaderCost;
 use App\Support\Sales\ChannelChargedPrice;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -174,6 +175,7 @@ class GatewayVendTransactionService
                             'vend_transaction_id' => $transaction->id,
                         ]);
                     }
+                    BasketHeaderCost::sync($transaction);
                 }
 
                 return $transaction;

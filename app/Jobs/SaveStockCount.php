@@ -35,12 +35,14 @@ class SaveStockCount implements ShouldQueue
 
         // Sales (assumed in cents)
         // Use a range instead of whereDate() — DATE() wraps prevent index usage on timestamp columns
+        // Sales by the Sales Transactions page's rule and date, never failed or refunded ones.
         $vendTransactions = $vend->vendTransactions()
-            ->whereBetween('created_at', [
+            ->whereBetween('transaction_datetime', [
                 $dateObj->copy()->startOfDay(),
                 $dateObj->copy()->endOfDay(),
             ])
-            ->get();
+            ->isSuccessful()
+            ->get(['id', 'payment_method_id', 'amount']);
         $cashSalesCents = (int) $vendTransactions->where('payment_method_id', 1)->sum('amount');
         $cashlessSalesCents = (int) $vendTransactions->where('payment_method_id', '!=', 1)->sum('amount');
 

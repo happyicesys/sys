@@ -3,8 +3,8 @@
 namespace App\Jobs\Vend;
 
 use App\Models\VendTransaction;
+use App\Support\Sales\BasketHeaderCost;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -36,5 +36,6 @@ class SyncUnitCostJson implements ShouldQueue
             'gross_profit_margin' => $grossProfitMargin,
             'unit_cost' => $unitCost,
         ]);
+        BasketHeaderCost::sync($vt);
     }
 }

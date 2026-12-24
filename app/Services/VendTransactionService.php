@@ -24,6 +24,7 @@ use App\Services\CardSettlement\CardSettlementMatcher;
 use App\Services\Sales\LateTradeTracker;
 use App\Services\Sales\PreCreatedSaleFactory;
 use App\Support\DispenseVerdict;
+use App\Support\Sales\BasketHeaderCost;
 use App\Support\Sales\ChannelChargedPrice;
 use App\Support\TradeTimestampResolver;
 use Carbon\Carbon;
@@ -347,6 +348,7 @@ class VendTransactionService
                         SyncVendChannelErrorLog::dispatch($vend, $child['vendChannelCode'], $child['errorCode'], $vendTransaction->id)->onQueue('default');
                     }
                 }
+                BasketHeaderCost::sync($vendTransaction);
             } else {
                 if (! empty($processedInput['vendChannelErrorID'])) {
                     SyncVendChannelErrorLog::dispatch($vend, $processedInput['vendChannelCode'], $processedInput['errorCode'], $vendTransaction->id)->onQueue('default');
@@ -662,6 +664,7 @@ class VendTransactionService
             foreach ($input['children'] as $child) {
                 $this->createVendTransactionItem($transaction, $child);
             }
+            BasketHeaderCost::sync($transaction);
         }
     }
 

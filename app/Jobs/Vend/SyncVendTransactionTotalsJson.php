@@ -84,7 +84,7 @@ class SyncVendTransactionTotalsJson implements ShouldBeUnique, ShouldQueue
             '));
             $todayErrorCount = $this->calculateErrorItemCount($todayTxns);
             $todayRevenue = (int) $todayTxns->clone()->isSuccessful()->sum('revenue');
-            $todayGrossProfit = (int) $todayTxns->clone()->isSuccessful()->sum('gross_profit');
+            $todayGrossProfit = $this->grossProfit($todayTxns);
 
             // Calculate from vend_transactions only, ignoring heartbeat errors
 
@@ -201,7 +201,7 @@ class SyncVendTransactionTotalsJson implements ShouldBeUnique, ShouldQueue
             '));
             $todayErrorCount = $this->calculateErrorItemCount($todayTxns);
             $todayRevenue = (int) $todayTxns->clone()->isSuccessful()->sum('revenue');
-            $todayGrossProfit = (int) $todayTxns->clone()->isSuccessful()->sum('gross_profit');
+            $todayGrossProfit = $this->grossProfit($todayTxns);
 
             // Calculate from vend_transactions only, ignoring heartbeat errors
 
@@ -321,17 +321,34 @@ class SyncVendTransactionTotalsJson implements ShouldBeUnique, ShouldQueue
             + ['happy_hour' => $happyHourTrend->forVend((int) $vend->id)];
     }
 
+    /**
+     * Today's gross profit, by StoreVendsRecord's rule: a basket's header carries no cost (its items do),
+     * so the cost of the items that dropped comes off here, as the nightly record does.
+     */
+    private function grossProfit($transactionQuery): int
+    {
+        $itemsCost = 'SELECT SUM('.DispenseVerdict::sqlSoldItemCost('vti').') FROM vend_transaction_items AS vti
+            WHERE vti.vend_transaction_id = vend_transactions.id';
+
+        return (int) $transactionQuery->clone()->isSuccessful()->sum(DB::raw("
+            CASE
+                WHEN vend_transactions.is_multiple = 1
+                    THEN COALESCE(vend_transactions.revenue, 0) - COALESCE(({$itemsCost}), 0)
+                ELSE COALESCE(vend_transactions.gross_profit, 0)
+            END
+        "));
+    }
+
     private function calculateSuccessfulItemCount($transactionQuery): int
     {
         // Use SQL aggregation instead of loading all records
         // This is much faster and uses less memory
 
-        // Case 1: success_qty is not null and > 0 -> use success_qty
-        // Case 2: is_multiple = 1 OR error_code in (0, 6) OR vend_channel_error_id is null -> use qty
-        // Case 3: otherwise -> 0
-        // Settled rows only, like the amount beside it: a released T05 hold keeps its success_qty
-        // but is REFUNDED, and a sale waiting for its AI audit is PENDING (Sales(qty) read 5 for
+        // Units sold by the nightly record's rule (StoreVendsRecord): a basket = its lines that dropped, a single =
+        // its qty unless it carries a fault. Settled rows only, like the amount beside it: a released T05 hold keeps
+        // its success_qty but is REFUNDED, and a sale waiting for its AI audit is PENDING (Sales(qty) read 5 for
         // 3 units sold on 50001, 2026-11-03).
+        $itemSale = DispenseVerdict::sqlSale('sold.vend_channel_error_code');
 
         $result = $transactionQuery
             ->clone()
@@ -340,11 +357,11 @@ class SyncVendTransactionTotalsJson implements ShouldBeUnique, ShouldQueue
             ->selectRaw('
                 SUM(
                     CASE
-                        WHEN vend_transactions.success_qty IS NOT NULL AND vend_transactions.success_qty > 0
-                            THEN vend_transactions.success_qty
+                        WHEN vend_transactions.is_multiple = 1 THEN
+                            (SELECT COUNT(*) FROM vend_transaction_items AS sold
+                             WHERE sold.vend_transaction_id = vend_transactions.id AND '.$itemSale.')
                         WHEN '.DispenseVerdict::sqlSaleById('vend_transactions.vend_channel_error_id', 'vend_channel_errors.code').'
-                            OR vend_transactions.is_multiple = 1
-                            THEN COALESCE(vend_transactions.qty, 0)
+                            THEN COALESCE(vend_transactions.qty, 1)
                         ELSE 0
                     END
                 ) as total_count
@@ -359,8 +376,9 @@ class SyncVendTransactionTotalsJson implements ShouldBeUnique, ShouldQueue
         // Double-quoted SQL: the fault predicates are interpolated as {$vars},
         // never concatenated with '.…' (that left the PHP call literal in the
         // SQL and failed every run of this job, 2026-09-09).
-        $itemFault = DispenseVerdict::sqlFault('vce.code');
-        $headerFault = DispenseVerdict::sqlFault('vend_channel_errors.code');
+        // The same faults StoreVendsRecord counts at night: a basket's items by their own code, a single by its header.
+        $itemFault = DispenseVerdict::sqlFault('failed.vend_channel_error_code');
+        $headerFault = DispenseVerdict::sqlFaultStrict('vend_transactions.vend_channel_error_id', 'vend_channel_errors.code');
 
         $result = $transactionQuery
             ->clone()
@@ -369,16 +387,10 @@ class SyncVendTransactionTotalsJson implements ShouldBeUnique, ShouldQueue
                 SUM(
                     CASE
                         WHEN vend_transactions.is_multiple = 1 THEN
-                            (SELECT COUNT(*) FROM vend_transaction_items
-                             LEFT JOIN vend_channel_errors AS vce ON vend_transaction_items.vend_channel_error_id = vce.id
-                             WHERE vend_transaction_items.vend_transaction_id = vend_transactions.id
-                               AND {$itemFault}
-                            )
-                        ELSE
-                            CASE
-                                WHEN {$headerFault} OR JSON_UNQUOTE(JSON_EXTRACT(vend_transactions.vend_transaction_json, '$.GET_TYPE')) != '1' THEN 1
-                                ELSE 0
-                            END
+                            (SELECT COUNT(*) FROM vend_transaction_items AS failed
+                             WHERE failed.vend_transaction_id = vend_transactions.id AND {$itemFault})
+                        WHEN {$headerFault} THEN COALESCE(vend_transactions.qty, 1)
+                        ELSE 0
                     END
                 ) as error_count
             ")

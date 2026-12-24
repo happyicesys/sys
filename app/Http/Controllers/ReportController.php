@@ -781,6 +781,40 @@ class ReportController extends Controller
         ]);
     }
 
+    /**
+     * Sales in the Gross Profit pages' chosen month that carry no product or no product cost. They count as full
+     * profit there, so the page says so (JSON, asked after the page has drawn; same filters as the page).
+     */
+    public function gpMissingCost(Request $request)
+    {
+        $request->merge(['is_binded_customer' => auth()->user()->hasRole('operator') ? 'all' : ($request->is_binded_customer ?: 'true')]);
+        $month = $request->currentMonth
+            ? Carbon::createFromFormat('Y-m-d', $request->currentMonth.'-01')
+            : Carbon::today()->setTimezone($this->getUserTimezone());
+
+        $rows = $this->baseGpMetricsQuery($request, $month->copy()->startOfMonth(), $month->copy()->endOfMonth())
+            ->where('gm.success_count', '>', 0)
+            ->where('gm.amount_cents', '>', 0)
+            ->where(fn ($q) => $q->whereNull('gm.product_id')->orWhere('gm.unit_cost_cents', 0))
+            ->groupBy('gm.product_id')
+            ->selectRaw('gm.product_id as id, MAX(products.code) as code, MAX(products.name) as name')
+            ->selectRaw('SUM(gm.success_count) as qty, SUM(gm.amount_cents) as amount')
+            ->orderByDesc('amount')
+            ->get();
+
+        $sum = fn ($set) => ['qty' => (int) $set->sum('qty'), 'amount' => (int) $set->sum('amount') / 100];
+        [$noProduct, $noCost] = $rows->partition(fn ($row) => $row->id === null);
+
+        return response()->json([
+            'no_product' => $sum($noProduct),
+            'no_cost' => $sum($noCost) + ['products' => $noCost->count()],
+            'products' => $noCost->take(20)->map(fn ($row) => [
+                'id' => (int) $row->id, 'code' => $row->code, 'name' => $row->name,
+                'qty' => (int) $row->qty, 'amount' => (int) $row->amount / 100,
+            ])->values(),
+        ]);
+    }
+
     public function indexGpProduct(Request $request)
     {
         // $request->merge(['operator_id' => $request->operator_id ? $request->operator_id : auth()->user()->operator_id]);

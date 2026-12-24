@@ -1018,6 +1018,7 @@ class MachineHealthDashboardService
                 ->from(\App\Support\IndexHint::forceFrom('vend_transactions', ['idx_vtrans_optimal_sales', 'idx_vend_transaction_datetime']))
                 ->whereIn('vend_id', $allVendIds)
                 ->where('transaction_datetime', '>=', $l30dStart)
+                ->isSuccessful() // sales only, as on the Sales Transactions page
                 ->groupBy('vend_id')
                 ->selectRaw('vend_id, SUM(amount) as total_sales')
                 ->pluck('total_sales', 'vend_id')

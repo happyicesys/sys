@@ -56,7 +56,7 @@ class ProductRollupSettlementGateTest extends TestCase
     {
         $txn = VendTransaction::forceCreate([
             'order_id' => $order, 'vend_id' => $this->vendId, 'operator_id' => $this->operatorId,
-            'vend_channel_id' => 0, 'amount' => $cents, 'qty' => 1, 'gst_vat_rate' => 9, 'is_multiple' => true,
+            'vend_channel_id' => 0, 'amount' => $cents, 'qty' => 1, 'revenue' => $cents, 'gst_vat_rate' => 9, 'is_multiple' => true,
             'transaction_datetime' => self::DAY.' 11:00:00', 'settlement_status' => $settlement,
         ]);
         VendTransactionItem::forceCreate([

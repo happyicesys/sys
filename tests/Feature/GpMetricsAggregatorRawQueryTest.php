@@ -56,7 +56,7 @@ class GpMetricsAggregatorRawQueryTest extends TestCase
     }
 
     /**
-     * Regression: the per-basket item subqueries (vti_sum, pcs_count) must be scoped
+     * Regression: the per-basket item subqueries (BasketLineShare, pcs_count) must be scoped
      * to the requested date range. Unscoped they grouped every row of
      * vend_transaction_items (~309k on prod) and were materialised on every run of
      * both the nightly builder and the live Sales Report read.
@@ -68,12 +68,8 @@ class GpMetricsAggregatorRawQueryTest extends TestCase
             Carbon::parse('2026-08-16')
         )->toSql();
 
-        // vti_sum
-        $this->assertMatchesRegularExpression(
-            '/from `vend_transaction_items` as `vti` inner join `vend_transactions`/',
-            $sql,
-            'vti_sum must join vend_transactions so it can be date-scoped.'
-        );
+        // BasketLineShare
+        $this->assertStringContainsString('`bls_vt`.`transaction_datetime` between', $sql, 'the basket split must be date-scoped.');
 
         // pcs_count
         $this->assertMatchesRegularExpression(

@@ -47,7 +47,8 @@ class StoreVendsRecord implements ShouldQueue
         $itemsSub = DB::table('vend_transaction_items as vti')
             ->select(
                 'vend_transaction_id',
-                DB::raw('SUM(COALESCE(vti.unit_cost, 0)) as total_cost'),
+                // A failed item is still in the machine: no cost.
+                DB::raw('SUM('.DispenseVerdict::sqlSoldItemCost('vti').') as total_cost'),
                 DB::raw('COUNT(CASE WHEN NOT ('.$itemSale.') THEN 1 ELSE NULL END) as item_error_count'),
                 DB::raw('COUNT(CASE WHEN '.$itemSale.' THEN 1 ELSE NULL END) as success_item_count'),
                 DB::raw('COUNT(*) as total_item_count')

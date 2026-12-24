@@ -496,10 +496,7 @@ class DashboardController extends Controller
             ->whereIn('vend_transactions.operator_id', $operatorIds)
             ->whereBetween('vend_transactions.transaction_datetime', [$todayStart, $todayEnd])
             ->where('vend_transactions.amount', '>', 0)
-            ->where(function ($query) {
-                $query->whereIn('vend_channel_errors.code', DispenseVerdict::SALE_CODES)
-                    ->orWhereNull('vend_channel_errors.code');
-            })
+            ->isSuccessful()
             ->when($testingVendIds, fn ($q) => $q->whereNotIn('vend_transactions.vend_id', $testingVendIds))
             ->sum('vend_transactions.amount');
 
@@ -741,8 +738,7 @@ class DashboardController extends Controller
                 // is_multiple) — without the is_multiple leg today's bar undercounts
                 // multi-vend transactions that carry a non-success error code.
                     ->where(function ($query) {
-                        $query->where('vend_channel_errors.code', 0)
-                            ->orWhere('vend_channel_errors.code', 6)
+                        $query->whereIn('vend_channel_errors.code', DispenseVerdict::SALE_CODES)
                             ->orWhereNull('vend_channel_errors.code')
                             ->orWhere('vend_transactions.is_multiple', true);
                     })
@@ -800,7 +796,7 @@ class DashboardController extends Controller
     /**
      * Today's bar when products are picked: only their lines, priced the way
      * StoreVendProductRecords prices the past days (a single sale's amount, a
-     * basket's sold lines at their unit price), so today's bar and yesterday's
+     * basket line's share of what was charged), so today's bar and yesterday's
      * measure the same thing.
      */
     private function todayProductSales(Request $request, array $testingVendIds, Carbon $today): ?object

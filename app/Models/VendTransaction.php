@@ -1256,17 +1256,22 @@ class VendTransaction extends Model
         return $query;
     }
 
+    /**
+     * A sale, by the Sales Transactions page's own rule (transactionIndex totals) and the nightly records': no
+     * fault code, or a basket (paid as a whole). The frame's GET_TYPE used to let failed singles through, so
+     * "today" read higher than the page until the nightly record replaced it (2026-12-24).
+     */
     public function scopeIsSuccessful($query)
     {
         return $query->where(function ($query) {
             // Sale codes resolved from vend_channel_errors, never by FK id.
-            $query->whereIn('vend_channel_error_id', VendChannelError::idsForCodes(DispenseVerdict::SALE_CODES))
-                ->orWhereNull('vend_channel_error_id')
-                ->orWhere('vend_transaction_json->GET_TYPE', 1);
+            $query->whereIn('vend_transactions.vend_channel_error_id', VendChannelError::idsForCodes(DispenseVerdict::SALE_CODES))
+                ->orWhereNull('vend_transactions.vend_channel_error_id')
+                ->orWhere('vend_transactions.is_multiple', true);
         })
             // Unified transactions: a PENDING/REFUNDED gateway row is never
             // "successful". No-op for legacy/non-gateway rows (default SETTLED).
-            ->where('settlement_status', self::SETTLEMENT_SETTLED);
+            ->where('vend_transactions.settlement_status', self::SETTLEMENT_SETTLED);
     }
 
     public function scopeIsFailure($query)

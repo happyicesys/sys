@@ -879,6 +879,25 @@ amber banner, a chip on each basket cell, a "· Not trained" tag in the product 
 `utils/freezerAiTraining.js`, each linking to Product → Edit `#ai-training`. A warning, never a block (a new SKU may be
 mapped before it is trained). Regression coverage: `tests/Feature/ProductMappingAiTrainingStatusTest.php`.
 
+## Every sales figure adds up to the sales transactions table
+
+Brian, 2026-12-24: "make sure everywhere is tally, source of truth always from sales transactions table". A sale counts when it is
+settled, its amount is above 0 and its code is a sale code or it is a basket (`VendTransaction::scopeIsSuccessful`, which no longer
+reads `GET_TYPE`: it counted failed single sales as sold). Every total uses that rule.
+- **Cost = what dropped.** A basket's cost is its sold items' cost (`DispenseVerdict::sqlSoldItemCost`), never a failed line's. The
+  basket's own row carries it too (`App\Support\Sales\BasketHeaderCost::sync`, call it after writing item rows); reports still
+  read the items, never both.
+- **Product figures are without GST**, at the sale's own rate (`BasketLineShare`).
+- **The nightly check compares everything**: `reconcile:sales-rollups` also compares `vend_product_records` sales and the revenue of
+  `vend_records`, `gp_metrics` and `vend_product_records` with the transactions. Days from `sales.full_tally_from` are rebuilt;
+  earlier ones are only listed, because their stored history is corrected on Brian's word.
+- **Past baskets**: `sales:backfill-basket-figures --from=YYYY-MM [--to=] [--operator=] [--keep-gst] [--apply]` (dry run by default, old
+  figures saved to a CSV). Rebuild the daily rollups after it, never `customer-summary:compute` for a paid month: SG Site months
+  before May 2026 are paid but NOT locked.
+- **Missing cost is said on the four profit pages** (`MissingCostNotice.vue`, `reports.gp.missing-cost`, `read reports-gp`): sales
+  with no product or no unit cost count as full profit until the cost is filled in.
+Regression coverage: `tests/Feature/SalesFiguresTallyTest.php`, `tests/Feature/ProductRollupMatchesHeaderTest.php`.
+
 ## Selling prices: never edited in place, so each row records who set it
 
 Product → Edit changes an RP by deleting its `selling_prices` row and adding a new one. So a row's
@@ -3347,8 +3366,15 @@ earnings are not split by product). The filter's one definition is `VendProductR
 (Eloquent and the raw "in operation" query) / `hasProductFilter()` (`'all'` and empty = none); today's bar and the
 top-10 pie read live sales per product line via `matchingProductIds()`. Every chart cache key carries the filter.
 With no product picked, every figure is byte-identical to before (checked 2026-10-29 over 8 filter sets on both
-pages). Expect "all products" to read ~0.5–0.9% above the whole-machine total: baskets are rolled up per line at
-unit price, the header at what was charged. Historical Analysis "Machine Count" = machines selling on an average
+pages). **"All products" equals the whole-machine total to the cent** (2026-12-04): `StoreVendProductRecords` gives each
+basket line its share of the header (`App\Support\Sales\BasketLineShare`, GpMetricsAggregator's rule in whole cents, failed
+lines included because the basket was paid in full; only units sold leave them out) and puts a sale with no mapped
+product on a `product_id` NULL row, which no product filter or product-limited user ever matches. Today's live legs
+(`ProductScopedSales::today`, `productTotals`) use the same share. Before that it read BELOW (Nov 2026: SG and
+LSH −0.9%, IDN −7.0%: failed lines and unmapped sales dropped), or above where basket lines at list price outweighed that
+(SG Jun–Oct 2026, up to +0.8%); days rolled up before the fix
+stay low until `vpr:rebuild --from= --to=` (`VPR_REBUILD_2026-12-04.md`). Regression coverage:
+`tests/Feature/ProductRollupMatchesHeaderTest.php`. Historical Analysis "Machine Count" = machines selling on an average
 day of the month (machine-days ÷ days with a sale), so Daily Sales/ VM × Machine Count × days = Total Sales; it read
 a column the query stopped returning on 2025-07-08 and showed 0 until 2026-10-29. Regression coverage:
 `tests/Feature/DashboardPerformanceProductFilterTest.php`.

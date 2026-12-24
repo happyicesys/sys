@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Support\Sales\BasketLineShare;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -393,31 +394,31 @@ class ProductScopedSales
      * (vend_id, transaction_datetime) index makes it a narrow range scan.
      *
      * settlement_status = SETTLED is the same gate scopeIsSuccessful() applies.
-     * Error'd and refunded items are excluded so the number means "sold",
-     * consistent with the rollup.
+     * Amount = the line's share of the header (BasketLineShare), failed lines included,
+     * and qty = sold lines only: the rollup's own two rules. Refunded lines are left out.
      */
     private static function today(array $vendIds, array $products, string $todayStart)
     {
+        $shares = BasketLineShare::query(fn ($q) => $q
+            ->whereIn('bls_vt.vend_id', $vendIds)
+            ->where('bls_vt.transaction_datetime', '>=', $todayStart));
+
         return DB::table('vend_transaction_items as vti')
             ->join('vend_transactions as vt', 'vt.id', '=', 'vti.vend_transaction_id')
+            ->joinSub($shares, 'share', 'share.item_id', '=', 'vti.id')
+            ->leftJoin('vend_channels as vc', 'vti.vend_channel_id', '=', 'vc.id')
             ->selectRaw('vt.vend_id')
-            ->selectRaw('SUM(vti.unit_price_amount) AS amount')
-            ->selectRaw('COUNT(*) AS qty')
+            ->selectRaw('SUM(share.amount_share) AS amount')
+            ->selectRaw('SUM(CASE WHEN '.DispenseVerdict::sqlSale('vti.vend_channel_error_code').' THEN 1 ELSE 0 END) AS qty')
             ->whereIn('vt.vend_id', $vendIds)
-            ->whereIn('vti.product_id', $products)
+            ->whereIn(DB::raw('COALESCE(vti.product_id, vc.product_id)'), $products)
+            ->where('vt.amount', '>', 0)
             // Bucket strictly by the flag, like the rollup job: a rare
             // single-flagged transaction that ALSO has item rows (seen live)
             // must not be counted here AND in todaySingles().
             ->where('vt.is_multiple', true)
             ->where('vt.transaction_datetime', '>=', $todayStart)
             ->where('vt.settlement_status', \App\Models\VendTransaction::SETTLEMENT_SETTLED)
-            // Success = DispenseVerdict sale codes or NULL, matching StoreVendProductRecords'
-            // item-level CASE exactly - `= 0` alone silently dropped code-6 and
-            // NULL items that the completed-day rollup counts as sold.
-            ->where(function ($q) {
-                $q->whereIn('vti.vend_channel_error_code', DispenseVerdict::SALE_CODES)
-                    ->orWhereNull('vti.vend_channel_error_code');
-            })
             ->where('vti.is_refunded', 0)
             ->groupBy('vt.vend_id')
             ->get()

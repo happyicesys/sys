@@ -8,6 +8,7 @@ use App\Models\Scopes\OperatorVendFilterScope;
 use App\Models\VendChannelError;
 use App\Models\VendTransaction;
 use App\Support\DispenseVerdict;
+use App\Support\Sales\BasketLineShare;
 use Carbon\Carbon;
 use Closure;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
@@ -97,7 +98,12 @@ class VendTransactionSalesAggregator
             $multiQuery->countsAsSale(); // audit M1-02, same gate as the single leg
             $multiQuery
                 ->selectRaw('SUM(CASE WHEN '.DispenseVerdict::sqlSale('vti.vend_channel_error_code').' THEN 1 ELSE 0 END) as total_count')
-                ->selectRaw('SUM(CASE WHEN '.DispenseVerdict::sqlSale('vti.vend_channel_error_code').' THEN COALESCE(vti.unit_price_amount, 0) ELSE 0 END) as total_amount');
+                // The line's share of the header, failed lines included — StoreVendProductRecords' rule.
+                ->joinSub(
+                    BasketLineShare::query(fn ($q) => $q->whereBetween('bls_vt.transaction_datetime', [$start, $end])),
+                    'share', 'share.item_id', '=', 'vti.id'
+                )
+                ->selectRaw('SUM(share.amount_share) as total_amount');
         }
 
         $multiQuery->groupBy('product_id');

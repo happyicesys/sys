@@ -197,6 +197,15 @@ final class DispenseVerdict
         return "({$idCol} IS NULL OR {$codeCol} IN (".self::saleList().'))';
     }
 
+    /**
+     * Cost (cents) of one basket item: 0 when it failed to drop, because the product is still in the
+     * machine. The ONE rule for every report that takes cost off a basket. $items = the items' table or alias.
+     */
+    public static function sqlSoldItemCost(string $items): string
+    {
+        return '(CASE WHEN '.self::sqlSale($items.'.vend_channel_error_code')." THEN COALESCE({$items}.unit_cost, 0) ELSE 0 END)";
+    }
+
     /** @param  int[]  $alsoExclude */
     public static function sqlFault(string $codeCol, array $alsoExclude = []): string
     {

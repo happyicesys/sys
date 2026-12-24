@@ -40,4 +40,11 @@ return [
      */
     'delete_odd_transactions' => env('DELETE_ODD_TRANSACTIONS', false),
 
+    /*
+     * The nightly tally check compares sales AND revenue of all three daily rollups (machine, profit, product) with
+     * vend_transactions. Days from here on are rebuilt when they differ; earlier days are only listed, because their
+     * history is corrected by hand, one approved run at a time (2026-12-24).
+     */
+    'full_tally_from' => env('SALES_FULL_TALLY_FROM', '2026-12-25'),
+
 ];

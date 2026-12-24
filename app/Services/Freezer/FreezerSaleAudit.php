@@ -17,6 +17,7 @@ use App\Services\Sales\LateTradeTracker;
 use App\Services\SmartFreezer\FreezerRecognitionService;
 use App\Support\AutoRefundSource;
 use App\Support\FreezerTestSale;
+use App\Support\Sales\BasketHeaderCost;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -350,6 +351,7 @@ class FreezerSaleAudit
             if ($basket !== null) {
                 $this->rewriteBasket($sale, $basket, $unitPrices);
             }
+            BasketHeaderCost::sync($sale);
         });
 
         // Cash Back follows the money (Brian 2026-12-16): the code this sale earned is worth its share of the charge,

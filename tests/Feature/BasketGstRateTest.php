@@ -104,7 +104,7 @@ class BasketGstRateTest extends TestCase
 
         $this->assertTrue((bool) $sale->is_multiple);
         $this->assertSame(1090, (int) $sale->amount);
-        $this->assertMoney($sale, 9.0, 1000, 1000); // header cost is 0; the items carry it
+        $this->assertMoney($sale, 9.0, 1000, 800); // less the cost of its two items
         $this->assertSame(2, DB::table('vend_transaction_items')->where('vend_transaction_id', $sale->id)->count());
     }
 
@@ -113,14 +113,14 @@ class BasketGstRateTest extends TestCase
         $nine = $this->operator(9);
         $vend = $this->machine(50098, $nine, $nine, Vend::MACHINE_TYPE_SMART_FREEZER);
 
-        $this->assertMoney($this->trade($vend, 'B-50098', [11, 12]), 9.0, 1000, 1000);
+        $this->assertMoney($this->trade($vend, 'B-50098', [11, 12]), 9.0, 1000, 800);
     }
 
     public function test_a_zero_rate_seller_stays_at_zero_even_with_products_of_a_nine_percent_operator(): void
     {
         $vend = $this->machine(4812, $this->operator(0), $this->operator(9));
 
-        $this->assertMoney($this->trade($vend, 'B-4812', [11, 12]), 0.0, 1090, 1090);
+        $this->assertMoney($this->trade($vend, 'B-4812', [11, 12]), 0.0, 1090, 890);
     }
 
     public function test_the_sites_operator_decides_not_the_machines_or_the_products(): void
@@ -128,7 +128,7 @@ class BasketGstRateTest extends TestCase
         $zero = $this->operator(0);
         $vend = $this->machine(4813, $this->operator(9), $zero, machineOperator: $zero);
 
-        $this->assertMoney($this->trade($vend, 'B-4813', [11, 12]), 9.0, 1000, 1000);
+        $this->assertMoney($this->trade($vend, 'B-4813', [11, 12]), 9.0, 1000, 800);
     }
 
     public function test_a_machine_with_no_site_uses_its_own_operator(): void
@@ -137,7 +137,7 @@ class BasketGstRateTest extends TestCase
         $vend = $this->machine(4814, $nine, $nine);
         DB::table('vends')->where('id', $vend->id)->update(['customer_id' => null]);
 
-        $this->assertMoney($this->trade($vend->fresh(), 'B-4814', [11, 12]), 9.0, 1000, 1000);
+        $this->assertMoney($this->trade($vend->fresh(), 'B-4814', [11, 12]), 9.0, 1000, 800);
     }
 
     public function test_a_single_sale_keeps_its_products_operators_rate(): void
@@ -172,12 +172,12 @@ class BasketGstRateTest extends TestCase
     {
         $nine = $this->operator(9);
         $vend = $this->machine(4818, $nine, $nine);
-        $this->assertMoney($this->precreate($vend, '26120400000004818'), 9.0, 1000, 1000);
+        $this->assertMoney($this->precreate($vend, '26120400000004818'), 9.0, 1000, 800);
 
         $sale = $this->trade($vend, '26120400000004818', [11, 12]);
 
         $this->assertTrue((bool) $sale->is_found_in_transaction);
-        $this->assertMoney($sale, 9.0, 1000, 1000);
+        $this->assertMoney($sale, 9.0, 1000, 800);
     }
 
     public function test_a_gateway_basket_follows_the_operator_stored_at_payment(): void
@@ -190,6 +190,6 @@ class BasketGstRateTest extends TestCase
         $sale = $this->trade($vend->fresh(), '26120400000004819', [11, 12]);
 
         $this->assertSame($nine->id, (int) $sale->operator_id);
-        $this->assertMoney($sale, 9.0, 1000, 1000);
+        $this->assertMoney($sale, 9.0, 1000, 800);
     }
 }

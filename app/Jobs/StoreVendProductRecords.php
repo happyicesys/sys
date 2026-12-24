@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\VendProductRecord;
 use App\Models\VendTransaction;
 use App\Support\DispenseVerdict;
+use App\Support\Sales\BasketLineShare;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -29,9 +30,14 @@ use Illuminate\Support\Facades\DB;
  *
  * • Multiple transactions (is_multiple = true):
  *     product_id resolved from vti.product_id → vc.product_id fallback
- *     success/fail determined by vti.vend_channel_error_code (item level)
- *     amount taken from vti.unit_price_amount
- *     gross_profit = unit_price_amount - unit_cost  (both in cents)
+ *     amount / revenue = the line's share of the header (BasketLineShare), failed lines
+ *     included; gross_profit = that revenue - the line's unit_cost when it dropped
+ *     total_count / failure_count split by vti.vend_channel_error_code (item level)
+ *     A basket with no item rows goes to the header's product, if any.
+ *
+ * Every settled sale lands in exactly one product, or in product_id NULL when none is
+ * mapped, so a day's total_amount equals vend_records' to the cent (2026-12-04; until then
+ * it read 0.9% low on SG and LSH, 7% on IDN).
  *
  * The two result sets are merged in PHP (keyed by vend/customer/product/date)
  * before upserting, so a product sold in both transaction modes on the same day
@@ -77,6 +83,11 @@ class StoreVendProductRecords implements ShouldQueue
         $saleById = DispenseVerdict::sqlSaleById('vt.vend_channel_error_id', 'vce.code');
         $faultById = DispenseVerdict::sqlFaultById('vt.vend_channel_error_id', 'vce.code');
 
+        // vend_records counts a basket's header whatever its own code says, and none of its
+        // units when it has no item rows; the single leg meets only item-less baskets.
+        $headerCounts = '(vt.is_multiple = true OR '.$saleById.')';
+        $units = '(CASE WHEN vt.is_multiple = true THEN 0 ELSE COALESCE(vt.qty,1) END)';
+
         $timezone = config('app.timezone');
         $dateFrom = Carbon::parse($this->from)->setTimezone($timezone)->startOfDay();
         $dateTo = Carbon::parse($this->to)->setTimezone($timezone)->endOfDay();
@@ -90,7 +101,12 @@ class StoreVendProductRecords implements ShouldQueue
             ->leftJoin('customers as c', 'vt.customer_id', '=', 'c.id')
             ->leftJoin('location_types as lt', 'c.location_type_id', '=', 'lt.id')
             ->where(function ($q) {
-                $q->where('vt.is_multiple', false)->orWhereNull('vt.is_multiple');
+                $q->where('vt.is_multiple', false)
+                    ->orWhereNull('vt.is_multiple')
+                    // A basket whose item rows never arrived: vend_records counts its header.
+                    ->orWhereNotExists(fn ($items) => $items->selectRaw('1')
+                        ->from('vend_transaction_items as no_items')
+                        ->whereColumn('no_items.vend_transaction_id', 'vt.id'));
             })
             ->where('vt.amount', '>', 0)
             // Settlement gate (audit M1-02): a refunded gateway sale is code 99 (a sale
@@ -98,7 +114,6 @@ class StoreVendProductRecords implements ShouldQueue
             // product rollup as revenue. Same gate as StoreVendsRecord / GpMetricsAggregator.
             ->where('vt.settlement_status', VendTransaction::SETTLEMENT_SETTLED)
             ->whereBetween('vt.transaction_datetime', [$dateFrom, $dateTo])
-            ->whereNotNull(DB::raw('COALESCE(vt.product_id, vc.product_id)'))
             ->select(
                 DB::raw('COALESCE(vt.product_id, vc.product_id) as product_id'),
                 'v.id as vend_id',
@@ -115,52 +130,55 @@ class StoreVendProductRecords implements ShouldQueue
                 DB::raw('YEAR(vt.transaction_datetime) as year'),
 
                 // Success: counts as a sale (DispenseVerdict::SALE_CODES, or no verdict)
-                DB::raw('SUM(CASE WHEN '.$saleById.'
+                DB::raw('SUM(CASE WHEN '.$headerCounts.'
                               THEN vt.amount ELSE 0 END) as total_amount'),
                 DB::raw('SUM(CASE WHEN '.$saleById.'
-                              THEN COALESCE(vt.qty,1) ELSE 0 END) as total_count'),
+                              THEN '.$units.' ELSE 0 END) as total_count'),
                 DB::raw('SUM(COALESCE(vt.qty,1)) as all_total_count'),
 
                 // Failure: a machine fault (DispenseVerdict::isMachineFault)
                 DB::raw('SUM(CASE WHEN '.$faultById.'
-                              THEN COALESCE(vt.qty,1) ELSE 0 END) as error_count'),
+                              THEN '.$units.' ELSE 0 END) as error_count'),
                 DB::raw('SUM(CASE WHEN '.$faultById.'
-                              THEN COALESCE(vt.qty,1) ELSE 0 END) as failure_count'),
-                DB::raw('SUM(CASE WHEN '.$faultById.'
+                              THEN '.$units.' ELSE 0 END) as failure_count'),
+                DB::raw('SUM(CASE WHEN vt.is_multiple = false AND '.$faultById.'
                               THEN vt.amount ELSE 0 END) as failure_amount'),
 
                 // Revenue / GP (success only)
                 // COALESCE: vt.revenue / vt.gross_profit are nullable, so a group
                 // whose only success rows have NULL here makes SUM() return NULL ->
                 // insert into the NOT NULL revenue/gross_profit columns fails.
-                DB::raw('COALESCE(SUM(CASE WHEN '.$saleById.'
+                DB::raw('COALESCE(SUM(CASE WHEN '.$headerCounts.'
                               THEN vt.revenue ELSE 0 END), 0) as revenue'),
-                DB::raw('COALESCE(SUM(CASE WHEN '.$saleById.'
-                              THEN vt.gross_profit ELSE 0 END), 0) as gross_profit'),
+                DB::raw('COALESCE(SUM(CASE WHEN '.$headerCounts.'
+                              THEN CASE WHEN vt.is_multiple = true THEN vt.revenue ELSE vt.gross_profit END ELSE 0 END), 0) as gross_profit'),
 
                 // Online channel (success)
                 DB::raw('SUM(CASE WHEN dpo.id IS NOT NULL
-                                   AND ('.$saleById.')
+                                   AND ('.$headerCounts.')
                               THEN vt.amount ELSE 0 END) as online_success_amount'),
                 DB::raw('SUM(CASE WHEN dpo.id IS NOT NULL
                                    AND ('.$saleById.')
-                              THEN COALESCE(vt.qty,1) ELSE 0 END) as online_success_count'),
+                              THEN '.$units.' ELSE 0 END) as online_success_count'),
 
                 // Online channel (failure)
                 DB::raw('SUM(CASE WHEN dpo.id IS NOT NULL
-                                   AND '.$faultById.'
+                                   AND vt.is_multiple = false AND '.$faultById.'
                               THEN vt.amount ELSE 0 END) as online_failure_amount'),
                 DB::raw('SUM(CASE WHEN dpo.id IS NOT NULL
                                    AND '.$faultById.'
-                              THEN COALESCE(vt.qty,1) ELSE 0 END) as online_failure_count'),
+                              THEN '.$units.' ELSE 0 END) as online_failure_count'),
             )
             ->groupBy('date', 'v.id', 'vt.customer_id', DB::raw('COALESCE(vt.product_id, vc.product_id)'))
             ->get();
 
         // ── 2. Aggregate multiple transactions (item level) ───────────────────
+        $shares = BasketLineShare::query(fn ($q) => $q->whereBetween('bls_vt.transaction_datetime', [$dateFrom, $dateTo]));
+
         $multiRows = DB::table('vend_transactions as vt')
             ->join('vends as v', 'vt.vend_id', '=', 'v.id')
             ->join('vend_transaction_items as vti', 'vt.id', '=', 'vti.vend_transaction_id')
+            ->joinSub($shares, 'share', 'share.item_id', '=', 'vti.id')
             ->leftJoin('vend_channels as vc', 'vti.vend_channel_id', '=', 'vc.id')
             ->leftJoin('delivery_platform_orders as dpo', 'vt.id', '=', 'dpo.vend_transaction_id')
             ->leftJoin('customers as c', 'vt.customer_id', '=', 'c.id')
@@ -169,7 +187,6 @@ class StoreVendProductRecords implements ShouldQueue
             ->where('vt.amount', '>', 0)
             ->where('vt.settlement_status', VendTransaction::SETTLEMENT_SETTLED) // audit M1-02, see above
             ->whereBetween('vt.transaction_datetime', [$dateFrom, $dateTo])
-            ->whereNotNull(DB::raw('COALESCE(vti.product_id, vc.product_id)'))
             ->select(
                 DB::raw('COALESCE(vti.product_id, vc.product_id) as product_id'),
                 'v.id as vend_id',
@@ -185,9 +202,9 @@ class StoreVendProductRecords implements ShouldQueue
                 DB::raw('MONTHNAME(vt.transaction_datetime) as monthname'),
                 DB::raw('YEAR(vt.transaction_datetime) as year'),
 
-                // Item-level success: vti error code is a DispenseVerdict sale code or null
-                DB::raw('SUM(CASE WHEN '.$itemSale.'
-                              THEN COALESCE(vti.unit_price_amount,0) ELSE 0 END) as total_amount'),
+                // The line's share of the header, failed lines included: the basket was paid
+                // in full. Units below still split by the line's own code.
+                DB::raw('SUM(share.amount_share) as total_amount'),
                 DB::raw('SUM(CASE WHEN '.$itemSale.'
                               THEN 1 ELSE 0 END) as total_count'),
                 DB::raw('COUNT(vti.id) as all_total_count'),
@@ -197,27 +214,21 @@ class StoreVendProductRecords implements ShouldQueue
                               THEN 1 ELSE 0 END) as error_count'),
                 DB::raw('SUM(CASE WHEN NOT ('.$itemSale.')
                               THEN 1 ELSE 0 END) as failure_count'),
-                DB::raw('SUM(CASE WHEN NOT ('.$itemSale.')
-                              THEN COALESCE(vti.unit_price_amount,0) ELSE 0 END) as failure_amount'),
+                // Never a failure amount: that money is in total_amount (as in vend_records).
+                DB::raw('0 as failure_amount'),
 
-                // Revenue uses unit_price_amount; GP = price − cost (unit_cost stored in cents, same unit as unit_price_amount)
-                DB::raw('SUM(CASE WHEN '.$itemSale.'
-                              THEN COALESCE(vti.unit_price_amount,0) ELSE 0 END) as revenue'),
-                DB::raw('SUM(CASE WHEN '.$itemSale.'
-                              THEN COALESCE(vti.unit_price_amount,0) - COALESCE(vti.unit_cost,0) ELSE 0 END) as gross_profit'),
+                // Same cost rule as vend_records: a failed line is still in the machine, no cost.
+                DB::raw('SUM(share.revenue_share) as revenue'),
+                DB::raw('SUM(share.revenue_share - '.DispenseVerdict::sqlSoldItemCost('vti').') as gross_profit'),
 
                 // Online channel (success)
-                DB::raw('SUM(CASE WHEN dpo.id IS NOT NULL
-                                   AND ('.$itemSale.')
-                              THEN COALESCE(vti.unit_price_amount,0) ELSE 0 END) as online_success_amount'),
+                DB::raw('SUM(CASE WHEN dpo.id IS NOT NULL THEN share.amount_share ELSE 0 END) as online_success_amount'),
                 DB::raw('SUM(CASE WHEN dpo.id IS NOT NULL
                                    AND ('.$itemSale.')
                               THEN 1 ELSE 0 END) as online_success_count'),
 
                 // Online channel (failure)
-                DB::raw('SUM(CASE WHEN dpo.id IS NOT NULL
-                                   AND NOT ('.$itemSale.')
-                              THEN COALESCE(vti.unit_price_amount,0) ELSE 0 END) as online_failure_amount'),
+                DB::raw('0 as online_failure_amount'),
                 DB::raw('SUM(CASE WHEN dpo.id IS NOT NULL
                                    AND NOT ('.$itemSale.')
                               THEN 1 ELSE 0 END) as online_failure_count'),
@@ -230,11 +241,6 @@ class StoreVendProductRecords implements ShouldQueue
         $merged = [];
 
         foreach ($singleRows->merge($multiRows) as $row) {
-            // Skip rows with no product resolved
-            if (empty($row->product_id)) {
-                continue;
-            }
-
             $key = "{$row->product_id}_{$row->vend_id}_{$row->customer_id}_{$row->date}";
 
             if (! isset($merged[$key])) {
@@ -254,10 +260,20 @@ class StoreVendProductRecords implements ShouldQueue
         // carried a refunded sale each). Drop every existing row in the range whose key is
         // not in $merged, inside the same transaction as the upserts so a reader never sees
         // a half-written day.
+        // A NULL product_id or customer_id escapes the unique key, so a second row for the same
+        // key (two rebuilds at once) is dropped here too.
+        $seen = [];
         $staleIds = DB::table('vend_product_records')
             ->whereBetween('date', [$dateFrom->toDateString(), $dateTo->toDateString()])
+            ->orderBy('id')
             ->get(['id', 'vend_id', 'customer_id', 'product_id', 'date'])
-            ->reject(fn ($r) => isset($merged["{$r->product_id}_{$r->vend_id}_{$r->customer_id}_{$r->date}"]))
+            ->reject(function ($r) use ($merged, &$seen) {
+                $key = "{$r->product_id}_{$r->vend_id}_{$r->customer_id}_{$r->date}";
+                $keep = isset($merged[$key]) && ! isset($seen[$key]);
+                $seen[$key] = true;
+
+                return $keep;
+            })
             ->pluck('id')
             ->all();
 
@@ -266,7 +282,7 @@ class StoreVendProductRecords implements ShouldQueue
         }
 
         // ── 4. Bulk-fetch product metadata (name, code, categories) ───────────
-        $productIds = array_unique(array_column($merged, 'product_id')) ?: [0];
+        $productIds = array_unique(array_filter(array_column($merged, 'product_id'))) ?: [0];
 
         $products = DB::table('products as p')
             ->leftJoin('categories as cat', 'p.category_id', '=', 'cat.id')
@@ -323,7 +339,7 @@ class StoreVendProductRecords implements ShouldQueue
     {
         foreach ($merged as $row) {
             $productId = $row['product_id'];
-            $product = $products->get($productId);
+            $product = $productId ? $products->get($productId) : null; // NULL = no product mapped
 
             VendProductRecord::updateOrCreate(
                 [

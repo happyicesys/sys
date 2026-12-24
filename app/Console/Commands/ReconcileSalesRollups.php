@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Reconcile the two sales rollups against their single source of truth.
+ * Reconcile the sales rollups against their single source of truth.
  *
  * `vend_records` (built by StoreVendsRecord) and `gp_metrics` (built by
  * GpMetricsAggregator) are deterministic daily aggregates of `vend_transactions`.
@@ -47,6 +47,10 @@ use Illuminate\Support\Facades\Log;
  *                  exact buildRawQuery() the nightly job stores). That second pass
  *                  uses the identical formula, so multi-basket cent-rounding can
  *                  never masquerade as drift and trigger an endless heal loop.
+ *
+ *   full tally   : `vend_product_records` sales, and the revenue (without GST) of all three
+ *                  rollups, against the same transactions (2026-12-24). Healed only from
+ *                  config('sales.full_tally_from') on; an earlier day is listed, not touched.
  */
 class ReconcileSalesRollups extends Command
 {
@@ -55,6 +59,7 @@ class ReconcileSalesRollups extends Command
         {--to= : End date YYYY-MM-DD (defaults to yesterday)}
         {--days=14 : Trailing days to scan when --from/--to are not supplied}
         {--tolerance=0 : Cents of allowed difference per day before a day counts as drifted}
+        {--revenue-tolerance=50 : Cents of revenue (without GST) a day may differ before it counts}
         {--gp-precheck=50 : Cents the cheap gp pre-check may differ before the exact re-check runs (absorbs multi-basket rounding; perf guard only)}
         {--dry-run : Report drifted days only; do not dispatch any rebuilds}
         {--skip-cascade : Heal only the base rollups; skip the totals-JSON + Site Summary refresh}
@@ -62,7 +67,7 @@ class ReconcileSalesRollups extends Command
         {--queue=low : Queue used for dispatched rebuild jobs}
         {--dirty : Heal the days recorded by DirtyDayRegistry (late TRADEs, orphan rows) unconditionally, then clear them}';
 
-    protected $description = 'Verify vend_records and gp_metrics tally to vend_transactions per day, and auto-heal drifted days.';
+    protected $description = 'Verify vend_records, gp_metrics and vend_product_records tally to vend_transactions per day, and auto-heal drifted days.';
 
     public function handle(): int
     {
@@ -95,6 +100,16 @@ class ReconcileSalesRollups extends Command
         $vrStored = $this->storedVendRecordsMap($start, $end);
         $gpControl = $this->controlGpMetricsMap($start, $end);
         $gpStored = $this->storedGpMetricsMap($start, $end);
+        $vprStored = $this->storedMap('vend_product_records', 'date', 'total_amount', $start, $end);
+        $revenueStored = [
+            'vend_records' => $this->storedMap('vend_records', 'date', 'revenue', $start, $end),
+            'gp_metrics' => $this->storedMap('gp_metrics', 'txn_date', 'revenue_cents', $start, $end),
+            'vend_product_records' => $this->storedMap('vend_product_records', 'date', 'revenue', $start, $end),
+        ];
+        $revenueTolerance = max(0, (int) $this->option('revenue-tolerance'));
+        $fullTallyFrom = (string) config('sales.full_tally_from');
+        $fullHealDays = [];
+        $listedDays = [];
 
         $rows = [];
         $vrHealDays = [];
@@ -104,7 +119,7 @@ class ReconcileSalesRollups extends Command
             $d = $day->toDateString();
 
             // ---- vend_records: exact replica control, no rounding ----
-            $vrc = $vrControl[$d] ?? 0;
+            $vrc = $vrControl[$d]['amount'] ?? 0;
             $vrs = $vrStored[$d] ?? 0;
             if (abs($vrc - $vrs) > $tolerance) {
                 $vrHealDays[] = $d;
@@ -122,6 +137,24 @@ class ReconcileSalesRollups extends Command
                     $rows[] = ['gp_metrics', $d, $this->money($gpf), $this->money($gps), $this->signed($gpf - $gps)];
                 }
             }
+
+            // ---- full tally: product records' sales, and everyone's revenue ----
+            $off = [];
+            $vprs = $vprStored[$d] ?? 0;
+            if (abs($vrc - $vprs) > $tolerance) {
+                $off[] = ['vend_product_records', $d, $this->money($vrc), $this->money($vprs), $this->signed($vrc - $vprs)];
+            }
+            $revenue = $vrControl[$d]['revenue'] ?? 0;
+            foreach ($revenueStored as $table => $map) {
+                $stored = $map[$d] ?? 0;
+                if (abs($revenue - $stored) > $revenueTolerance) {
+                    $off[] = [$table.' (revenue)', $d, $this->money($revenue), $this->money($stored), $this->signed($revenue - $stored)];
+                }
+            }
+            if ($off) {
+                array_push($rows, ...$off);
+                $d >= $fullTallyFrom ? $fullHealDays[] = $d : $listedDays[] = $d;
+            }
         }
 
         if (empty($rows)) {
@@ -131,7 +164,11 @@ class ReconcileSalesRollups extends Command
         }
 
         $this->table(['Rollup', 'Date', 'Transactions ($)', 'Stored ($)', 'Diff ($)'], $rows);
-        $this->warn(sprintf('Drifted: %d vend_records day(s), %d gp_metrics day(s).', count($vrHealDays), count($gpHealDays)));
+        $this->warn(sprintf('Drifted: %d vend_records day(s), %d gp_metrics day(s), %d day(s) in the full tally.',
+            count($vrHealDays), count($gpHealDays), count($fullHealDays) + count($listedDays)));
+        if ($listedDays) {
+            $this->line(sprintf('%d day(s) before %s are listed only: the full tally never rebuilds them by itself.', count($listedDays), $fullTallyFrom));
+        }
 
         if ($dryRun) {
             $this->line('Dry-run: no rebuilds dispatched. Re-run without --dry-run to heal.');
@@ -142,7 +179,10 @@ class ReconcileSalesRollups extends Command
         // Heal the three day-level rollups in lockstep for every drifted day, so
         // every report that reads them (Dashboard, Sales Report, Ops Performance,
         // product report) stays consistent. All idempotent; all on the low queue.
-        $healDays = array_values(array_unique(array_merge($vrHealDays, $gpHealDays)));
+        $healDays = array_values(array_unique(array_merge($vrHealDays, $gpHealDays, $fullHealDays)));
+        if (! $healDays) {
+            return self::SUCCESS;
+        }
         app(RollupRebuilder::class)->dispatchDays($healDays, $queue, $chunk);
 
         $this->info(sprintf(
@@ -309,7 +349,7 @@ class ReconcileSalesRollups extends Command
      * joined to vends (orphan-vend rows are excluded by the builder too). One
      * grouped, index-ranged scan; bypasses model global scopes (no auth in console).
      *
-     * @return array<string,int> ['Y-m-d' => cents]
+     * @return array<string,array{amount:int,revenue:int}> ['Y-m-d' => cents]
      */
     private function controlVendRecordsMap(Carbon $start, Carbon $end): array
     {
@@ -325,9 +365,21 @@ class ReconcileSalesRollups extends Command
                     ->orWhereIn('vce.code', DispenseVerdict::SALE_CODES);
             })
             ->groupBy(DB::raw('DATE(vt.transaction_datetime)'))
-            ->selectRaw('DATE(vt.transaction_datetime) as d, SUM(vt.amount) as c')
+            ->selectRaw('DATE(vt.transaction_datetime) as d, SUM(vt.amount) as c, SUM(COALESCE(vt.revenue, 0)) as r')
+            ->get()
+            ->mapWithKeys(fn ($row) => [$row->d => ['amount' => (int) $row->c, 'revenue' => (int) round((float) $row->r)]])
+            ->all();
+    }
+
+    /** @return array<string,int> ['Y-m-d' => cents] one stored figure per day */
+    private function storedMap(string $table, string $dateColumn, string $column, Carbon $start, Carbon $end): array
+    {
+        return DB::table($table)
+            ->whereBetween($dateColumn, [$start->toDateString(), $end->toDateString()])
+            ->groupBy(DB::raw("DATE({$dateColumn})"))
+            ->selectRaw("DATE({$dateColumn}) as d, SUM({$column}) as c")
             ->pluck('c', 'd')
-            ->map(fn ($v) => (int) $v)
+            ->map(fn ($v) => (int) round((float) $v))
             ->all();
     }
 

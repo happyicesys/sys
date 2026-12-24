@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\GpMetric;
 use App\Support\DispenseVerdict;
+use App\Support\Sales\BasketLineShare;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
@@ -38,9 +39,11 @@ class GpMetricsAggregator
 
         $singleAmountExpression = 'COALESCE(vend_transactions.amount, 0)';
         $singleRevenueExpression = 'COALESCE(vend_transactions.revenue, vend_transactions.amount, 0)';
-        $singleUnitCostExpression = 'COALESCE(vend_transactions.unit_cost, 0)';
+        $singleUnitCostExpression = '(CASE WHEN vend_transactions.is_multiple = 1 THEN 0 ELSE COALESCE(vend_transactions.unit_cost, 0) END)';
         $singleGrossProfitExpression = '('.$singleRevenueExpression.' - '.$singleUnitCostExpression.')';
-        $singleCountExpression = 'COALESCE(vend_transactions.qty, 1)';
+        // This leg also takes a basket with no item rows: its money counts like in vend_records, none of its units.
+        $singleCountExpression = '(CASE WHEN vend_transactions.is_multiple = 1 THEN 0 ELSE COALESCE(vend_transactions.qty, 1) END)';
+        $headerCounts = '(vend_transactions.is_multiple = 1 OR '.$saleById.')';
 
         $single = DB::table('vend_transactions')
             ->leftJoin('vends', 'vend_transactions.vend_id', '=', 'vends.id')
@@ -89,11 +92,11 @@ class GpMetricsAggregator
             ->selectRaw('SUM(CASE WHEN '.DispenseVerdict::sqlFaultById('vend_transactions.vend_channel_error_id', 'vend_channel_errors.code')." THEN {$singleCountExpression} ELSE 0 END) as error_count")
             ->selectRaw('SUM(CASE WHEN '.DispenseVerdict::sqlFaultById('vend_transactions.vend_channel_error_id', 'vend_channel_errors.code', [4, 5])." THEN {$singleCountExpression} ELSE 0 END) as error_count_no_4_5")
             ->selectRaw("SUM(CASE WHEN vend_transactions.vend_channel_error_id IS NOT NULL AND vend_channel_errors.code IN (4, 5) THEN {$singleCountExpression} ELSE 0 END) as error_count_4_5")
-            ->selectRaw('SUM(CASE WHEN '.$saleById." THEN $singleAmountExpression ELSE 0 END) as amount_cents")
-            ->selectRaw('SUM(CASE WHEN '.$saleById." THEN $singleAmountExpression ELSE 0 END) as txn_amount_cents")
-            ->selectRaw('SUM(CASE WHEN '.$saleById." THEN ($singleRevenueExpression) ELSE 0 END) as revenue_cents")
-            ->selectRaw('SUM(CASE WHEN '.$saleById." THEN ($singleGrossProfitExpression) ELSE 0 END) as gross_profit_cents")
-            ->selectRaw('SUM('.$singleUnitCostExpression.') as unit_cost_cents')
+            ->selectRaw('SUM(CASE WHEN '.$headerCounts." THEN $singleAmountExpression ELSE 0 END) as amount_cents")
+            ->selectRaw('SUM(CASE WHEN '.$headerCounts." THEN $singleAmountExpression ELSE 0 END) as txn_amount_cents")
+            ->selectRaw('SUM(CASE WHEN '.$headerCounts." THEN ($singleRevenueExpression) ELSE 0 END) as revenue_cents")
+            ->selectRaw('SUM(CASE WHEN '.$headerCounts." THEN ($singleGrossProfitExpression) ELSE 0 END) as gross_profit_cents")
+            ->selectRaw('SUM(CASE WHEN '.$saleById." THEN $singleUnitCostExpression ELSE 0 END) as unit_cost_cents")
             ->groupBy([
                 DB::raw($transactionDateExpression),
                 'vend_transactions.operator_id',
@@ -110,40 +113,18 @@ class GpMetricsAggregator
                 DB::raw('CASE WHEN customers.id IS NULL THEN 0 ELSE 1 END'),
             ]);
 
-        $multiAmountExpression = 'COALESCE(vend_transaction_items.unit_price_amount, 0)';
-        $multiRevenueExpression = 'ROUND(COALESCE(vend_transaction_items.unit_price_amount, 0) / (1 + COALESCE(vend_transactions.gst_vat_rate, 0) / 100))';
-        // 2026-08-17: date-scoped via vend_transactions. Without the join this
-        // grouped EVERY row of vend_transaction_items (~309k) on every execution —
-        // and it is materialised once per run of both the nightly builder and the
-        // live Sales Report read. The filter is on the TRANSACTION, not the item, so
-        // every item of an in-range transaction is still counted and item_sum /
-        // zero_count / total_count keep their per-basket meaning. Rows this drops
-        // could never be consumed anyway: the outer query joins vti_sum on
-        // vend_transactions.id, and those transactions are already date-filtered.
-        $multiSub = DB::table('vend_transaction_items as vti')
-            ->join('vend_transactions', 'vend_transactions.id', '=', 'vti.vend_transaction_id')
-            ->where(function ($query) use ($applyDateRange) {
-                $applyDateRange($query);
-            })
-            ->select(
-                'vti.vend_transaction_id',
-                DB::raw('SUM(vti.unit_price_amount) as item_sum'),
-                DB::raw('COUNT(CASE WHEN vti.unit_price_amount = 0 THEN 1 END) as zero_count'),
-                DB::raw('COUNT(*) as total_count')
-            )
-            ->groupBy('vti.vend_transaction_id');
+        // Each line's share of what the basket was charged, in whole cents: the same split as vend_product_records,
+        // so the products of a day add up to its sales exactly (2026-12-24; revenue used to be split evenly).
+        $shares = BasketLineShare::query(fn ($q) => $q->where(fn ($range) => $applyDateRange($range, 'bls_vt')));
 
-        $adjustedAmountExpr = 'vend_transaction_items.unit_price_amount + (CASE
-            WHEN vti_sum.zero_count > 0 AND vend_transaction_items.unit_price_amount = 0 THEN (vend_transactions.amount - vti_sum.item_sum) / vti_sum.zero_count
-            WHEN vti_sum.zero_count = 0 THEN (vend_transactions.amount - vti_sum.item_sum) / vti_sum.total_count
-            ELSE 0 END)';
-
-        $adjustedRevenueExpr = 'COALESCE(vend_transactions.revenue, vend_transactions.amount, 0) / NULLIF(vti_sum.total_count, 0)';
+        // A failed item stayed in the machine: its money was kept, its cost was not spent. Same rule as
+        // StoreVendsRecord, StoreVendProductRecords and SyncVendTransactionTotalsJson (2026-12-24).
+        $soldItemCostExpr = DispenseVerdict::sqlSoldItemCost('vend_transaction_items');
 
         // Per-(transaction, product) item count — used to attribute the full transaction amount
         // exactly once per transaction per product, regardless of how many items of that product
         // are in the basket. This ensures txn_amount_cents matches the transaction page totals.
-        // Date-scoped for the same reason as $multiSub above — see that comment.
+        // Date-scoped via vend_transactions: without it this grouped every item row on each run.
         $productCountSub = DB::table('vend_transaction_items as pc_vti')
             ->join('vend_transactions as pc_vt', 'pc_vt.id', '=', 'pc_vti.vend_transaction_id')
             ->leftJoin('vend_channels as pc_vc', 'pc_vc.id', '=', 'pc_vti.vend_channel_id')
@@ -159,7 +140,7 @@ class GpMetricsAggregator
 
         $multi = DB::table('vend_transaction_items')
             ->join('vend_transactions', 'vend_transaction_items.vend_transaction_id', '=', 'vend_transactions.id')
-            ->leftJoinSub($multiSub, 'vti_sum', 'vend_transactions.id', '=', 'vti_sum.vend_transaction_id')
+            ->joinSub($shares, 'share', 'share.item_id', '=', 'vend_transaction_items.id')
             ->leftJoin('vend_channels', 'vend_transaction_items.vend_channel_id', '=', 'vend_channels.id')
             ->leftJoinSub($productCountSub, 'pcs_count', function ($join) {
                 $join->on('pcs_count.vend_transaction_id', '=', 'vend_transactions.id')
@@ -206,13 +187,13 @@ class GpMetricsAggregator
             ->selectRaw('SUM(CASE WHEN '.DispenseVerdict::sqlFault('vend_transaction_items.vend_channel_error_code').' THEN 1 ELSE 0 END) as error_count')
             ->selectRaw('SUM(CASE WHEN '.DispenseVerdict::sqlFault('vend_transaction_items.vend_channel_error_code', [4, 5]).' THEN 1 ELSE 0 END) as error_count_no_4_5')
             ->selectRaw('SUM(CASE WHEN vend_transaction_items.vend_channel_error_code IN (4, 5) THEN 1 ELSE 0 END) as error_count_4_5')
-            ->selectRaw("SUM($adjustedAmountExpr) as amount_cents")
+            ->selectRaw('SUM(share.amount_share) as amount_cents')
             // txn_amount_cents: full transaction amount counted exactly once per transaction per product.
             // Dividing vend_transactions.amount by the number of same-product items in each transaction,
             // then summing, attributes the full basket total once per transaction — matching the
             // transaction page which also sums vend_transactions.amount per matching transaction.
             ->selectRaw('ROUND(SUM(vend_transactions.amount / NULLIF(pcs_count.product_item_count, 0))) as txn_amount_cents')
-            ->selectRaw("SUM($adjustedRevenueExpr) as revenue_cents")
+            ->selectRaw('SUM(share.revenue_share) as revenue_cents')
             // vend_transaction_items.unit_cost is already stored in CENTS:
             // VendTransactionService writes it as $unitCost->cost * 100, where
             // $unitCost->cost goes through the UnitCost accessor (DB cents → /100
@@ -220,8 +201,8 @@ class GpMetricsAggregator
             // by 100 again here was over-deducting cost by 100× for every
             // multi-basket item, which is what produced the wildly negative
             // gross profits seen on multi-item-heavy customers (Zoo, etc.).
-            ->selectRaw("SUM($adjustedRevenueExpr - COALESCE(vend_transaction_items.unit_cost, 0)) as gross_profit_cents")
-            ->selectRaw('SUM(COALESCE(vend_transaction_items.unit_cost, 0)) as unit_cost_cents')
+            ->selectRaw("SUM(share.revenue_share - $soldItemCostExpr) as gross_profit_cents")
+            ->selectRaw("SUM($soldItemCostExpr) as unit_cost_cents")
             ->groupBy([
                 DB::raw($transactionDateExpression),
                 'vend_transactions.operator_id',

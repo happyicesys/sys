@@ -764,6 +764,8 @@ Route::middleware(['auth', 'cors'])->group(function () {
             ->middleware('can:read reports-gp');
         Route::get('/gp/product', [ReportController::class, 'indexGpProduct'])
             ->middleware('can:read reports-gp');
+        Route::get('/gp/missing-cost', [ReportController::class, 'gpMissingCost'])
+            ->middleware('can:read reports-gp');
         Route::get('/sales-performance/product', [ReportController::class, 'indexSalesPerformanceProduct'])
             ->middleware('can:read reports-gp');
         Route::get('/gp/category', [ReportController::class, 'indexGpCategory'])
