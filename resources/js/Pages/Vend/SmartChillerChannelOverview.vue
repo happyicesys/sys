@@ -151,7 +151,7 @@
             </div>
 
             <div class="flex justify-end">
-              <Button class="bg-sky-700 hover:bg-sky-800 text-white flex items-center justify-center space-x-1 w-full sm:w-auto" :disabled="pulling" @click.prevent="pull">
+              <Button v-if="canPull" class="bg-sky-700 hover:bg-sky-800 text-white flex items-center justify-center space-x-1 w-full sm:w-auto" :disabled="pulling" @click.prevent="pull">
                 <ArrowPathIcon class="w-4 h-4" :class="pulling ? 'animate-spin' : ''" />
                 <span>{{ pulling ? $t('Pulling…') : $t('Pull from CityBox') }}</span>
               </Button>
@@ -169,7 +169,7 @@ import MachineIdLink from '@/Components/MachineIdLink.vue'
 import Button from '@/Components/Button.vue'
 import Modal from '@/Components/Modal.vue'
 import { ArrowPathIcon } from '@heroicons/vue/20/solid'
-import { router } from '@inertiajs/vue3'
+import { router, usePage } from '@inertiajs/vue3'
 import axios from 'axios'
 import { computed, onMounted, ref } from 'vue'
 import { useToast } from 'vue-toastification'
@@ -180,6 +180,8 @@ const props = defineProps({ vend: Object, showModal: Boolean })
 // the settings/ops pages pass a plain model. Accept both.
 const vendId = computed(() => props.vend?.vend_id ?? props.vend?.id)
 const emit = defineEmits(['modalClose'])
+// Same permission the server asks for (routes/web.php).
+const canPull = (usePage().props.auth?.permissions || []).includes('update operations')
 const toast = useToast()
 const loading = ref(true)
 const loadError = ref(null)

@@ -17,7 +17,7 @@ class TelcoDescFieldTest extends TestCase
 
     public function test_create_stores_desc(): void
     {
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->telcoAdmin())
             ->post('/telcos/create', [
                 'name' => 'Singtel (IMSI)',
                 'desc' => "CAT-M plan\n200MB monthly",
@@ -32,7 +32,7 @@ class TelcoDescFieldTest extends TestCase
 
     public function test_create_allows_empty_desc(): void
     {
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->telcoAdmin())
             ->post('/telcos/create', ['name' => 'M1', 'desc' => null])
             ->assertRedirect(route('telcos'));
 
@@ -43,7 +43,7 @@ class TelcoDescFieldTest extends TestCase
     {
         $telco = Telco::create(['name' => 'Starhub (ICCID)']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->telcoAdmin())
             ->post("/telcos/{$telco->id}/update", [
                 'name' => 'Starhub (ICCID)',
                 'desc' => 'Legacy fleet SIMs',
@@ -57,12 +57,23 @@ class TelcoDescFieldTest extends TestCase
     {
         Telco::create(['name' => 'Redone', 'desc' => 'MY machines']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->telcoAdmin())
             ->get('/telcos')
             ->assertInertia(fn ($page) => $page
                 ->component('Telco/Index')
                 ->where('telcos.data.0.name', 'Redone')
                 ->where('telcos.data.0.desc', 'MY machines')
             );
+    }
+
+    /** Changing a telco needs the Telco menu's own permission (audit 2026-12-24). */
+    private function telcoAdmin(): User
+    {
+        $user = User::factory()->create();
+        foreach (['create telcos', 'update telcos', 'delete telcos'] as $permission) {
+            $user->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate($permission, 'web'));
+        }
+
+        return $user;
     }
 }

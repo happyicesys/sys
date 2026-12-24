@@ -36,6 +36,7 @@ class ProductUnitCostDeleteTest extends TestCase
         parent::setUp();
         Model::reguard();
         Permission::findOrCreate('read products', 'web');
+        Permission::findOrCreate('update products', 'web');
 
         // HappyIce is unrestricted by id (1), and auto-increment does not
         // reset between tests, so pin it.
@@ -59,7 +60,7 @@ class ProductUnitCostDeleteTest extends TestCase
     private function userFor(Operator $operator): User
     {
         $user = User::factory()->create(['operator_id' => $operator->id]);
-        $user->givePermissionTo('read products');
+        $user->givePermissionTo(['read products', 'update products']);
 
         return $user;
     }

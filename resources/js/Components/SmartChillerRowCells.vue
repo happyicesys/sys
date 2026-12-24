@@ -281,7 +281,7 @@
 import { vendCodeLabel } from '@/utils/vendCode'
 import { signalBadgeClass, signalBars } from '@/constants/internetLink'
 import { computed, defineComponent, h } from 'vue'
-import { Link, router } from '@inertiajs/vue3'
+import { Link, router, usePage } from '@inertiajs/vue3'
 import { ArrowPathIcon, EllipsisHorizontalCircleIcon, LockOpenIcon } from '@heroicons/vue/20/solid'
 import { useToast } from 'vue-toastification'
 import { t } from '@/i18n'
@@ -494,6 +494,8 @@ const ActionButtons = defineComponent({
   props: { vend: Object, status: Object, machine: Object },
   setup: (p) => {
     let busy = false
+    // The server asks for the same permission (routes/web.php): no buttons for someone it would refuse.
+    const allowed = (usePage().props.auth?.permissions || []).includes('update operations')
     const id = () => p.vend.vend_id ?? p.vend.id
     const openDoor = () => {
       if (!confirm(t('Open chiller :machine (:device) for restocking now?', { machine: vendCodeLabel(p.vend), device: p.status.name || p.vend.citybox_equipment_id }))) return
@@ -515,6 +517,7 @@ const ActionButtons = defineComponent({
       })
     }
     return () => {
+      if (!allowed) return null
       const noLink = !p.vend.citybox_equipment_id
       const blocked = noLink || !p.vend.is_online || p.machine.doorBlocked
       const why = noLink ? t('Not linked to a CityBox device') : !p.vend.is_online ? t('Offline — CityBox cannot open the door') : p.machine.doorBlocked ? t('CityBox reports the machine is :state', { state: p.machine.stateLabel.toLowerCase() }) : t('Unlock the cabinet for restocking (ops open)')

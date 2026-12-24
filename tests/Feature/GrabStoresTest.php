@@ -53,11 +53,11 @@ class GrabStoresTest extends TestCase
             return str_ends_with($request->url(), '/merchant/pause') ? Http::response(null, 204) : Http::response([], 200);
         });
 
-        foreach (['read delivery-platform-vends', 'update delivery-platform-vends', 'read delivery-product-mappings'] as $permission) {
+        foreach (['read delivery-platform-vends', 'update delivery-platform-vends', 'read delivery-product-mappings', 'update delivery-platform-product-mappings', 'delete delivery-platform-product-mappings'] as $permission) {
             Permission::findOrCreate($permission, 'web');
         }
         $this->user = User::factory()->create(['operator_id' => $this->grabMapping->operator_id]);
-        $this->user->givePermissionTo(['read delivery-platform-vends', 'update delivery-platform-vends']);
+        $this->user->givePermissionTo(['read delivery-platform-vends', 'update delivery-platform-vends', 'update delivery-platform-product-mappings', 'delete delivery-platform-product-mappings']);
     }
 
     private function service(): GrabStoreService

@@ -83,6 +83,23 @@ class RouteServiceProvider extends ServiceProvider
             return Limit::perMinute(120)->by('device-card:'.$request->route('code'));
         });
 
+        // Voucher and staff-card checks from a machine: guessing codes at speed is what this stops. Per machine
+        // for the real board, and a wide per-address limit because many boards share one SIM operator address
+        // and the machine code is the caller's own word.
+        RateLimiter::for('machine-code-check', function (Request $request) {
+            return [
+                Limit::perMinute(30)->by('machine-code:'.(string) (is_scalar($request->input('vend_code')) ? $request->input('vend_code') : '').'|'.$request->ip()),
+                Limit::perMinute(300)->by('machine-code-ip:'.$request->ip()),
+            ];
+        });
+
+        RateLimiter::for('machine-log-upload', function (Request $request) {
+            return [
+                Limit::perMinute(6)->by('machine-log:'.$request->route('id')),
+                Limit::perMinute(30)->by('machine-log-ip:'.$request->ip()),
+            ];
+        });
+
         // A driver keying a Grab order number in at the machine: per MACHINE (Vid), for the same NAT reason.
         // A real driver tries a few times; 30 a minute stops someone working through order numbers at one
         // machine to collect another customer's order (audit 2026-11-07 GRAB-01).

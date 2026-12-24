@@ -95,6 +95,8 @@ class CustomerController extends Controller
         // that cannot open either page.
         $this->middleware(['permission:update customers|read vend-customers'])->only(['updateNotes', 'updateOpsNote']);
         $this->middleware(['permission:delete customers'])->only('delete');
+        // Buttons of the Summary page, which itself needs this permission.
+        $this->middleware(['permission:admin-access customers'])->only(['sendPerformanceReport', 'batchPerformanceReportContent']);
 
         $this->historyService = $historyService;
         $this->vendPricingSourceService = $vendPricingSourceService;

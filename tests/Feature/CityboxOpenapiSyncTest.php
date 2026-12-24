@@ -229,6 +229,7 @@ class CityboxOpenapiSyncTest extends TestCase
     public function test_open_door_route_is_403_for_non_chiller_and_works_for_chiller(): void
     {
         $user = User::factory()->create();
+        $user->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('update operations', 'web'));
         $vm = Vend::create(['code' => 9102, 'machine_type' => Vend::MACHINE_TYPE_VENDING_MACHINE, 'is_active' => 1]);
         $chiller = $this->chiller('ICB26F9FUPE7');
         $this->fakeApi([], [], [

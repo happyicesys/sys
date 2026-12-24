@@ -230,29 +230,6 @@ class VoucherController extends Controller
         if (is_array($code)) {
             $codeArr = $code;
         } else {
-            if ($code == 'freecornetto') {
-                return response([
-                    'status_code' => 200,
-                    'message' => 'Voucher successfully redeemed',
-                    'voucher' => [
-                        'id' => 30,
-                        'code' => 'freecornetto',
-                        'type' => 'item',
-                        'channels' => ['14', '15', '16', '22'],
-                        'date_from' => Carbon::today()->subDays(5)->format('Y-m-d'),
-                        'date_to' => Carbon::today()->addDays(1)->format('Y-m-d'),
-                        'name' => 'Free Cornetto with order over $10',
-                        'desc' => '',
-                        'status' => 'active',
-                        'min_value' => 1000,
-                        'max_promo_value' => null,
-                        'qty' => 1,
-                        'value' => null,
-                        'matrix' => [],
-                    ],
-                ], 200);
-            }
-
             $codeArr = [$code];
         }
 

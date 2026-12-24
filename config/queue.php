@@ -66,7 +66,9 @@ return [
             'driver' => 'redis',
             'connection' => 'default',
             'queue' => env('REDIS_QUEUE', 'default'),
-            'retry_after' => 90,
+            // Longer than the longest job (CSV export chunk, 1800 s): at 90 s a job still running was handed to a
+            // second worker, which ran it twice or marked it failed.
+            'retry_after' => 1860,
             'block_for' => null,
             'after_commit' => false,
         ],
@@ -81,7 +83,8 @@ return [
             'driver' => 'redis',
             'connection' => 'default',
             'queue' => 'high',
-            'retry_after' => 90,
+            // Sales and dispense jobs: retried sooner after a crash, still past the longest one (300 s).
+            'retry_after' => 360,
             'block_for' => 5,
             'after_commit' => false,
         ],

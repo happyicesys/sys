@@ -195,7 +195,7 @@ return [
             'maxJobs' => 0,
             'memory' => 128,
             'tries' => 1,
-            'timeout' => 1200,
+            'timeout' => 330,
             'nice' => 0,
         ],
         // Dedicated supervisor for low-priority batch jobs (e.g. DetectTempTrends).

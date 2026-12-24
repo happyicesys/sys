@@ -119,7 +119,8 @@ Route::get('/', function () {
     // ]);
 });
 
-Route::post('/SetPara2', [VendDataController::class, 'create']);
+// Machine messages: no session, cookie or page data (each call used to write a session).
+Route::post('/SetPara2', [VendDataController::class, 'create'])->withoutMiddleware('web');
 
 // Device-facing Smart-Freezer APK OTA manifest (unauthenticated for v1, parity with
 // the /menu endpoint; on-device sha256 + signer pinning is the real control). GET only.
@@ -174,7 +175,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
     // Data Management → Card Terminal Company (the supplier list: Nayax, Nets,
     // Nets-Auresys, PAX, MLS, HID). Renamed from "Card Terminals" 2026-09-05;
     // the URL is left alone so bookmarks and the ?id= deep links still work.
-    Route::prefix('card-terminals')->group(function () {
+    Route::prefix('card-terminals')->middleware('gate.writes:card-terminals')->group(function () {
         Route::get('/', [CardTerminalController::class, 'index'])->name('card-terminals');
         Route::post('/create', [CardTerminalController::class, 'create']);
         Route::post('/{id}/update', [CardTerminalController::class, 'update']);
@@ -191,7 +192,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::delete('/{id}', [CardTerminalUnitController::class, 'delete']);
     });
 
-    Route::prefix('cashless-terminals')->group(function () {
+    Route::prefix('cashless-terminals')->middleware('gate.writes:cashless-terminals')->group(function () {
         Route::get('/', [CashlessTerminalController::class, 'index'])->name('cashless-terminals');
         Route::post('/store', [CashlessTerminalController::class, 'store']);
         Route::post('/{id}/update', [CashlessTerminalController::class, 'update']);
@@ -218,21 +219,21 @@ Route::middleware(['auth', 'cors'])->group(function () {
             ->middleware('can:delete campaigns');
     });
 
-    Route::prefix('categories')->group(function () {
+    Route::prefix('categories')->middleware('gate.writes:product-categories')->group(function () {
         Route::get('/', [CategoryController::class, 'index'])->name('categories');
         Route::post('/create', [CategoryController::class, 'create']);
         Route::post('/{id}/update', [CategoryController::class, 'update']);
         Route::delete('/{id}', [CategoryController::class, 'delete']);
     });
 
-    Route::prefix('category-groups')->group(function () {
+    Route::prefix('category-groups')->middleware('gate.writes:product-categories')->group(function () {
         Route::get('/', [CategoryGroupController::class, 'index'])->name('category-groups');
         Route::post('/create', [CategoryGroupController::class, 'create']);
         Route::post('/{id}/update', [CategoryGroupController::class, 'update']);
         Route::delete('/{id}', [CategoryGroupController::class, 'delete']);
     });
 
-    Route::prefix('countries')->group(function () {
+    Route::prefix('countries')->middleware('gate.writes:operators')->group(function () {
         Route::get('/', [CountryController::class, 'index'])->name('countries');
         Route::post('/create', [CountryController::class, 'create']);
         Route::post('/{id}/update', [CountryController::class, 'update']);
@@ -419,14 +420,14 @@ Route::middleware(['auth', 'cors'])->group(function () {
     // The old Grab Campaign pages kept ConnectVend's own campaign records; Grab Promotions
     // (2026-10-31) reads Grab instead. Old links land there.
     Route::redirect('/delivery-platform-campaigns', '/grab-promotions')->name('delivery-platform-campaigns');
-    Route::prefix('delivery-platform-orders')->group(function () {
+    Route::prefix('delivery-platform-orders')->middleware('gate.writes:delivery-platform-orders')->group(function () {
         Route::get('/', [DeliveryPlatformOrderController::class, 'index'])->name('delivery-platform-orders');
         Route::get('/excel', [DeliveryPlatformOrderController::class, 'exportExcel']);
         Route::get('/{id}/edit', [DeliveryPlatformOrderController::class, 'edit'])->name('delivery-platform-orders.edit');
         Route::post('/{id}/request-cancel-order', [DeliveryPlatformOrderController::class, 'requestCancelOrder']);
     });
 
-    Route::prefix('delivery-product-mappings')->group(function () {
+    Route::prefix('delivery-product-mappings')->middleware('gate.writes:delivery-platform-product-mappings')->group(function () {
         Route::get('/', [DeliveryProductMappingController::class, 'index'])->name('delivery-product-mappings');
         Route::get('/create', [DeliveryProductMappingController::class, 'create'])->name('delivery-product-mappings.create');
         Route::post('/{id}/bind-vend', [DeliveryProductMappingController::class, 'bindVend']);
@@ -443,7 +444,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::delete('/bulks/{deliveryProductMappingBulkID}', [DeliveryProductMappingController::class, 'deleteDeliveryProductMappingBulk']);
     });
 
-    Route::prefix('delivery-product-mapping-items')->group(function () {
+    Route::prefix('delivery-product-mapping-items')->middleware('gate.writes:delivery-platform-product-mappings')->group(function () {
         Route::delete('/{id}', [DeliveryProductMappingController::class, 'deleteDeliveryProductMappingItem']);
         Route::post('/delivery-product-mapping/{id}/store', [DeliveryProductMappingController::class, 'storeDeliveryProductMappingItem']);
         Route::post('/{id}/update', [DeliveryProductMappingController::class, 'updateDeliveryProductMappingItem']);
@@ -534,26 +535,26 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::post('/operator/{id}/store', [OperatorController::class, 'storeDeliveryPlatformOperator']);
     });
 
-    Route::prefix('keys')->group(function () {
+    Route::prefix('keys')->middleware('gate.writes:keys')->group(function () {
         Route::get('/', [KeyController::class, 'index'])->name('keys');
         Route::post('/store', [KeyController::class, 'store']);
         Route::post('/{id}/update', [KeyController::class, 'update']);
         Route::delete('/{id}', [KeyController::class, 'delete']);
     });
 
-    Route::prefix('vend-criterias')->group(function () {
+    Route::prefix('vend-criterias')->middleware('gate.writes:product-categories')->group(function () {
         Route::get('/', [VendCriteriaController::class, 'index'])->name('vend-criterias');
         Route::post('/{id}/update', [VendCriteriaController::class, 'update']);
     });
 
-    Route::prefix('vend-criteria-bindings')->group(function () {
+    Route::prefix('vend-criteria-bindings')->middleware('gate.writes:product-categories')->group(function () {
         Route::get('/', [VendCriteriaBindingController::class, 'index'])->name('vend-criteria-bindings');
         Route::post('/create', [VendCriteriaBindingController::class, 'create']);
         Route::post('/{id}/update', [VendCriteriaBindingController::class, 'update']);
         Route::delete('/{id}', [VendCriteriaBindingController::class, 'delete']);
     });
 
-    Route::prefix('hid-cards')->group(function () {
+    Route::prefix('hid-cards')->middleware(['can:read hid-cards', 'gate.writes:hid-cards'])->group(function () {
         Route::get('/', [HidCardController::class, 'index'])->name('hid-cards'); // List
 
         Route::get('/create', [HidCardController::class, 'create'])->name('hid-cards.create'); // Form page
@@ -567,7 +568,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::delete('/{id}', [HidCardController::class, 'delete'])->name('hid-cards.delete'); // Delete
     });
 
-    Route::prefix('holidays')->group(function () {
+    Route::prefix('holidays')->middleware('gate.writes:product-categories')->group(function () {
         Route::get('/', [HolidayController::class, 'index'])->name('holidays');
         Route::post('/create', [HolidayController::class, 'create']);
         Route::post('/{id}/update', [HolidayController::class, 'update']);
@@ -802,21 +803,21 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::get('/', [TutorialController::class, 'index'])->name('tutorials');
     });
 
-    Route::prefix('location-types')->group(function () {
+    Route::prefix('location-types')->middleware('gate.writes:location-types')->group(function () {
         Route::get('/', [LocationTypeController::class, 'index'])->name('location-types');
         Route::post('/create', [LocationTypeController::class, 'create']);
         Route::post('/{id}/update', [LocationTypeController::class, 'update']);
         Route::delete('/{id}', [LocationTypeController::class, 'delete']);
     });
 
-    Route::prefix('modem-types')->group(function () {
+    Route::prefix('modem-types')->middleware('gate.writes:modem-models')->group(function () {
         Route::get('/', [ModemTypeController::class, 'index'])->name('modem-types');
         Route::post('/store', [ModemTypeController::class, 'store']);
         Route::post('/{id}/update', [ModemTypeController::class, 'update']);
         Route::delete('/{id}', [ModemTypeController::class, 'delete']);
     });
 
-    Route::prefix('banks')->group(function () {
+    Route::prefix('banks')->middleware('gate.writes:banks')->group(function () {
         Route::get('/', [BankController::class, 'index'])->name('banks');
         Route::post('/store', [BankController::class, 'store']);
         Route::post('/{id}/update', [BankController::class, 'update']);
@@ -832,7 +833,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::delete('/{id}', [PayoutGroupController::class, 'delete'])->middleware('can:manage operator-groups');
     });
 
-    Route::prefix('modem-units')->group(function () {
+    Route::prefix('modem-units')->middleware('gate.writes:modem-imei,read')->group(function () {
         Route::get('/', [ModemUnitController::class, 'index'])->name('modem-units');
         Route::post('/{id}/reset', [ModemUnitController::class, 'reset']);
         Route::post('/store', [ModemUnitController::class, 'store']);
@@ -840,7 +841,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::delete('/{id}', [ModemUnitController::class, 'delete']);
     });
 
-    Route::prefix('payment-methods')->group(function () {
+    Route::prefix('payment-methods')->middleware('gate.writes:operators')->group(function () {
         Route::get('/', [PaymentMethodController::class, 'index'])->name('payment-methods');
         Route::post('/create', [PaymentMethodController::class, 'create']);
         Route::post('/{id}/update', [PaymentMethodController::class, 'update']);
@@ -974,7 +975,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
 
     });
 
-    Route::prefix('profiles')->group(function () {
+    Route::prefix('profiles')->middleware('gate.writes:operators')->group(function () {
         Route::get('/', [ProfileController::class, 'index'])->name('profiles');
         Route::post('/create', [ProfileController::class, 'create']);
         Route::post('/{id}/update', [ProfileController::class, 'update']);
@@ -1095,28 +1096,28 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::delete('/{id}', [SimcardController::class, 'delete']);
     });
 
-    Route::prefix('statuses')->group(function () {
+    Route::prefix('statuses')->middleware('gate.writes:product-categories')->group(function () {
         Route::get('/', [StatusController::class, 'index'])->name('statuses');
         Route::post('/create', [StatusController::class, 'create']);
         Route::post('/{id}/update', [StatusController::class, 'update']);
         Route::delete('/{id}', [StatusController::class, 'delete']);
     });
 
-    Route::prefix('tags')->group(function () {
+    Route::prefix('tags')->middleware('gate.writes:product-categories')->group(function () {
         Route::get('/', [TagController::class, 'index'])->name('tags');
         Route::post('/create', [TagController::class, 'create']);
         Route::post('/{id}/update', [TagController::class, 'update']);
         Route::delete('/{id}', [TagController::class, 'delete']);
     });
 
-    Route::prefix('taxes')->group(function () {
+    Route::prefix('taxes')->middleware('gate.writes:operators')->group(function () {
         Route::get('/', [TaxController::class, 'index'])->name('taxes');
         Route::post('/create', [TaxController::class, 'create']);
         Route::post('/{id}/update', [TaxController::class, 'update']);
         Route::delete('/{id}', [TaxController::class, 'delete']);
     });
 
-    Route::prefix('telcos')->group(function () {
+    Route::prefix('telcos')->middleware('gate.writes:telcos')->group(function () {
         Route::get('/', [TelcoController::class, 'index'])->name('telcos');
         Route::post('/create', [TelcoController::class, 'create']);
         Route::post('/{id}/update', [TelcoController::class, 'update']);
@@ -1151,7 +1152,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::post('/{id}/update', [UserController::class, 'selfUpdate']);
     });
 
-    Route::prefix('uoms')->group(function () {
+    Route::prefix('uoms')->middleware('gate.writes:product-categories')->group(function () {
         Route::get('/', [UomController::class, 'index'])->name('uoms');
         Route::post('/create', [UomController::class, 'create']);
         Route::post('/{id}/update', [UomController::class, 'update']);
@@ -1370,8 +1371,8 @@ Route::middleware(['auth', 'cors'])->group(function () {
             ->name('vends.price-delivery.push')->middleware('can:update machine-settings');
         Route::post('/{id}/dispense-product', [VendController::class, 'dispenseProduct']);
         // Smart Chiller (CityBox) only — ops door-open via zyy_ls_open_door.
-        Route::post('/{id}/citybox-open-door', [\App\Http\Controllers\Citybox\CityboxVendActionController::class, 'openDoor']);
-        Route::post('/{id}/citybox-pull', [\App\Http\Controllers\Citybox\CityboxVendActionController::class, 'pull']);
+        Route::post('/{id}/citybox-open-door', [\App\Http\Controllers\Citybox\CityboxVendActionController::class, 'openDoor'])->middleware('can:update operations');
+        Route::post('/{id}/citybox-pull', [\App\Http\Controllers\Citybox\CityboxVendActionController::class, 'pull'])->middleware('can:update operations');
         Route::get('/{id}/citybox-planogram', [\App\Http\Controllers\Citybox\CityboxVendActionController::class, 'planogram']);
         // Setting/Edit "Stock Qty": hand overwrite of a Smart Chiller / Smart Freezer SKU's on-hand qty.
         Route::get('/{id}/stock-qty', [\App\Http\Controllers\VendStockQtyController::class, 'index'])
@@ -1400,14 +1401,14 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::post('/{id}/upload-attachments', [VendController::class, 'uploadAttachment']);
     });
 
-    Route::prefix('vend-channel-errors')->group(function () {
+    Route::prefix('vend-channel-errors')->middleware('gate.writes:product-categories')->group(function () {
         Route::get('/', [VendChannelErrorController::class, 'index'])->name('vend-channel-errors');
         Route::post('/create', [VendChannelErrorController::class, 'create']);
         Route::post('/{id}/update', [VendChannelErrorController::class, 'update']);
         Route::delete('/{id}', [VendChannelErrorController::class, 'delete']);
     });
 
-    Route::prefix('vend-configs')->group(function () {
+    Route::prefix('vend-configs')->middleware('gate.writes:vend-configs')->group(function () {
         Route::get('/', [VendConfigController::class, 'index'])->name('vend-configs');
         Route::post('/create', [VendConfigController::class, 'create']);
         Route::get('/{id}/edit', [VendConfigController::class, 'edit'])->name('vend-configs.edit');
@@ -1417,21 +1418,21 @@ Route::middleware(['auth', 'cors'])->group(function () {
         Route::post('/{id}/upload-attachments', [VendConfigController::class, 'uploadAttachment']);
     });
 
-    Route::prefix('vend-contracts')->group(function () {
+    Route::prefix('vend-contracts')->middleware('gate.writes:vend-contracts,read')->group(function () {
         Route::get('/', [VendContractController::class, 'index'])->name('vend-contracts');
         Route::post('/store', [VendContractController::class, 'store']);
         Route::post('/{id}/update', [VendContractController::class, 'update']);
         Route::delete('/{id}', [VendContractController::class, 'delete']);
     });
 
-    Route::prefix('vend-models')->group(function () {
+    Route::prefix('vend-models')->middleware('gate.writes:vend-models')->group(function () {
         Route::get('/', [VendModelController::class, 'index'])->name('vend-models');
         Route::post('/store', [VendModelController::class, 'store']);
         Route::post('/{id}/update', [VendModelController::class, 'update']);
         Route::delete('/{id}', [VendModelController::class, 'delete']);
     });
 
-    Route::prefix('vend-prefixes')->group(function () {
+    Route::prefix('vend-prefixes')->middleware('gate.writes:vend-prefixes')->group(function () {
         Route::get('/', [VendPrefixController::class, 'index'])->name('vend-prefixes');
         Route::post('/create', [VendPrefixController::class, 'create']);
         Route::get('/{id}/edit', [VendPrefixController::class, 'edit'])->name('vend-prefixes.edit');
@@ -1482,7 +1483,7 @@ Route::middleware(['auth', 'cors'])->group(function () {
             ->middleware('can:delete vouchers');
     });
 
-    Route::prefix('zones')->group(function () {
+    Route::prefix('zones')->middleware('gate.writes:zones')->group(function () {
         Route::get('/', [ZoneController::class, 'index'])->name('zones');
         Route::post('/create', [ZoneController::class, 'create']);
         Route::post('/{id}/update', [ZoneController::class, 'update']);

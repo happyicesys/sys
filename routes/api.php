@@ -39,7 +39,7 @@ Route::prefix('v1')->group(function () {
     // payment_gateway_menu_url; the plain URL is unchanged.
     Route::get('/payment-merchants/{countryCode}/{paymentGatewayName}/{menuVariant?}', [PaymentController::class, 'getPaymentMerchantsApi'])
         ->where('menuVariant', '[A-Za-z0-9_-]{1,32}');
-    Route::post('/vends/{id}/upload-log', [VendDataController::class, 'uploadLog']);
+    Route::post('/vends/{id}/upload-log', [VendDataController::class, 'uploadLog'])->middleware('throttle:machine-log-upload');
     // Device -> mark1 screen capture upload. Unauthenticated like every other
     // endpoint in this group (the APK holds no credential); the single-use
     // token minted by VendScreenshotController::request() is the control.
@@ -145,13 +145,13 @@ Route::prefix('delivery')->group(function () {
 });
 
 Route::prefix('hid-cards')->group(function () {
-    Route::post('/search', [HidCardController::class, 'search']);
+    Route::post('/search', [HidCardController::class, 'search'])->middleware('throttle:machine-code-check');
 });
 
 Route::prefix('vouchers')->group(function () {
-    Route::get('/dcvend', [VoucherController::class, 'getDCVends']);
-    Route::post('/search', [VoucherController::class, 'search']);
-    Route::post('/details', [VoucherController::class, 'getVoucherDetails']);
+    Route::get('/dcvend', [VoucherController::class, 'getDCVends'])->middleware('dcvend.server');
+    Route::post('/search', [VoucherController::class, 'search'])->middleware('throttle:machine-code-check');
+    Route::post('/details', [VoucherController::class, 'getVoucherDetails'])->middleware('throttle:machine-code-check');
 });
 
 // Internal api

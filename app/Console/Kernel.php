@@ -21,7 +21,7 @@ class Kernel extends ConsoleKernel
         $schedule->command('delete:vend-temp')->dailyAt('01:30');
         $schedule->command('delete:vend-log')->dailyAt('01:35');
         $schedule->command('delete:vend-coin-float-log')->dailyAt('01:40');
-        $schedule->command('sync:vend-online-status')->everyMinute();
+        $schedule->command('sync:vend-online-status')->everyMinute()->withoutOverlapping(5);
         // CityBox-Openapi (governs since 2026-08-14): status + live stock for
         // linked Smart Chiller vends. No-op until CITYBOX_OPENAPI_ENABLED and a
         // chiller carries a citybox_equipment_id (guards inside the command).
@@ -29,7 +29,7 @@ class Kernel extends ConsoleKernel
         // stock read only every citybox.stock_check_every_minutes (10) since
         // 2026-10-13 — chiller stock is OUR ledger now (orders + Stock In), and
         // their count only checks it (ChillerStockLedger).
-        $schedule->command('citybox:openapi-poll')->everyMinute();
+        $schedule->command('citybox:openapi-poll')->everyMinute()->withoutOverlapping(5);
         // CityBox orders → sales + the chiller stock ledger (Brian, 2026-10-13).
         // Pulled, never pushed to us; a past day keeps changing (pay-later
         // capture up to 14 days late, refunds), so three windows. Each run is a
@@ -66,7 +66,7 @@ class Kernel extends ConsoleKernel
         // extra product_list call per minute, writes only on an actual change;
         // withoutOverlapping so a slow run cannot race the next one into
         // creating a second product for the same SKU.
-        $schedule->command('citybox:sync-product-status')->everyMinute()->withoutOverlapping();
+        $schedule->command('citybox:sync-product-status')->everyMinute()->withoutOverlapping(10);
         // Poll-row retention (movements are never pruned) — §5b.2.
         $schedule->command('citybox:prune-polls')->dailyAt('01:50')->withoutOverlapping();
         // $schedule->command('scheduler:heartbeat')->everyFiveMinutes();
@@ -113,7 +113,7 @@ class Kernel extends ConsoleKernel
         // open (empty ones are voided). Idempotent — a no-op when none are open.
         $schedule->command('refund-settlements:auto-close')->dailyAt('23:58')->withoutOverlapping();
         $schedule->command('site-settlements:auto-close')->dailyAt('23:56')->withoutOverlapping();
-        $schedule->command('refund:payment-gateway-every-ten-minutes')->everyTenMinutes();
+        $schedule->command('refund:payment-gateway-every-ten-minutes')->everyTenMinutes()->withoutOverlapping(30);
         // withoutOverlapping(60): a run is up to 300 calls of 8 s, and a killed run must not stop the sweep for the default 24 h.
         $schedule->command('payment:reconcile-midtrans --apply')->everyTenMinutes()->withoutOverlapping(60)->runInBackground()
             ->when(fn () => (bool) config('payment.midtrans_reconcile.enabled'));
@@ -121,7 +121,7 @@ class Kernel extends ConsoleKernel
         // Simcard Index "Status" column. Data-driven: only telcos with a
         // usage_provider are polled, so instances with none mapped no-op —
         // no env gate needed. A 429 logs a warning and waits for the next run.
-        $schedule->command('simcards:sync-usage')->everyTenMinutes()->withoutOverlapping();
+        $schedule->command('simcards:sync-usage')->everyTenMinutes()->withoutOverlapping(60);
         $schedule->command('sync:voucher-status-daily')->daily();
         // Next-visit vouchers: erase customer numbers once a voucher is long finished (PDPA).
         $schedule->command('prepaid-vouchers:prune-phones')->dailyAt('03:40');
@@ -136,14 +136,14 @@ class Kernel extends ConsoleKernel
         // is in customer_contract_logs when customer-summary:compute runs.
         $schedule->command('contract:apply-scheduled')->dailyAt('00:50')->withoutOverlapping();
         $schedule->command('customer-summary:compute')->dailyAt('01:00');
-        $schedule->command('vend:retry-jobs')->everyMinute();
+        $schedule->command('vend:retry-jobs')->everyMinute()->withoutOverlapping(5);
         $schedule->command('freezer-logs:prune --hours=72')->hourly();
         // A mapping whose machines all moved to its upcoming mapping goes inactive 3 days after the last one left
         // (Brian, 2026-11-21; MappingRetirement).
         $schedule->command('product-mappings:retire-emptied --apply')->hourlyAt(23)->withoutOverlapping(30);
         // T05 readiness-poll HTTP lines older than 30 days (rows tied to a payment are kept). Audit SF2-02.
         $schedule->command('card-payments:prune-events')->dailyAt('03:50')->withoutOverlapping(30);
-        $schedule->command('freezer:run-setpoint-schedules')->everyMinute()->withoutOverlapping();
+        $schedule->command('freezer:run-setpoint-schedules')->everyMinute()->withoutOverlapping(10);
         // A freezer online but cut off from its door/cameras, or a T05 capture with no sale record after it
         // (50001, 2026-11-22: neither raised anything for an hour). Emails the operator's machine alert users.
         $schedule->command('freezer:watch-host')->everyFiveMinutes()->withoutOverlapping(5);
@@ -188,7 +188,7 @@ class Kernel extends ConsoleKernel
             ->monthlyOn(1, '00:00')
             ->withoutOverlapping()
             ->when(fn () => (bool) config('holiday.sync_enabled'));
-        $schedule->command('ops:freeze-stock-in')->everyMinute()->withoutOverlapping();
+        $schedule->command('ops:freeze-stock-in')->everyMinute()->withoutOverlapping(10);
         // Safety net: re-enqueue any freeze-eligible items the observer missed
         // (e.g. bulk/raw status updates that bypass model events).
         $schedule->command('ops:freeze-queue-reconcile')->hourly()->withoutOverlapping();
@@ -201,6 +201,7 @@ class Kernel extends ConsoleKernel
         // VoicePing boards): every nudge is another chance at the poll that gets them
         // onto 307. Off switch: OTA_DAYTIME_NUDGE=false.
         $schedule->command('ota:nudge-stale --unreachable')->everyThirtyMinutes()->between('07:30', '23:35')->withoutOverlapping();
+        $schedule->command('storage:prune-old-records --apply')->dailyAt('04:20')->withoutOverlapping(120);
         $schedule->command('vend:cleanup-jobs')->dailyAt('02:00');
         // Keep vend_records & gp_metrics tallied to vend_transactions and auto-heal
         // any drifted day (late settlements, backdated uploads, cost backfills,

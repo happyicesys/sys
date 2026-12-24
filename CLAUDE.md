@@ -54,6 +54,25 @@ rebase or merge deliberately), `fetch.prune` , `merge.conflictStyle zdiff3`,
   sure"; check the committed bundle for the new code instead.
 - **Log tables get a prune when they are created** (Grab Errors 30 days, `card_payment_events` status polls 30 days).
 
+## Settings lists, machine endpoints, clean-up: rules from the 2026-12-24 audit
+
+- **Every change on a settings list needs its menu entry's permission.** `gate.writes:<resource>` on the route group
+  (`GateWrites`): reads stay open, a write asks `create|update|delete <resource>`. New list = one such group, never a
+  bare one. Lists with no permission of their own use `product-categories` (tags, holidays, uoms, statuses, criteria,
+  channel errors) or `operators` (countries, taxes, payment methods, profiles). Modem units ask `read modem-imei`,
+  because technicians edit them. Product changes need `update products`, chiller Open Door / Pull `update operations`.
+- **An order is confirmed only by the machine it was sent to** (`GetPurchaseConfirm`): anything else is logged and dropped.
+- `/SetPara2` runs without the `web` group: no session, no shared page data. Do not read either in `VendDataController`.
+- Voucher and staff-card checks: 30 a minute per machine (`machine-code-check`). The dcvend voucher list answers the
+  dcvend server only (`DCVEND_SERVER_IPS`).
+- **`retry_after` must stay above the longest job** (`redis` 1860 s, `redis-high` 360 s with its Horizon timeout 330 s);
+  at 90 s a long export was handed to a second worker while still running.
+- A slot that reports fine and has no open fault starts no `SyncVendChannelErrorLog`; the 7-day slot error rates are
+  kept 5 minutes per machine.
+- `storage:prune-old-records` (04:20 daily, 200,000 rows a table a night): temperature alerts and Grab call probes after
+  30 days, raw rainfall after 60 (only days with hourly figures), raw request/response text of UNPAID QR payments after
+  90. Payment rows, and everything about paid ones, are never touched.
+
 ## Telling many machines to re-read: always paced, never all at once
 
 Outage 2026-11-26 10:18–10:28 (SG down for every user): Halal ticks on five products in a minute sent all ~224

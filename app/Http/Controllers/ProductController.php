@@ -101,7 +101,11 @@ class ProductController extends Controller
         // rather than 'read' - prod_owner reads the page and cannot pull it.
         $this->middleware(['permission:export product-availability'])
             ->only('exportAvailability');
-        $this->middleware(['permission:create products'])->only('replicate');
+        $this->middleware(['permission:create products'])->only(['replicate', 'store']);
+        // Until 2026-12-24 'read products' was enough to change or delete a product, its cost and its price.
+        $this->middleware(['permission:update products'])
+            ->only(['update', 'toggleActivateDeactivate', 'bindUom', 'deleteProductUom', 'deleteUnitCost', 'deleteSellingPrice', 'saveChildren']);
+        $this->middleware(['permission:delete products'])->only('delete');
     }
 
     public function index(Request $request)

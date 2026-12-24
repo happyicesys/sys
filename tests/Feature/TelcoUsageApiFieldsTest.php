@@ -19,7 +19,7 @@ class TelcoUsageApiFieldsTest extends TestCase
 
     public function test_create_stores_provider_and_endpoint(): void
     {
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->telcoAdmin())
             ->post('/telcos/create', [
                 'name' => 'VP-Singtel 800MB',
                 'desc' => "VoicePing\n800mb per month",
@@ -39,7 +39,7 @@ class TelcoUsageApiFieldsTest extends TestCase
     {
         $telco = Telco::create(['name' => 'VP-Starhub 6GB/y']);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->telcoAdmin())
             ->post("/telcos/{$telco->id}/update", [
                 'name' => 'VP-Starhub 6GB/y',
                 'usage_provider' => 'voiceping',
@@ -60,7 +60,7 @@ class TelcoUsageApiFieldsTest extends TestCase
             'usage_endpoint' => 'https://example.test/api',
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->telcoAdmin())
             ->post("/telcos/{$telco->id}/update", [
                 'name' => 'VP-Starhub 6GB/y',
                 'usage_provider' => null,
@@ -75,7 +75,7 @@ class TelcoUsageApiFieldsTest extends TestCase
 
     public function test_unknown_provider_and_non_url_endpoint_are_rejected(): void
     {
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->telcoAdmin())
             ->from('/telcos')
             ->post('/telcos/create', [
                 'name' => 'Bogus',
@@ -96,7 +96,7 @@ class TelcoUsageApiFieldsTest extends TestCase
             'usage_endpoint' => 'https://example.test/api',
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($this->telcoAdmin())
             ->get('/telcos')
             ->assertInertia(fn ($page) => $page
                 ->component('Telco/Index')
@@ -105,5 +105,16 @@ class TelcoUsageApiFieldsTest extends TestCase
                 ->where('usageProviderOptions.0.id', 'voiceping')
                 ->where('usageProviderOptions.0.endpoint', config('simcard_usage.providers.voiceping.endpoint'))
             );
+    }
+
+    /** Changing a telco needs the Telco menu's own permission (audit 2026-12-24). */
+    private function telcoAdmin(): User
+    {
+        $user = User::factory()->create();
+        foreach (['create telcos', 'update telcos', 'delete telcos'] as $permission) {
+            $user->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate($permission, 'web'));
+        }
+
+        return $user;
     }
 }

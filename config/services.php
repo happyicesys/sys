@@ -72,4 +72,8 @@ return [
         'key' => env('GOOGLE_MAPS_API_KEY'),
     ],
 
+    'dcvend' => [
+        'server_ips' => array_values(array_filter(array_map('trim', explode(',', (string) env('DCVEND_SERVER_IPS', '159.65.136.6'))))),
+    ],
+
 ];

@@ -45,6 +45,17 @@ class GetPurchaseConfirm implements ShouldQueue
         $deliveryPlatformOrder = DeliveryPlatformOrder::where('vend_transaction_order_id', $this->orderId)->first();
         $dispenseRecord = DispenseRecord::where('order_id', $this->orderId)->first();
 
+        // Only the machine the order was sent to may confirm it: an order number alone, sent in another machine's
+        // name, must not mark someone's payment as dispensed (audit 2026-12-24).
+        $orderVendId = $dispenseRecord?->vend_id ?? $paymentGatewayLog?->vend_id;
+        if ($orderVendId && $this->vend && (int) $orderVendId !== (int) $this->vend->id) {
+            Log::warning('Order confirmation refused: it came from another machine', [
+                'order_id' => $this->orderId, 'order_vend_id' => $orderVendId, 'from_vend_id' => $this->vend->id,
+            ]);
+
+            return;
+        }
+
         if ($dispenseRecord) {
             $dispenseRecord->update([
                 'is_vm_receive_dispense_signal' => true,

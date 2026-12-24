@@ -1785,7 +1785,7 @@
                 <span v-if="!vend.citybox_equipment_id" class="text-red-600 font-semibold">{{ $t('Set the Citybox Equipment ID above and save first.') }}</span>
                 <span v-else-if="openDoorBlockedReason" class="text-amber-800 font-semibold">{{ openDoorBlockedReason }}</span>
               </div>
-              <span class="flex space-x-1">
+              <span class="flex space-x-1" v-if="permissions.includes('update operations')">
                 <Button
                     class="bg-indigo-600 hover:bg-indigo-700 text-white flex space-x-1 disabled:opacity-50 disabled:cursor-not-allowed"
                     :disabled="!vend.citybox_equipment_id || !!openDoorBlockedReason"

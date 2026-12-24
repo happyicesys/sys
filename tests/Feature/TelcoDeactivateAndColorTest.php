@@ -30,7 +30,11 @@ class TelcoDeactivateAndColorTest extends TestCase
     {
         parent::setUp();
 
-        $this->be(User::factory()->create());
+        $user = User::factory()->create();
+        foreach (['create telcos', 'update telcos', 'delete telcos'] as $permission) {
+            $user->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate($permission, 'web'));
+        }
+        $this->be($user);
     }
 
     /** A SIM on the package, optionally sitting in a machine. */

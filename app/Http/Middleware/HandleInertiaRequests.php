@@ -40,6 +40,12 @@ class HandleInertiaRequests extends Middleware
         $operator = $user?->operator;
         if ($operator) {
             $operator->loadMissing('logo');
+            // Goes to every signed-in user on every page: the bank and office-only fields stay on the server
+            // (Admin > Operators sends them through OperatorResource to those who may see them).
+            $operator->makeHidden([
+                'bank_account_name', 'bank_account_no', 'payout_group_id', 'email_recipients_json', 'remarks',
+                'created_by', 'updated_by',
+            ]);
         }
 
         // Cached singleton — flushed automatically whenever the Setting row

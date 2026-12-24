@@ -83,7 +83,8 @@ class VendDataController extends Controller
     public function uploadLog(Request $request, $id)
     {
         $request->validate([
-            'file' => 'sometimes|max:512000',
+            // The boards send one zip of text logs; anything else (a web page, a script) has no business here.
+            'file' => 'required|file|max:102400|mimes:zip,gz,txt,log,csv,json',
         ]);
         $vend = Vend::where('code', $id)->firstOrFail();
 

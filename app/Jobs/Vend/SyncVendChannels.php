@@ -4,6 +4,7 @@ namespace App\Jobs\Vend;
 
 use App\Models\Vend;
 use App\Models\VendChannel;
+use App\Models\VendChannelErrorLog;
 use App\Models\VendChannelRecord;
 use App\Models\VendChannelStockEvent;
 use App\Services\DeliveryProductMappingService;
@@ -16,6 +17,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -58,7 +60,20 @@ class SyncVendChannels implements ShouldQueue
             $prevVendChannels = $skuStocked
                 ? $allRows->whereNotNull('product_id')->keyBy(fn ($row) => (int) $row->product_id)
                 : $allRows->keyBy('code');
-            $errorRates = $this->getChannelErrorRatesArray($vend->id);
+            // Two 7-day totals over the sales table: every frame asked for them, mostly for the same answer. The
+            // date in the key keeps the "today" figures right across midnight.
+            $errorRates = Cache::remember(
+                'vend-channel-error-rates:'.$vend->id.':'.Carbon::today()->toDateString(),
+                300,
+                fn () => $this->getChannelErrorRatesArray($vend->id)
+            );
+            // Slots with an open fault. A slot that reports fine and has none needs no error job.
+            $openFaultChannelIds = $skuStocked ? [] : VendChannelErrorLog::whereIn('vend_channel_id', $allRows->modelKeys())
+                ->where('is_error_cleared', false)
+                ->distinct()
+                ->pluck('vend_channel_id')
+                ->flip()
+                ->all();
 
             // SKU-stocked: the label release + relabel loop + retire must land as one
             // unit, or a failure mid-way leaves rows parked on negative codes — and a
@@ -195,7 +210,7 @@ class SyncVendChannels implements ShouldQueue
 
                     // A SKU-stocked machine has no motor faults (its frames always say 0), and
                     // the error-log job keys on the bare code, which a suffix makes ambiguous.
-                    if ($data['is_active'] && ! $skuStocked) {
+                    if ($data['is_active'] && ! $skuStocked && ! $this->slotIsFine($channel['error_code'], $vendChannel->id, $openFaultChannelIds)) {
                         SyncVendChannelErrorLog::dispatch($vend, $channelCode, $channel['error_code']);
                     }
                 }
@@ -214,6 +229,9 @@ class SyncVendChannels implements ShouldQueue
             }
             $productMappingService->syncChannelsByVend($vend);
             SaveVendChannelsJson::dispatch($vend->id, $this->input)->onQueue('default');
+            if (! $skuStocked) {
+                SaveVendChannelErrorLogsJson::dispatch($vend->id)->onQueue('default');
+            }
             $deliveryProductMappingService->syncVendChannels(null, $vend->id);
         }
 
@@ -444,6 +462,13 @@ class SyncVendChannels implements ShouldQueue
         }
     }
 
+    /** The slot reports a clean drop and has no open fault to clear: SyncVendChannelErrorLog would find nothing to do. */
+    private function slotIsFine($errorCode, int $vendChannelId, array $openFaultChannelIds): bool
+    {
+        return in_array(DispenseVerdict::code($errorCode), DispenseVerdict::DISPENSED_CODES, true)
+            && ! isset($openFaultChannelIds[$vendChannelId]);
+    }
+
     private function getChannelErrorRatesArray($vendId)
     {
         $sixDaysAgo = Carbon::today()->subDays(6)->startOfDay()->toDateTimeString();
@@ -469,6 +494,7 @@ class SyncVendChannels implements ShouldQueue
                 COUNT(CASE WHEN transaction_datetime >= ? AND '.$fault.' THEN 1 END) as one_day_error_count
             ', [$oneDayAgo, $oneDayAgo, $todayStart, $todayStart])
             ->groupBy('vend_channel_id')
+            ->toBase()
             ->get()
             ->keyBy('vend_channel_id');
 
@@ -488,6 +514,7 @@ class SyncVendChannels implements ShouldQueue
                 COUNT(CASE WHEN vend_transactions.transaction_datetime >= ? AND '.$itemFault.' THEN 1 END) as one_day_error_count
             ', [$oneDayAgo, $oneDayAgo, $todayStart, $todayStart])
             ->groupBy('vend_transaction_items.vend_channel_id')
+            ->toBase()
             ->get()
             ->keyBy('vend_channel_id');
 

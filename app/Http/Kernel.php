@@ -79,6 +79,9 @@ class Kernel extends HttpKernel
         'grab.webhook' => \App\Http\Middleware\VerifyGrabWebhook::class,
         // Every Grab callback we answer with an error is kept (Grab Errors page).
         'grab.callback-errors' => \App\Http\Middleware\RecordGrabCallbackFailures::class,
+        'dcvend.server' => \App\Http\Middleware\OnlyDcvendServer::class,
+        // Changes on a settings list need its create/update/delete permission - see the class docblock.
+        'gate.writes' => \App\Http\Middleware\GateWrites::class,
         // Machine-signed device requests (card rail) - see the class docblock.
         'device.signed' => \App\Http\Middleware\VerifyDeviceSignature::class,
         'vending.signed' => \App\Http\Middleware\VerifyVendingDeviceSignature::class,
