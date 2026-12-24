@@ -509,6 +509,26 @@ class HappyHourVendingTest extends TestCase
         $this->assertSame([3, 260, (160 - 90) + (140 - 80) + (160 - 90)], [$slot->units_sold, $slot->revenue_cents, $slot->discount_cents]);
     }
 
+    /** A voucher or Cash Back comes off the whole basket: the slot took its share of what was paid, no more. */
+    public function test_a_basket_with_money_off_counts_what_was_paid_for_the_happy_hour_line(): void
+    {
+        $vend = $this->vending(2245, [11 => ['A', 160, 9, 10], 21 => ['B', 200, 2, 10]]);
+        $this->campaign([$vend]);
+        Carbon::setTestNow('2026-10-09 13:58:00');
+        $this->planner()->run(now());
+        $slot = HappyHourSlot::where('vend_id', $vend->id)->firstOrFail();
+        // 0.90 + 2.00, 0.40 off the basket: 0.20 off each line, so the Happy Hour line took 0.70.
+        $this->basket($vend, [[$this->products['A']->id, 11, 90], [$this->products['B']->id, 21, 200]],
+            '2026-10-09 14:20:00', [['SId' => 11, 'HHId' => $slot->id]], 250);
+
+        $sales = app(HappyHourSales::class);
+        $expected = ['units' => 1, 'revenue' => 70, 'discount' => 160 - 70];
+        $this->assertSame($expected, $sales->results($slot));
+        $daily = $sales->dailyTotals([$vend->id], Carbon::parse('2026-10-09'), Carbon::parse('2026-10-09')->endOfDay());
+        $this->assertCount(1, $daily);
+        $this->assertSame($expected, array_intersect_key($daily[0], $expected));
+    }
+
     public function test_a_fast_board_clock_still_tags_and_the_discount_keeps_the_price_the_screen_showed(): void
     {
         $vend = $this->vending(2245, [11 => ['A', 160, 9, 10]]);
@@ -611,11 +631,11 @@ class HappyHourVendingTest extends TestCase
         $this->assertSame([160, 200], $prices($odd), 'still left alone');
         $this->assertNull($slot->fresh()->units_sold, 'the slot is recounted by the next run');
 
-        // The slot's discount now counts each repriced unit off its board price; the odd basket's line is
-        // still the slot's unit, at the price it could not be proven to have charged (no discount claimed).
+        // The slot's discount now counts each repriced unit off its board price. The odd basket took 2.50 for lines
+        // listed at 3.60, so its Happy Hour line counts at its share of what was paid: 0.55 off, 1.05 taken.
         $this->planner()->run(now());
         $slot->refresh();
-        $this->assertSame([4, 3 * $promo + 160, 3 * (160 - $promo)], [$slot->units_sold, $slot->revenue_cents, $slot->discount_cents]);
+        $this->assertSame([4, 3 * $promo + 105, 3 * (160 - $promo) + 55], [$slot->units_sold, $slot->revenue_cents, $slot->discount_cents]);
     }
 
     public function test_the_trade_ingest_tags_a_touchscreen_sale_from_its_hh_list(): void

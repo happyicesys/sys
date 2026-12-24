@@ -112,6 +112,7 @@ use App\Support\FreezerBasketLayout;
 use App\Support\OperatorScope;
 use App\Support\ProductAccess;
 use App\Support\ProductScopedSales;
+use App\Support\Sales\BasketLineShare;
 use App\Support\TransactionAccess;
 use App\Support\VendAccess;
 use App\Support\VendCode;
@@ -4837,15 +4838,19 @@ class VendController extends Controller
                 })
                 ->sum('vend_transactions.amount');
 
-            // Multi: sum only the viewer's own items. unit_price_amount is the
-            // per-item price captured at sale; fall back to the channel's list
-            // price for older rows that predate that column being populated.
-            $multiAttributed = (float) $attributedFilters(VendTransaction::query())
+            // Multi: the viewer's own items, each at its share of what the customer paid. An item's own price is
+            // the list price, so a voucher or Cash Back made the items add up to more than the sale.
+            $basketIds = $attributedFilters(VendTransaction::query())
                 ->where('vend_transactions.is_multiple', true)
-                ->join('vend_transaction_items as vti_card', 'vti_card.vend_transaction_id', '=', 'vend_transactions.id')
+                ->select('vend_transactions.id');
+            $multiAttributed = (float) DB::table('vend_transaction_items as vti_card')
+                ->joinSub(
+                    BasketLineShare::query(fn ($q) => $q->whereIn('bls_vt.id', $basketIds)),
+                    'share', 'share.item_id', '=', 'vti_card.id'
+                )
                 ->leftJoin('vend_channels as vc_card', 'vc_card.id', '=', 'vti_card.vend_channel_id')
                 ->whereIn(DB::raw('COALESCE(vti_card.product_id, vc_card.product_id)'), $cardAllowedProductIds)
-                ->sum(DB::raw('COALESCE(NULLIF(vti_card.unit_price_amount, 0), vc_card.amount, 0)'));
+                ->sum('share.amount_share');
 
             $totals->product_attributed_amount = round($singleAttributed + $multiAttributed, 2);
             // success_amount, NOT total_amount: this method's aggregate row has no

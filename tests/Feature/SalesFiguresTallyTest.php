@@ -15,6 +15,7 @@ use App\Models\Vend;
 use App\Models\VendTransaction;
 use App\Models\VendTransactionItem;
 use App\Services\GpMetricsAggregator;
+use App\Support\ProductAccess;
 use App\Support\Sales\BasketHeaderCost;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -51,6 +52,7 @@ class SalesFiguresTallyTest extends TestCase
     protected function tearDown(): void
     {
         Carbon::setTestNow();
+        ProductAccess::flush();
         parent::tearDown();
     }
 
@@ -199,5 +201,46 @@ class SalesFiguresTallyTest extends TestCase
             $this->assertStringContainsString($basket->id.',0.00,545,', file_get_contents($file));
             unlink($file);
         }
+    }
+
+    /** Nobody refreshed these two kinds, so their last "30 days" stayed on screen for good. */
+    public function test_the_nightly_refresh_also_covers_machines_without_a_site_and_sites_without_a_machine(): void
+    {
+        $old = ['today_amount' => 0, 'thirty_days_amount' => 141, 'thirty_days_revenue' => 129, 'last_mth_amount' => 500];
+        $zero = ['today_amount' => 0, 'thirty_days_amount' => 0, 'last_mth_amount' => 0];
+        $this->vend->update(['is_active' => false, 'vend_transaction_totals_json' => $old]);
+        $done = Vend::create(['code' => '9002', 'operator_id' => $this->operatorId, 'vend_transaction_totals_json' => $zero]);
+        $site = Customer::create(['code' => 'C1', 'name' => 'Closed', 'operator_id' => $this->operatorId]);
+        $site->forceFill(['totals_json' => $old])->save();
+
+        Bus::fake([SyncVendTransactionTotalsJson::class]);
+        $this->artisan('sync:totals-json')->assertSuccessful();
+        $ids = Bus::dispatched(SyncVendTransactionTotalsJson::class)->map->uniqueId()->sort()->values()->all();
+        $this->assertSame(['customer_'.$site->id, 'vend_'.$this->vend->id], $ids);
+        $this->assertNotContains('vend_'.$done->id, $ids);
+
+        Bus::dispatched(SyncVendTransactionTotalsJson::class)->each(fn ($job) => app()->call([$job, 'handle']));
+        $this->assertSame(0, (int) $this->vend->fresh()->vend_transaction_totals_json['thirty_days_amount']);
+        $this->assertSame(0, (int) $site->fresh()->totals_json['thirty_days_amount']);
+    }
+
+    public function test_a_partner_sees_its_share_of_what_the_basket_was_paid_not_the_list_prices(): void
+    {
+        // Two items at 3.00 and 5.00, 2.00 off with a voucher: 6.00 paid, so product 701 brought in 2.00.
+        $basket = $this->sale('B1', 600, ['is_multiple' => true, 'qty' => 2]);
+        $this->item($basket, 701, 300, 80);
+        $this->item($basket, 702, 500, 150);
+
+        $user = User::factory()->create(['operator_id' => $this->operatorId, 'product_access_mode' => ProductAccess::MODE_LIST]);
+        $user->givePermissionTo(Permission::findOrCreate('read transactions'));
+        DB::table('product_user')->insert(['user_id' => $user->id, 'product_id' => 701]);
+        ProductAccess::flush();
+
+        $page = $this->actingAs($user->fresh())
+            ->get('/vends/transactions?visited=true&date_from='.self::DAY.' 00:00:00&date_to='.self::DAY.' 23:59:59')->assertOk();
+        $totals = json_decode(json_encode($page->viewData('page')['props']['totals']), true);
+        $this->assertTrue($totals['product_restricted']);
+        $this->assertEquals(200, $totals['product_attributed_amount']);
+        $this->assertEquals(400, $totals['product_excluded_amount']);
     }
 }

@@ -7,7 +7,9 @@ use App\Models\Scopes\OperatorHappyHourCampaignScope;
 use App\Models\Vend;
 use App\Models\VendTransaction;
 use App\Support\DispenseVerdict;
+use App\Support\Sales\BasketLineShare;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -101,6 +103,7 @@ final class HappyHourSales
         // A multiple purchase: one item row per unit, each with its own verdict and refund flag.
         $multi = DB::table('vend_transaction_items as i')
             ->join('vend_transactions as t', 't.id', '=', 'i.vend_transaction_id')
+            ->joinSub($this->paidShares([$slot->vend_id], $from, $to), 'share', 'share.item_id', '=', 'i.id')
             ->when($perChannel, fn ($q) => $q->leftJoin('vend_channels as vc', fn ($j) => $j
                 ->on('vc.vend_id', '=', 't.vend_id')->on('vc.code', '=', 'i.vend_channel_code')))
             ->where('t.vend_id', $slot->vend_id)
@@ -110,10 +113,10 @@ final class HappyHourSales
             ->where('i.happy_hour_slot_id', $slot->id)
             ->where(fn ($q) => $q->whereNull('i.vend_channel_error_code')->orWhereIn('i.vend_channel_error_code', DispenseVerdict::SALE_CODES))
             ->where(fn ($q) => $q->whereNull('i.is_refunded')->orWhere('i.is_refunded', 0))
-            ->selectRaw('COUNT(*) AS units, COALESCE(SUM(i.unit_price_amount), 0) AS revenue')
+            ->selectRaw('COUNT(*) AS units, COALESCE(SUM(share.amount_share), 0) AS revenue')
             ->selectRaw($perChannel
-                ? 'COALESCE(SUM(GREATEST(COALESCE(i.happy_hour_list_price, NULLIF(vc.amount, 0), ?) - i.unit_price_amount, 0)), 0) AS discount'
-                : 'COALESCE(SUM(GREATEST(COALESCE(i.happy_hour_list_price, ?) - i.unit_price_amount, 0)), 0) AS discount', [$original])
+                ? 'COALESCE(SUM(GREATEST(CAST(COALESCE(i.happy_hour_list_price, NULLIF(vc.amount, 0), ?) AS SIGNED) - share.amount_share, 0)), 0) AS discount'
+                : 'COALESCE(SUM(GREATEST(CAST(COALESCE(i.happy_hour_list_price, ?) AS SIGNED) - share.amount_share, 0)), 0) AS discount', [$original])
             ->first();
 
         $units = (int) $single->units + (int) $multi->units;
@@ -121,6 +124,23 @@ final class HappyHourSales
         $discount = (int) $single->discount + (int) $multi->discount;
 
         return ['units' => $units, 'revenue' => $revenue, 'discount' => $discount];
+    }
+
+    /**
+     * Each basket line's part of what the customer paid. A line's own price leaves out a voucher or Cash Back taken
+     * off the whole basket, so adding those prices gave more than was paid (2026-12-24).
+     *
+     * @param  array<int>  $vendIds
+     */
+    private function paidShares(array $vendIds, CarbonInterface $from, CarbonInterface $to): Builder
+    {
+        return BasketLineShare::query(fn ($q) => $q
+            ->whereIn('bls_vt.vend_id', $vendIds)
+            ->whereBetween('bls_vt.transaction_datetime', [$from, $to])
+            ->where('bls_vt.settlement_status', VendTransaction::SETTLEMENT_SETTLED)
+            // Every line of a basket that holds a Happy Hour one: the share needs its neighbours.
+            ->whereExists(fn ($e) => $e->from('vend_transaction_items as hh_i')
+                ->whereColumn('hh_i.vend_transaction_id', 'bls_vt.id')->whereNotNull('hh_i.happy_hour_slot_id')));
     }
 
     /**
@@ -191,6 +211,7 @@ final class HappyHourSales
         $multi = DB::table('vend_transaction_items as i')
             ->join('vend_transactions as t', 't.id', '=', 'i.vend_transaction_id')
             ->join('happy_hour_slots as s', 's.id', '=', 'i.happy_hour_slot_id')
+            ->joinSub($this->paidShares($vendIds, $from, $to), 'share', 'share.item_id', '=', 'i.id')
             ->leftJoin('vend_channels as vc', fn ($j) => $j->on('vc.vend_id', '=', 't.vend_id')->on('vc.code', '=', 'i.vend_channel_code'))
             ->whereIn('t.vend_id', $vendIds)
             ->whereBetween('t.transaction_datetime', [$from, $to])
@@ -202,9 +223,9 @@ final class HappyHourSales
             ->groupBy('i.happy_hour_slot_id', 's.happy_hour_campaign_id', 's.vend_id', 's.original_price', DB::raw('DATE(t.transaction_datetime)'))
             ->selectRaw('i.happy_hour_slot_id AS slot_id, s.happy_hour_campaign_id AS campaign_id, s.vend_id, s.original_price,
                 DATE(t.transaction_datetime) AS day, 1 AS multiple, 0 AS transactions,
-                COUNT(*) AS units, SUM(i.unit_price_amount) AS revenue,
-                SUM(GREATEST(COALESCE(i.happy_hour_list_price, NULLIF(vc.amount, 0), s.original_price) - i.unit_price_amount, 0)) AS channel_discount,
-                SUM(GREATEST(COALESCE(i.happy_hour_list_price, s.original_price) - i.unit_price_amount, 0)) AS slot_discount')
+                COUNT(*) AS units, SUM(share.amount_share) AS revenue,
+                SUM(GREATEST(CAST(COALESCE(i.happy_hour_list_price, NULLIF(vc.amount, 0), s.original_price) AS SIGNED) - share.amount_share, 0)) AS channel_discount,
+                SUM(GREATEST(CAST(COALESCE(i.happy_hour_list_price, s.original_price) AS SIGNED) - share.amount_share, 0)) AS slot_discount')
             ->get();
 
         return $single->concat($multi)->map(function ($row) use ($perChannel) {
