@@ -7499,69 +7499,49 @@
       "_MultiSelect.vue_vue_type_style_index_0_lang.be5d632c.js"
     ]
   },
-  "resources/js/Pages/Report/IndexStockCount.css": {
-    "file": "assets/IndexStockCount.7c9f8c42.css",
-    "src": "resources/js/Pages/Report/IndexStockCount.css"
-  },
   "resources/js/Pages/Refund/Index.css": {
     "file": "assets/Index.ea2e8b11.css",
     "src": "resources/js/Pages/Refund/Index.css"
   },
-  "resources/js/Pages/Customer/Summary.css": {
-    "file": "assets/Summary.8c532f96.css",
-    "src": "resources/js/Pages/Customer/Summary.css"
-  },
-  "resources/js/Pages/Vend/TxnRevenueSettlement.css": {
-    "file": "assets/TxnRevenueSettlement.4cd4a5cd.css",
-    "src": "resources/js/Pages/Vend/TxnRevenueSettlement.css"
-  },
-  "resources/js/Pages/Client/ApiDocs.css": {
-    "file": "assets/ApiDocs.5c1d28ba.css",
-    "src": "resources/js/Pages/Client/ApiDocs.css"
-  },
-  "resources/js/Pages/Vend/Transaction.css": {
-    "file": "assets/Transaction.a4384879.css",
-    "src": "resources/js/Pages/Vend/Transaction.css"
-  },
-  "resources/js/Pages/Vend/CustomerIndex.css": {
-    "file": "assets/CustomerIndex.5c4912cb.css",
-    "src": "resources/js/Pages/Vend/CustomerIndex.css"
-  },
-  "DropzoneFileInput.css": {
-    "file": "assets/DropzoneFileInput.5033d0bf.css",
-    "src": "DropzoneFileInput.css"
-  },
-  "resources/js/Pages/Vend/IndexComponent.css": {
-    "file": "assets/IndexComponent.8b3a4ee5.css",
-    "src": "resources/js/Pages/Vend/IndexComponent.css"
-  },
-  "SmartFreezerLayout.css": {
-    "file": "assets/SmartFreezerLayout.a26aae1e.css",
-    "src": "SmartFreezerLayout.css"
-  },
-  "resources/js/Pages/OpsJob/Stops/StopAttachmentSlot.css": {
-    "file": "assets/StopAttachmentSlot.101d0791.css",
-    "src": "resources/js/Pages/OpsJob/Stops/StopAttachmentSlot.css"
-  },
-  "resources/js/Pages/Report/IndexSnapshot.css": {
-    "file": "assets/IndexSnapshot.cb32b0f1.css",
-    "src": "resources/js/Pages/Report/IndexSnapshot.css"
-  },
-  "MultiSelect.css": {
-    "file": "assets/MultiSelect.5c8bc91d.css",
-    "src": "MultiSelect.css"
+  "resources/js/Pages/Report/IndexStockCount.css": {
+    "file": "assets/IndexStockCount.7c9f8c42.css",
+    "src": "resources/js/Pages/Report/IndexStockCount.css"
   },
   "resources/js/Pages/Welcome.css": {
     "file": "assets/Welcome.14bd58d7.css",
     "src": "resources/js/Pages/Welcome.css"
   },
-  "resources/js/Pages/Refund/Form.css": {
-    "file": "assets/Form.e5903dee.css",
-    "src": "resources/js/Pages/Refund/Form.css"
+  "resources/js/Pages/OpsJob/Stops/StopAttachmentSlot.css": {
+    "file": "assets/StopAttachmentSlot.101d0791.css",
+    "src": "resources/js/Pages/OpsJob/Stops/StopAttachmentSlot.css"
+  },
+  "SmartFreezerLayout.css": {
+    "file": "assets/SmartFreezerLayout.a26aae1e.css",
+    "src": "SmartFreezerLayout.css"
+  },
+  "resources/js/Pages/Customer/Summary.css": {
+    "file": "assets/Summary.8c532f96.css",
+    "src": "resources/js/Pages/Customer/Summary.css"
+  },
+  "DropzoneFileInput.css": {
+    "file": "assets/DropzoneFileInput.5033d0bf.css",
+    "src": "DropzoneFileInput.css"
+  },
+  "resources/js/Pages/Vend/TxnRevenueSettlement.css": {
+    "file": "assets/TxnRevenueSettlement.4cd4a5cd.css",
+    "src": "resources/js/Pages/Vend/TxnRevenueSettlement.css"
+  },
+  "resources/js/Pages/Vend/Index.css": {
+    "file": "assets/Index.cb32b0f1.css",
+    "src": "resources/js/Pages/Vend/Index.css"
   },
   "resources/js/Pages/Vend/CustomerIndexLite.css": {
     "file": "assets/CustomerIndexLite.743e67ae.css",
     "src": "resources/js/Pages/Vend/CustomerIndexLite.css"
+  },
+  "resources/js/Pages/ProductMapping/Table.css": {
+    "file": "assets/Table.e3b0c442.css",
+    "src": "resources/js/Pages/ProductMapping/Table.css"
   },
   "MenuScreenPreview.css": {
     "file": "assets/MenuScreenPreview.f7c6ce11.css",
@@ -7571,17 +7551,37 @@
     "file": "assets/main.768eba40.css",
     "src": "main.css"
   },
-  "resources/js/Pages/Vend/Index.css": {
-    "file": "assets/Index.cb32b0f1.css",
-    "src": "resources/js/Pages/Vend/Index.css"
+  "resources/js/Pages/Client/ApiDocs.css": {
+    "file": "assets/ApiDocs.5c1d28ba.css",
+    "src": "resources/js/Pages/Client/ApiDocs.css"
+  },
+  "resources/js/Pages/Vend/IndexComponent.css": {
+    "file": "assets/IndexComponent.8b3a4ee5.css",
+    "src": "resources/js/Pages/Vend/IndexComponent.css"
   },
   "UploadFileInput.css": {
     "file": "assets/UploadFileInput.d34a28df.css",
     "src": "UploadFileInput.css"
   },
-  "resources/js/Pages/ProductMapping/Table.css": {
-    "file": "assets/Table.e3b0c442.css",
-    "src": "resources/js/Pages/ProductMapping/Table.css"
+  "resources/js/Pages/Vend/Transaction.css": {
+    "file": "assets/Transaction.a4384879.css",
+    "src": "resources/js/Pages/Vend/Transaction.css"
+  },
+  "resources/js/Pages/Report/IndexSnapshot.css": {
+    "file": "assets/IndexSnapshot.cb32b0f1.css",
+    "src": "resources/js/Pages/Report/IndexSnapshot.css"
+  },
+  "resources/js/Pages/Vend/CustomerIndex.css": {
+    "file": "assets/CustomerIndex.5c4912cb.css",
+    "src": "resources/js/Pages/Vend/CustomerIndex.css"
+  },
+  "MultiSelect.css": {
+    "file": "assets/MultiSelect.5c8bc91d.css",
+    "src": "MultiSelect.css"
+  },
+  "resources/js/Pages/Refund/Form.css": {
+    "file": "assets/Form.e5903dee.css",
+    "src": "resources/js/Pages/Refund/Form.css"
   },
   "resources/js/app.css": {
     "file": "assets/app.32f4d1de.css",
