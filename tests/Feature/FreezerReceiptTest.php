@@ -257,7 +257,9 @@ class FreezerReceiptTest extends TestCase
         $this->get($this->link())->assertOk()->assertSee('Receipt')->assertDontSee('Tax Invoice');
 
         $profile = Profile::create(['name' => 'HAPPY ICE PTE LTD', 'uen' => '201302530W', 'gst_reg_no' => '201302530W']);
-        \App\Models\Operator::query()->updateOrCreate(['id' => 1], ['code' => 'HIPL', 'name' => 'HI SG', 'profile_id' => $profile->id]);
+        // forceFill: id is not fillable, so updateOrCreate only landed on 1 when it was the next free number.
+        $operator = \App\Models\Operator::withoutGlobalScopes()->firstOrNew(['id' => 1]);
+        $operator->forceFill(['id' => 1, 'code' => 'HIPL', 'name' => 'HI SG', 'profile_id' => $profile->id])->save();
 
         $this->get($this->link())->assertOk()->assertSee('Tax Invoice')->assertSee('Co. Reg &amp; GST Reg No: 201302530W', false);
     }
