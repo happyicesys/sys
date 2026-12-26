@@ -154,6 +154,20 @@ class OtaOverMqttTest extends TestCase
         $this->assertNotNull(Vend::where('code', 2003)->value('apk_checked_in_at'));
     }
 
+    /** 2003, 2026-12-26: the VMC firmware updater asks here too, and its firmware number 917 was saved as the app version. */
+    public function test_a_firmware_check_is_never_saved_as_the_app_version(): void
+    {
+        $vend = $this->vend();
+        $ota = app(\App\Services\Ota\OtaManifestService::class);
+        $this->assertNull($ota->manifestFor($vend, 336, 'com.venderroute'));
+        $this->assertNull($ota->manifestFor($vend->fresh(), 917, 'vmc.stm32f103'));
+        $this->assertSame(336, $vend->fresh()->reportedApkVersion());
+
+        // The oldest boards send no package and are still recorded.
+        $ota->manifestFor($vend->fresh(), 337, null);
+        $this->assertSame(337, $vend->fresh()->reportedApkVersion());
+    }
+
     public function test_up_to_date_board_gets_a_null_manifest(): void
     {
         $vend = $this->vend();
