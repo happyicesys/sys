@@ -29,6 +29,7 @@ class OperatorMachineControlsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        \Illuminate\Database\Eloquent\Model::reguard(); // other test files leave it off; the live site never does
         Cache::flush();
 
         $this->esg = Operator::withoutGlobalScopes()->create(['code' => 'HIESG', 'name' => 'Enterprise SG', 'is_active' => true]);
