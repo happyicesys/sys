@@ -138,6 +138,18 @@ final class CashBackProgram
             && $vend->reportedApkVersionDetail()->code >= self::keypadMinVendingApk();
     }
 
+    /**
+     * Cash put in for an order on the touch screen earns too (Brian, 2026-12-26), at the touch screen's own reward: the
+     * "Keypad and cash sales earn too" switch is on and the board is on app `cash_back.cash_min_vending_apk_version`.
+     */
+    public function earnsOnTouchCash(Vend $vend, ?CashBackCampaign $campaign = null): bool
+    {
+        $campaign ??= $this->campaignFor($vend);
+
+        return $this->earnsOnKeypad($vend, $campaign)
+            && $vend->reportedApkVersionDetail()->code >= (int) config('cash_back.cash_min_vending_apk_version', 337);
+    }
+
     public function redeems(Vend $vend, ?CashBackCampaign $campaign = null): bool
     {
         $campaign ??= $this->campaignFor($vend);
@@ -215,6 +227,8 @@ final class CashBackProgram
             'wait_minutes' => (int) ($campaign?->wait_minutes ?? 0),
             // Keypad and cash sales (app 334+, Brian 2026-12-15): their own reward, the touch screen's when none is set.
             'keypad_earn' => $campaign !== null && $machineNo !== null && $this->earnsOnKeypad($vend, $campaign),
+            // Touch-screen orders paid in cash (app 337+, Brian 2026-12-26), at `percent` / `fixed_cents`.
+            'cash_earn' => $campaign !== null && $machineNo !== null && $this->earnsOnTouchCash($vend, $campaign),
             'keypad_percent' => (int) ($keypad?->percent ?? 0),
             'keypad_fixed_cents' => (int) ($keypad?->fixed_cents ?? 0),
             'keypad_percent_2' => (int) ($keypad?->percent_2 ?? 0),

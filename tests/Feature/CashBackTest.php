@@ -1476,6 +1476,41 @@ class CashBackTest extends TestCase
         $this->assertSame(15, CashBack::where('order_id', 'K6')->value('amount_cents'));
     }
 
+    /** Brian 2026-12-26 (2003): cash for a touch-screen order earns on app 337+, where "Keypad and cash sales earn too" is on. */
+    public function test_touch_screen_cash_earns_on_337_where_the_cash_switch_is_on(): void
+    {
+        VendChannelError::firstOrCreate(['code' => 4], ['desc' => 'Not dispensed (4)']);
+        PaymentMethod::firstOrCreate(['code' => 0], ['name' => 'Cash', 'is_active' => true]);
+        $this->operator(1, 'HIPL');
+        $vend = $this->vending(2245, 1, 337);
+        $old = $this->vending(2301, 1, 336);
+        $old->forceFill(['private_key' => '123456789110138'])->save();
+        $campaign = $this->campaign(1, ['keypad_percent' => 5]);
+        $cash = fn (Vend $v, string $mdHi, int $err = 0) => ['PAY_TYPE' => 0, 'SErr' => $err,
+            'transf_info' => [['SId' => 11, 'SErr' => $err, 'Price' => 2000]], 'CB' => [...$this->cb($v, $mdHi), 'cents' => 160]];
+
+        // Switch off: the board is told so and a code is refused.
+        $this->signed('GET', '/api/v1/vends/2245/cash-back')->assertOk()->assertJsonPath('cash_earn', false);
+        $this->trade($vend, 'M0', $cash($vend, '12081300'));
+        $this->assertSame(0, CashBack::count());
+
+        $campaign->update(['is_keypad_earn' => true]);
+        $this->signed('GET', '/api/v1/vends/2245/cash-back')->assertJsonPath('cash_earn', true)->assertJsonPath('keypad_earn', true);
+        $this->signed('GET', '/api/v1/vends/2301/cash-back')->assertJsonPath('cash_earn', false)->assertJsonPath('keypad_earn', true);
+
+        // The touch screen's own 8% of $20, not the keypad's 5%; delivered twice, one code.
+        $this->trade($vend, 'M1', $cash($vend, '12081330'));
+        $this->trade($vend, 'M1', $cash($vend, '12081330'));
+        $row = CashBack::where('order_id', 'M1')->sole();
+        $this->assertSame(['touch', 'cash', 160, 'active'], [$row->source, $row->pay_rail, $row->amount_cents, $row->status]);
+
+        // Nothing dropped = a void code. An older app earns nothing.
+        $this->trade($vend, 'M2', $cash($vend, '12081331', 4));
+        $this->assertSame('voided', CashBack::where('order_id', 'M2')->value('status'));
+        $this->trade($old, 'M3', $cash($old, '12081332'));
+        $this->assertSame(0, CashBack::where('order_id', 'M3')->count());
+    }
+
     /** Results, Codes and the figures show one source at a time; Sales Transactions filters keypad codes. */
     public function test_results_codes_and_sales_transactions_keep_keypad_codes_apart(): void
     {

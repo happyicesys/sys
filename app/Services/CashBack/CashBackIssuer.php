@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Log;
  * Writes the Cash Back a paid order earned, from its TRADE's `CB` block (plan §2). The board computed the amount
  * and printed the code; mark1 checks both:
  *
- * - QR or card only (cash earns nothing). An order that spent Cash Back earns too, on what was paid after it (Brian,
+ * - QR or card (cash only where switched on, below). An order that spent Cash Back earns too, on what was paid after it (Brian,
  *   2026-12-12, replacing decision 4 "no chains"); `amount` is already the sum after the code.
  * - The amount: mark1 recomputes it from the saved settings. What the customer was shown stands while it is no more
  *   than half of what was paid and not over the cap (decision 2); anything else is cut to mark1's figure and logged.
@@ -33,9 +33,11 @@ use Illuminate\Support\Facades\Log;
  *   still gets a next code): `hhp` in the CB is the percent the app worked with (big board 335+, freezer 72+). An app
  *   that sends none showed the customer a figure without Happy Hour, so the older rule above stands for it.
  * - Keypad and cash (Brian, 2026-12-15, app 334+): a `CB` with `src` keypad is accepted only on a keypad sale
- *   (`interface_type` 0) of a machine whose settings switch keypad earning on, and is the only way cash earns. It
+ *   (`interface_type` 0) of a machine whose settings switch keypad earning on. It
  *   earns the keypad reward (`CashBackCampaign::forKeypad`) and is written with `source` keypad, so every figure
  *   keeps it apart from the touch screen.
+ * - Cash on the touch screen (Brian, 2026-12-26, app 337+): earns the touch screen's reward, `source` touch on the cash
+ *   rail, where the same switch is on ({@see CashBackProgram::earnsOnTouchCash}).
  * - Smart freezer (Brian, 2026-12-16, freezer app 71+): written with `source` freezer and counted apart. On a T05 card
  *   sale `amount` at TRADE time is the hold's cart; the code then follows the final charge
  *   ({@see CashBackSales::followFreezerCharge}). A Testing Mode sale (`TEST`) earns nothing.
@@ -93,9 +95,10 @@ final class CashBackIssuer
             // A touch-screen code on a keypad order: the board never splices one there. Logged, still settled as before.
             Log::warning('cash back: a touch-screen code on a keypad order', $context);
         }
-        $rail = $this->rail($sale, $keypad);
+        $touchCash = ! $keypad && ! $freezer && (int) $sale->interface_type !== 0 && $this->program->earnsOnTouchCash($vend, $campaign);
+        $rail = $this->rail($sale, $keypad || $touchCash);
         if ($rail === null) {
-            Log::warning('cash back: only QR and card orders earn Cash Back (cash: keypad only)', $context);
+            Log::warning('cash back: only QR and card orders earn Cash Back (cash: only where its switch is on)', $context);
 
             return null;
         }
@@ -327,8 +330,8 @@ final class CashBackIssuer
         return ($cb['src'] ?? null) === CashBackCampaign::SOURCE_KEYPAD;
     }
 
-    /** qr | card | cash (keypad only), or null for anything that earns nothing (touch-screen cash, a free vend). */
-    private function rail(VendTransaction $sale, bool $keypad): ?string
+    /** qr | card | cash (only where cash earns), or null for anything that earns nothing (a free vend). */
+    private function rail(VendTransaction $sale, bool $cashEarns): ?string
     {
         $method = $sale->payment_method_id ? PaymentMethod::query()->find($sale->payment_method_id) : null;
         if (! $method) {
@@ -342,6 +345,6 @@ final class CashBackIssuer
             return CashBack::RAIL_CARD;
         }
 
-        return $keypad && (int) $method->code === PaymentMethod::CODE_CASH ? CashBack::RAIL_CASH : null;
+        return $cashEarns && (int) $method->code === PaymentMethod::CODE_CASH ? CashBack::RAIL_CASH : null;
     }
 }

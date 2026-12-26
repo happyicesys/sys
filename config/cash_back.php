@@ -14,6 +14,10 @@ return [
 
     'keypad_min_vending_apk_version' => (int) env('CASH_BACK_KEYPAD_MIN_VENDING_APK', 334),
 
+    // First big-board app that shows a code after a TOUCH-SCREEN order paid in cash (Brian 2026-12-26, apk 337). It follows
+    // the same switch as the keypad ("Keypad and cash sales earn too").
+    'cash_min_vending_apk_version' => (int) env('CASH_BACK_CASH_MIN_VENDING_APK', 337),
+
     // Trial list (Brian 2026-12-12: "temporarily just allow 2031 and 2003"): machine codes, comma-separated. When set,
     // ONLY these machines earn or redeem, whatever the app version and settings say. Empty = every machine that
     // qualifies. Clear it once Cash Back is meant for the whole operator.
