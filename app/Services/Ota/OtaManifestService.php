@@ -51,7 +51,9 @@ class OtaManifestService
      */
     public function manifestFor(?Vend $vend, int $currentVersionCode, ?string $package, string $via = 'https'): ?array
     {
-        if ($vend) {
+        // A firmware poll carries the VMC's version, not the APK's: it is no APK check-in.
+        $named = $this->channels->forPackage($package);
+        if ($vend && ($named === null || ! $this->channels->isVmc($named))) {
             $this->recordCheckIn($vend, $currentVersionCode);
         }
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Resources\ApkReleaseResource;
 use App\Models\ApkRelease;
 use App\Models\Vend;
+use App\Services\Ota\VmcFirmwareFile;
 use App\Services\OtaChannelResolver;
 use App\Services\OtaCheckNudge;
 use Illuminate\Http\Request;
@@ -59,6 +60,7 @@ class ApkReleaseController extends Controller
                     'key' => $key,
                     'label' => $cfg['label'] ?? $key,
                     'package_name' => $cfg['package_name'] ?? null,
+                    'is_vmc' => $this->channels->isVmc($key),
                 ])
                 ->values(),
             // Bare array — the Vue page treats `releases` as a plain array, not {data:[]}.
@@ -76,6 +78,20 @@ class ApkReleaseController extends Controller
     public function storeRelease(Request $request)
     {
         $channel = $this->channels->normalise($request->input('channel'));
+
+        // Firmware carries its own version: read it from the file, never from what was typed.
+        if ($this->channels->isVmc($channel) && $request->file('apk') instanceof UploadedFile) {
+            $firmware = VmcFirmwareFile::read((string) file_get_contents($request->file('apk')->getRealPath()));
+            if (is_string($firmware)) {
+                return redirect()->back()->withErrors(['apk' => __($firmware)])->withInput();
+            }
+            $request->merge([
+                'version_code' => $firmware->version,
+                'version_name' => $request->input('version_name') ?: (string) $firmware->version,
+                // The oldest VMC that can take an update over the cable at all.
+                'min_supported_version_code' => max(VmcFirmwareFile::FIRST_UPDATABLE, (int) $request->input('min_supported_version_code')),
+            ]);
+        }
 
         $validated = $request->validate([
             'channel' => ['required', Rule::in($this->channels->keys())],
@@ -96,7 +112,7 @@ class ApkReleaseController extends Controller
 
         $file = $request->file('apk');
 
-        if (! $this->looksLikeApk($file)) {
+        if (! $this->channels->isVmc($channel) && ! $this->looksLikeApk($file)) {
             return redirect()->back()
                 ->withErrors(['apk' => 'That file is not a valid APK (no AndroidManifest.xml inside).'])
                 ->withInput();
@@ -240,6 +256,7 @@ class ApkReleaseController extends Controller
         $count = 0;
         $this->fleetQuery($channel)
             ->where('is_active', true)
+            ->when($this->channels->isVmc($channel), fn ($q) => $q->where('parameter_json->Ver', '>=', VmcFirmwareFile::FIRST_UPDATABLE))
             ->select(['id', 'code', 'private_key'])
             ->chunkById(200, function ($vends) use (&$count) {
                 // Paced (MachineNudgePacer, 2026-11-26): a board that finds a new build downloads it, installs and
@@ -287,9 +304,10 @@ class ApkReleaseController extends Controller
             ->select(['id', 'code', 'code_prefix', 'customer_id', 'apk_version_code', 'apk_checked_in_at', 'is_active', 'is_disposed'])
             ->with('customer:id,code,name');
 
+        $column = $this->versionColumn($channel);
         $wantsUnknown
-            ? $query->whereNull('apk_version_code')
-            : $query->where('apk_version_code', (int) $raw);
+            ? $query->whereNull($column)
+            : $query->where($column, (int) $raw);
 
         $total = (clone $query)->count();
 
@@ -325,9 +343,23 @@ class ApkReleaseController extends Controller
         return $this->channels->scopeFleet(Vend::query(), $channel);
     }
 
-    /** How many machines on this channel report each APK versionCode. */
+    /** Where a machine keeps the version this channel is about. */
+    private function versionColumn(string $channel): string
+    {
+        return $this->channels->isVmc($channel) ? 'parameter_json->Ver' : 'apk_version_code';
+    }
+
+    /** How many machines on this channel report each versionCode. */
     private function fleetVersions(string $channel): array
     {
+        if ($this->channels->isVmc($channel)) {
+            return $this->fleetQuery($channel)
+                ->selectRaw("CAST(JSON_UNQUOTE(JSON_EXTRACT(parameter_json, '$.Ver')) AS UNSIGNED) as ver, COUNT(*) as total")
+                ->groupBy('ver')->orderByDesc('ver')->get()
+                ->map(fn ($row) => ['version_code' => (int) $row->ver, 'total' => (int) $row->total])
+                ->all();
+        }
+
         return $this->fleetQuery($channel)
             ->selectRaw('apk_version_code, COUNT(*) as total')
             ->groupBy('apk_version_code')
@@ -370,6 +402,6 @@ class ApkReleaseController extends Controller
         $package = $this->channels->packageName($channel) ?: $channel;
         $slug = preg_replace('/[^A-Za-z0-9._-]/', '-', $package.'_'.$validated['version_code'].'_'.$validated['version_name']);
 
-        return trim($slug, '-').'.apk';
+        return trim($slug, '-').($this->channels->isVmc($channel) ? '.bin' : '.apk');
     }
 }

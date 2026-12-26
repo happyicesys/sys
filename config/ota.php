@@ -41,6 +41,11 @@ use App\Models\Vend;
  *                   catch-all. (2026-11-21: the freezer channel matched vend model
  *                   "Smart Vend", which no freezer has — they are "SCF 338" — so its
  *                   push reached no freezer and they were counted under vending.)
+ *   kind            Optional. 'vmc' = firmware for the VMC board, not an APK (2026-12-23). The
+ *                   big-board APK (336+) asks for it with this channel's package_name, checks
+ *                   it and sends it to the VMC over the machine's own cable. Such a channel is
+ *                   reached by package_name ONLY: no machine model, board family or default ever
+ *                   resolves to it, and its polls never touch the APK check-in columns.
  *   storage_folder  Disk-relative folder the uploaded APK is stored under.
  *
  * NOTE: channel keys are persisted in apk_releases.channel. Renaming a key requires
@@ -134,6 +139,15 @@ return [
             'vend_model' => null,
             'machine_type' => Vend::MACHINE_TYPE_SMART_FREEZER,
             'storage_folder' => 'sys/vends/apk/smart-freezer',
+        ],
+
+        'vmc' => [
+            'label' => 'VMC Firmware',
+            'kind' => 'vmc',
+            // A routing name, not an Android package: VmcUpdater.PACKAGE in the APK.
+            'package_name' => 'vmc.stm32f103',
+            'vend_model' => null,
+            'storage_folder' => 'sys/vends/vmc',
         ],
 
     ],

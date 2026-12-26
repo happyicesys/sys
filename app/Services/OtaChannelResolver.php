@@ -67,6 +67,12 @@ class OtaChannelResolver
         return (string) ($this->config($channel)['label'] ?? $channel);
     }
 
+    /** VMC firmware rather than an Android build (config/ota.php 'kind'). */
+    public function isVmc(string $channel): bool
+    {
+        return ($this->config($channel)['kind'] ?? null) === 'vmc';
+    }
+
     public function packageName(string $channel): ?string
     {
         return $this->config($channel)['package_name'] ?? null;
@@ -149,6 +155,9 @@ class OtaChannelResolver
     public function catchAllChannel(): ?string
     {
         foreach ($this->all() as $key => $cfg) {
+            if ($this->isVmc($key)) {
+                continue;
+            }
             // array_filter, matching scopeFleet() and forDeviceType(): a typo'd
             // ['device_types' => ['']] must not read as "scoped" here while
             // reading as "unscoped" there.
@@ -212,7 +221,14 @@ class OtaChannelResolver
      */
     public function resolve(?string $package, ?Vend $vend = null): string
     {
-        $channel = $this->forPackage($package)
+        // Firmware is asked for by name and by nothing else. Before the board-family
+        // backstop, which would answer a ZC-83A board's firmware poll with an APK.
+        $named = $this->forPackage($package);
+        if ($named !== null && $this->isVmc($named)) {
+            return $named;
+        }
+
+        $channel = $named
             ?? $this->forVend($vend)
             ?? $this->default();
 
@@ -279,6 +295,10 @@ class OtaChannelResolver
 
         if ($modelName !== null) {
             return $query->whereHas('vendModel', fn ($q) => $q->where('name', $modelName));
+        }
+
+        if ($this->isVmc($channel)) {
+            $query->whereNotNull('parameter_json->Ver'); // machines whose VMC reports a version
         }
 
         // The catch-all: everything no other channel claims, by machine type and by vend model.

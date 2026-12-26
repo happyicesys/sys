@@ -8236,5 +8236,13 @@
     "🔁 Re-match Order ID": "🔁 重新匹配订单 ID",
     "🔗 Auto-matched": "🔗 自动匹配",
     "🔗 Match Order ID": "🔗 匹配订单 ID",
-    "🗑 Delete ticket (permanent)": "🗑 删除申请（永久）"
+    "🗑 Delete ticket (permanent)": "🗑 删除申请（永久）",
+    "Signed VMC firmware file (.bin)": "已签名的 VMC 固件文件（.bin）",
+    "The version is read from the file. Machines on 916 or older need it once by memory card.": "版本号从文件中读取。916 或更早版本的机器需先用存储卡安装一次。",
+    "\":name\" is not a .bin file.": "“:name” 不是 .bin 文件。",
+    "That file is too small to be VMC firmware.": "该文件太小，不是 VMC 固件。",
+    "That firmware file is not signed. Sign it first; machines refuse an unsigned file.": "该固件文件未签名。请先签名；机器会拒绝未签名的文件。",
+    "That file does not have the size of VMC firmware.": "该文件大小不符合 VMC 固件。",
+    "That file is not VMC firmware.": "该文件不是 VMC 固件。",
+    "That firmware is older than 917 and cannot be sent this way.": "该固件早于 917，不能用此方式发送。"
 }

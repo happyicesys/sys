@@ -8236,5 +8236,13 @@
     "🔁 Re-match Order ID": "🔁 Cocokkan Ulang Order ID",
     "🔗 Auto-matched": "🔗 Cocok otomatis",
     "🔗 Match Order ID": "🔗 Cocokkan Order ID",
-    "🗑 Delete ticket (permanent)": "🗑 Hapus tiket (permanen)"
+    "🗑 Delete ticket (permanent)": "🗑 Hapus tiket (permanen)",
+    "Signed VMC firmware file (.bin)": "File firmware VMC bertanda tangan (.bin)",
+    "The version is read from the file. Machines on 916 or older need it once by memory card.": "Versi dibaca dari file. Mesin dengan 916 atau lebih lama perlu dipasang sekali lewat kartu memori.",
+    "\":name\" is not a .bin file.": "\":name\" bukan file .bin.",
+    "That file is too small to be VMC firmware.": "File itu terlalu kecil untuk firmware VMC.",
+    "That firmware file is not signed. Sign it first; machines refuse an unsigned file.": "File firmware itu belum ditandatangani. Tanda tangani dulu; mesin menolak file tanpa tanda tangan.",
+    "That file does not have the size of VMC firmware.": "Ukuran file itu tidak sesuai firmware VMC.",
+    "That file is not VMC firmware.": "File itu bukan firmware VMC.",
+    "That firmware is older than 917 and cannot be sent this way.": "Firmware itu lebih lama dari 917 dan tidak bisa dikirim dengan cara ini."
 }

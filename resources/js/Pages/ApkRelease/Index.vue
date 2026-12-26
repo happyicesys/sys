@@ -148,7 +148,7 @@
         <form @submit.prevent="submitUpload" class="grid grid-cols-1 md:grid-cols-2 gap-3">
 
           <div class="md:col-span-2">
-            <label class="block text-sm font-medium text-gray-700">{{ $t('Signed APK file') }} <span class="text-red-500">*</span></label>
+            <label class="block text-sm font-medium text-gray-700">{{ isVmc ? $t('Signed VMC firmware file (.bin)') : $t('Signed APK file') }} <span class="text-red-500">*</span></label>
             <!--
               No `accept` filter: iOS has no file type for .apk, so Safari greyed out every APK in
               the picker and the build could not be uploaded from an iPhone (2026-09-17). The name
@@ -163,7 +163,11 @@
             <p class="text-xs text-gray-400 mt-1">{{ $t("Must be signed with this channel's pinned release key. SHA-256 & size are computed on the server.") }}</p>
           </div>
 
-          <div>
+          <div v-if="isVmc" class="text-xs text-gray-500 self-center">
+            {{ $t('The version is read from the file. Machines on 916 or older need it once by memory card.') }}
+            <p v-if="uploadForm.errors.version_code" class="text-red-500 mt-1">{{ uploadForm.errors.version_code }}</p>
+          </div>
+          <div v-else>
             <label class="block text-sm font-medium text-gray-700">{{ $t('versionCode') }} <span class="text-red-500">*</span></label>
             <input v-model="uploadForm.version_code" type="number" min="1" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="$t('e.g. 302')" />
             <p v-if="uploadForm.errors.version_code" class="text-xs text-red-500 mt-1">{{ uploadForm.errors.version_code }}</p>
@@ -174,7 +178,7 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-gray-700">{{ $t('versionName') }} <span class="text-red-500">*</span></label>
+            <label class="block text-sm font-medium text-gray-700">{{ $t('versionName') }} <span v-if="!isVmc" class="text-red-500">*</span></label>
             <input v-model="uploadForm.version_name" type="text" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="$t('e.g. 3.0.2')" />
             <p v-if="uploadForm.errors.version_name" class="text-xs text-red-500 mt-1">{{ uploadForm.errors.version_name }}</p>
           </div>
@@ -270,7 +274,7 @@
                   <div class="flex items-center justify-end space-x-2 whitespace-nowrap">
                     <button type="button" v-if="canUpdate && r.status !== 'published'" @click="publish(r)" class="rounded bg-green-600 px-2 py-1 text-xs text-white hover:bg-green-700">{{ $t('Publish') }}</button>
                     <button type="button" v-if="canUpdate && r.status === 'published'" @click="unpublish(r)" class="rounded bg-amber-500 px-2 py-1 text-xs text-white hover:bg-amber-600">{{ $t('Unpublish') }}</button>
-                    <a :href="r.file_url" target="_blank" class="rounded border px-2 py-1 text-xs text-gray-600 hover:bg-gray-50">APK</a>
+                    <a :href="r.file_url" target="_blank" class="rounded border px-2 py-1 text-xs text-gray-600 hover:bg-gray-50">{{ isVmc ? 'BIN' : 'APK' }}</a>
                     <button type="button" v-if="canDelete && r.status !== 'published'" @click="destroy(r)" class="rounded border border-red-200 px-2 py-1 text-xs text-red-600 hover:bg-red-50">{{ $t('Delete') }}</button>
                   </div>
                 </td>
@@ -320,6 +324,7 @@ const canOpenSettings = permissions.includes('update machine-settings')
 const activeChannel = computed(
   () => props.channels.find(c => c.key === props.channel) ?? { key: props.channel, label: props.channel, package_name: '' }
 );
+const isVmc = computed(() => !!activeChannel.value.is_vmc);
 const liveRelease = computed(() => props.releases.find(r => r.is_live) ?? null);
 
 /* --- Fleet version spread drill-down ------------------------------------- */
@@ -422,9 +427,12 @@ function switchChannel(key) {
 function onApkPicked(e) {
   const file = e.target.files?.[0] ?? null
   uploadForm.clearErrors('apk')
-  if (file && !file.name.toLowerCase().endsWith('.apk')) {
+  const ending = isVmc.value ? '.bin' : '.apk'
+  if (file && !file.name.toLowerCase().endsWith(ending)) {
     uploadForm.apk = null
-    uploadForm.setError('apk', t('":name" is not an .apk file.', { name: file.name }))
+    uploadForm.setError('apk', isVmc.value
+      ? t('":name" is not a .bin file.', { name: file.name })
+      : t('":name" is not an .apk file.', { name: file.name }))
     e.target.value = ''
     return
   }
