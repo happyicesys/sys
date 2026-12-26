@@ -12,6 +12,9 @@ final class VmcFirmwareFile
     /** 917, the first firmware of our own. The supplier's 916 (0x394) and older cannot update over the cable. */
     public const FIRST_UPDATABLE = 0x395;
 
+    /** From our 1001 (0x1001) on, the hex form is the version's name. */
+    private const NAMED_IN_HEX = 0x1000;
+
     private const TRAILER = 'HIVMCSG1';
 
     private const MIN_BYTES = 0x10000;
@@ -21,6 +24,22 @@ final class VmcFirmwareFile
     private const VERSION_AT = 0x200;
 
     private function __construct(public readonly int $version, public readonly int $programBytes) {}
+
+    /**
+     * The version as people know it. A VMC reports a plain number, but its blue display and the machine pages show it
+     * in hex: 4099 is 0x1003, our "1003". The supplier's versions also went by the plain number, so those carry both:
+     * "392 (914)".
+     */
+    public static function label(int $version): string
+    {
+        return $version >= self::NAMED_IN_HEX ? dechex($version) : dechex($version)." ({$version})";
+    }
+
+    /** The name a new file gets when none is typed: 4099 is "1003", 919 stays "919". */
+    public static function name(int $version): string
+    {
+        return $version >= self::NAMED_IN_HEX ? dechex($version) : (string) $version;
+    }
 
     /** The file's facts, or why it is not one. */
     public static function read(string $bytes): self|string

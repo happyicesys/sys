@@ -67,6 +67,10 @@ class ApkReleaseController extends Controller
             'releases' => ApkReleaseResource::collection($releases)->resolve(),
             'fleetVersions' => $this->fleetVersions($channel),
             'fleetCount' => $this->fleetQuery($channel)->count(),
+            // Firmware counts active machines only; the rest are given as one number.
+            'fleetInactiveCount' => $this->channels->isVmc($channel)
+                ? $this->channels->scopeFleet(Vend::query(), $channel)->where('is_active', false)->count()
+                : 0,
         ]);
     }
 
@@ -87,7 +91,7 @@ class ApkReleaseController extends Controller
             }
             $request->merge([
                 'version_code' => $firmware->version,
-                'version_name' => $request->input('version_name') ?: (string) $firmware->version,
+                'version_name' => $request->input('version_name') ?: VmcFirmwareFile::name($firmware->version),
                 // The oldest VMC that can take an update over the cable at all.
                 'min_supported_version_code' => max(VmcFirmwareFile::FIRST_UPDATABLE, (int) $request->input('min_supported_version_code')),
             ]);
@@ -159,7 +163,7 @@ class ApkReleaseController extends Controller
 
         return redirect()->back()->with(
             'success',
-            __(':channel: v:version (code :code) uploaded as draft.', ['channel' => $this->channels->label($channel), 'version' => $release->version_name, 'code' => $release->version_code])
+            __(':channel: v:version (code :code) uploaded as draft.', ['channel' => $this->channels->label($channel), 'version' => $release->version_name, 'code' => $this->versionLabel($channel, $release->version_code)])
         );
     }
 
@@ -176,7 +180,7 @@ class ApkReleaseController extends Controller
         if ($live && $live->id !== $release->id) {
             return redirect()->back()->with(
                 'success',
-                __(':channel: v:version published, but v:live_version (code :live_code) is still the live build — devices only ever take the highest published versionCode.', ['channel' => $label, 'version' => $release->version_name, 'live_version' => $live->version_name, 'live_code' => $live->version_code])
+                __(':channel: v:version published, but v:live_version (code :live_code) is still the live build — devices only ever take the highest published versionCode.', ['channel' => $label, 'version' => $release->version_name, 'live_version' => $live->version_name, 'live_code' => $this->versionLabel($release->channel, $live->version_code)])
             );
         }
 
@@ -337,10 +341,20 @@ class ApkReleaseController extends Controller
 
     /* ---------------------------------------------------------------- helpers */
 
-    /** Base Vend query for one channel's fleet. */
+    /**
+     * Base Vend query for one channel's fleet. Firmware: active machines only. A VMC's version is its last report, kept
+     * for good, so years of retired machines would fill the list with versions no live machine runs (2026-12-26).
+     */
     private function fleetQuery(string $channel)
     {
-        return $this->channels->scopeFleet(Vend::query(), $channel);
+        return $this->channels->scopeFleet(Vend::query(), $channel)
+            ->when($this->channels->isVmc($channel), fn ($q) => $q->where('is_active', true));
+    }
+
+    /** A version as the page shows it: firmware by the name people know, an APK by its versionCode. */
+    private function versionLabel(string $channel, int $version): string
+    {
+        return $this->channels->isVmc($channel) ? VmcFirmwareFile::label($version) : (string) $version;
     }
 
     /** Where a machine keeps the version this channel is about. */
@@ -356,7 +370,7 @@ class ApkReleaseController extends Controller
             return $this->fleetQuery($channel)
                 ->selectRaw("CAST(JSON_UNQUOTE(JSON_EXTRACT(parameter_json, '$.Ver')) AS UNSIGNED) as ver, COUNT(*) as total")
                 ->groupBy('ver')->orderByDesc('ver')->get()
-                ->map(fn ($row) => ['version_code' => (int) $row->ver, 'total' => (int) $row->total])
+                ->map(fn ($row) => ['version_code' => (int) $row->ver, 'label' => VmcFirmwareFile::label((int) $row->ver), 'total' => (int) $row->total])
                 ->all();
         }
 

@@ -8244,5 +8244,8 @@
     "That firmware file is not signed. Sign it first; machines refuse an unsigned file.": "File firmware itu belum ditandatangani. Tanda tangani dulu; mesin menolak file tanpa tanda tangan.",
     "That file does not have the size of VMC firmware.": "Ukuran file itu tidak sesuai firmware VMC.",
     "That file is not VMC firmware.": "File itu bukan firmware VMC.",
-    "That firmware is older than 917 and cannot be sent this way.": "Firmware itu lebih lama dari 917 dan tidak bisa dikirim dengan cara ini."
+    "That firmware is older than 917 and cannot be sent this way.": "Firmware itu lebih lama dari 917 dan tidak bisa dikirim dengan cara ini.",
+    ":count active machine(s), by the VMC version each last reported. :inactive inactive machine(s) not counted.": ":count mesin aktif, menurut versi VMC yang terakhir dilaporkan. :inactive mesin nonaktif tidak dihitung.",
+    "Publish v:name to :channel?": "Publikasikan v:name ke :channel?",
+    "Delete firmware v:name? This removes the file too.": "Hapus firmware v:name? Filenya juga akan dihapus."
 }

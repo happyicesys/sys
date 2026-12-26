@@ -37,7 +37,10 @@
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div class="min-w-0">
             <h3 class="text-sm font-semibold text-gray-800">{{ $t('Fleet version spread') }}</h3>
-            <p class="text-xs text-gray-500">
+            <p v-if="isVmc" class="text-xs text-gray-500">
+              {{ $t(':count active machine(s), by the VMC version each last reported. :inactive inactive machine(s) not counted.', { count: fleetCount, inactive: fleetInactiveCount }) }}
+            </p>
+            <p v-else class="text-xs text-gray-500">
               {{ $t(':count machine(s) on :channel. Each reports its running APK version when it polls for updates.', { count: fleetCount, channel: activeChannel.label }) }}
             </p>
           </div>
@@ -60,7 +63,7 @@
             :title="$t('Show the :count machine(s) on this version', { count: row.total })"
             @click="openFleetBucket(row)"
           >
-            {{ row.version_code ? $t('code :code', { code: row.version_code }) : $t('never checked in') }}
+            {{ row.label ?? (row.version_code ? $t('code :code', { code: row.version_code }) : $t('never checked in')) }}
             <span class="ml-1 rounded-full bg-gray-700 px-1.5 text-white">{{ row.total }}</span>
           </button>
         </div>
@@ -70,7 +73,7 @@
       <Modal :open="fleetModal.open" @modalClose="closeFleetBucket">
         <template #header>
           <span>
-            {{ fleetModal.versionCode ? $t('APK code :code', { code: fleetModal.versionCode }) : $t('Never checked in') }}
+            {{ fleetModal.label ? `VMC ${fleetModal.label}` : fleetModal.versionCode ? $t('APK code :code', { code: fleetModal.versionCode }) : $t('Never checked in') }}
             <span class="text-base font-normal text-gray-500">— {{ activeChannel.label }}</span>
           </span>
         </template>
@@ -244,7 +247,7 @@
                     {{ r.version_name }}
                     <span v-if="r.is_live" class="ml-1 rounded bg-green-600 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">{{ $t('live') }}</span>
                   </div>
-                  <div class="text-xs text-gray-500">{{ $t('code :code', { code: r.version_code }) }}</div>
+                  <div v-if="!isVmc" class="text-xs text-gray-500">{{ $t('code :code', { code: r.version_code }) }}</div>
                 </td>
                 <td class="px-2 py-2">
                   <span :class="statusClass(r.status)" class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium capitalize">{{ r.status }}</span>
@@ -308,6 +311,7 @@ const props = defineProps({
   releases: { type: Array, default: () => [] },
   fleetVersions: { type: Array, default: () => [] },
   fleetCount: { type: Number, default: 0 },
+  fleetInactiveCount: { type: Number, default: 0 },
 });
 
 const page = usePage();
@@ -333,6 +337,7 @@ const fleetModal = reactive({
   open: false,
   loading: false,
   versionCode: null,
+  label: null,
   total: 0,
   truncated: false,
   machines: [],
@@ -354,6 +359,7 @@ function openFleetBucket(row) {
   fleetModal.open = true;
   fleetModal.loading = true;
   fleetModal.versionCode = row.version_code ?? null;
+  fleetModal.label = row.label ?? null;
   fleetModal.machines = [];
   fleetModal.total = row.total ?? 0;
   fleetModal.truncated = false;
@@ -452,7 +458,9 @@ function submitUpload() {
 }
 
 function publish(r) {
-  if (!confirm(t('Publish v:name (code :code) to :channel?', { name: r.version_name, code: r.version_code, channel: activeChannel.value.label }))) return;
+  if (!confirm(isVmc.value
+    ? t('Publish v:name to :channel?', { name: r.version_name, channel: activeChannel.value.label })
+    : t('Publish v:name (code :code) to :channel?', { name: r.version_name, code: r.version_code, channel: activeChannel.value.label }))) return;
   router.post(`/apk-releases/releases/${r.id}/publish`, {}, reloadOpts);
 }
 function unpublish(r) { router.post(`/apk-releases/releases/${r.id}/unpublish`, {}, reloadOpts); }
@@ -461,7 +469,9 @@ function saveRollout(r) {
   router.post(`/apk-releases/releases/${r.id}/rollout`, { rollout_permille: rolloutEdits[r.id] ?? 0 }, reloadOpts);
 }
 function destroy(r) {
-  if (!confirm(t('Delete APK v:name (code :code)? This removes the file too.', { name: r.version_name, code: r.version_code }))) return;
+  if (!confirm(isVmc.value
+    ? t('Delete firmware v:name? This removes the file too.', { name: r.version_name })
+    : t('Delete APK v:name (code :code)? This removes the file too.', { name: r.version_name, code: r.version_code }))) return;
   router.delete(`/apk-releases/releases/${r.id}`, reloadOpts);
 }
 function pushOtaCheck() {

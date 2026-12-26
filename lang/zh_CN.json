@@ -8244,5 +8244,8 @@
     "That firmware file is not signed. Sign it first; machines refuse an unsigned file.": "该固件文件未签名。请先签名；机器会拒绝未签名的文件。",
     "That file does not have the size of VMC firmware.": "该文件大小不符合 VMC 固件。",
     "That file is not VMC firmware.": "该文件不是 VMC 固件。",
-    "That firmware is older than 917 and cannot be sent this way.": "该固件早于 917，不能用此方式发送。"
+    "That firmware is older than 917 and cannot be sent this way.": "该固件早于 917，不能用此方式发送。",
+    ":count active machine(s), by the VMC version each last reported. :inactive inactive machine(s) not counted.": "共 :count 台启用中的机器，按各机器最后上报的 VMC 版本统计。另有 :inactive 台停用机器未计入。",
+    "Publish v:name to :channel?": "将 v:name 发布到 :channel？",
+    "Delete firmware v:name? This removes the file too.": "删除固件 v:name？文件也会一并删除。"
 }

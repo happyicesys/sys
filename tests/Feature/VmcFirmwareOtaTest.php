@@ -132,6 +132,9 @@ class VmcFirmwareOtaTest extends TestCase
         $this->upload($this->firmware())->assertSessionHasErrors('version_code'); // once per version
         $this->upload($this->firmware(0x397))->assertSessionHasNoErrors();
         $this->assertSame('919', ApkRelease::where('version_code', 0x397)->value('version_name'));
+        $this->upload($this->firmware(0x1004))->assertSessionHasNoErrors()
+            ->assertSessionHas('success', fn ($m) => str_contains($m, '1004') && ! str_contains($m, '4100'));
+        $this->assertSame('1004', ApkRelease::where('version_code', 0x1004)->value('version_name'));
     }
 
     public function test_wrong_files_are_refused(): void
@@ -152,16 +155,24 @@ class VmcFirmwareOtaTest extends TestCase
         $this->vend(2, 'ZC-83A', 0x392);
         $this->vend(3, 'ZC-328', 0x395);
         $this->vend(4)->forceFill(['parameter_json' => null])->save();
+        $this->vend(5, 'ZC-328', 0x1003);
+        $this->vend(6, 'ZC-328', 0x711)->forceFill(['is_active' => false])->save(); // retired: only in the inactive total
+        $this->vend(7, 'ZC-328', 0x392)->forceFill(['is_active' => false])->save();
         $user = $this->staff();
 
         $this->actingAs($user)->get('/apk-releases?channel=vmc')->assertInertia(fn ($p) => $p
-            ->where('fleetCount', 3)
-            ->where('fleetVersions', [['version_code' => 0x395, 'total' => 1], ['version_code' => 0x392, 'total' => 2]]));
+            ->where('fleetCount', 4)
+            ->where('fleetInactiveCount', 2)
+            ->where('fleetVersions', [
+                ['version_code' => 0x1003, 'label' => '1003', 'total' => 1],
+                ['version_code' => 0x395, 'label' => '395 (917)', 'total' => 1],
+                ['version_code' => 0x392, 'label' => '392 (914)', 'total' => 2],
+            ]));
         $this->actingAs($user)->getJson('/apk-releases/fleet-machines?channel=vmc&version_code='.(0x392))->assertOk()->assertJsonPath('total', 2);
 
         Queue::fake();
         $this->actingAs($user)->post('/apk-releases/push-ota-check', ['channel' => 'vmc'])
-            ->assertSessionHas('success', fn ($m) => str_contains($m, ' 1 machine'));
+            ->assertSessionHas('success', fn ($m) => str_contains($m, ' 2 machine'));
     }
 
     public function test_a_board_without_https_gets_the_same_over_mqtt(): void
